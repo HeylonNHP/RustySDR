@@ -6,7 +6,7 @@
 This document is the source of truth for which GUI framework RustySDR uses and how the waterfall is
 rendered. **When the framework choice changes, this document changes.** It is linked from
 [`ARCH_PLAN.md`](./ARCH_PLAN.md) (§7 / §10), [`LOGGING_PLAN.md`](./LOGGING_PLAN.md) (§10), and
-[`CLAUDE.md`](./CLAUDE.md) (§6 / §12). No GUI dependencies may be added to `Cargo.toml` until the
+[`CLAUDE.md`](./../CLAUDE.md) (§6 / §12). No GUI dependencies may be added to `Cargo.toml` until the
 framework, backend, and license decisions in this document are settled.
 
 ---
@@ -1688,7 +1688,7 @@ Sources that informed this plan. URLs are the real, current URLs; do not use res
   verbosity.
 - [`AUDIO_PLAN.md`](./AUDIO_PLAN.md) — audio subsystem (cpal + ringbuf + rubato, gated behind a Cargo
   feature + demod-mode gate, xrun handling).
-- [`CLAUDE.md`](./CLAUDE.md) — coding conventions, build/test/lint gates, dependency policy.
+- [`CLAUDE.md`](./../CLAUDE.md) — coding conventions, build/test/lint gates, dependency policy.
 
 ### Open SDR projects studied (from the earlier GUI_PLAN.md §9, unchanged)
 
@@ -1771,4 +1771,4 @@ are useful references for implementation patterns.
 
 *Source of truth for the GUI framework decision and waterfall-rendering feasibility. When the framework
 choice changes, this document changes. Linked from [`ARCH_PLAN.md`](./ARCH_PLAN.md), [`LOGGING_PLAN.md`](
-./LOGGING_PLAN.md), and [`CLAUDE.md`](./CLAUDE.md).*
+./LOGGING_PLAN.md), and [`CLAUDE.md`](./../CLAUDE.md).*

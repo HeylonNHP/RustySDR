@@ -15,10 +15,10 @@ designed and documented; implementation is in progress.
 
 | Document | Contents |
 |---|---|
-| [`ARCH_PLAN.md`](./ARCH_PLAN.md) | Architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio |
-| [`GUI_PLAN.md`](./GUI_PLAN.md) | GUI framework (slint), backends, waterfall feasibility, licensing decision |
-| [`LOGGING_PLAN.md`](./LOGGING_PLAN.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |
-| [`AUDIO_PLAN.md`](./AUDIO_PLAN.md) | Audio subsystem: cpal + ringbuf + rubato, threading model, gating |
+| [`ARCH_PLAN.md`](./docs/ARCH_PLAN.md) | Architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio |
+| [`GUI_PLAN.md`](./docs/GUI_PLAN.md) | GUI framework (slint), backends, waterfall feasibility, licensing decision |
+| [`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |
+| [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md) | Audio subsystem: cpal + ringbuf + rubato, threading model, gating |
 | [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 
 ## License
@@ -31,7 +31,7 @@ This is a deliberate choice, not a default. The GUI is built with
 desktop-with-attribution license for closed-source desktop apps, and a paid license for
 closed-source embedded products. RustySDR is open source and distributed as a whole, so it
 takes slint's **GPLv3** option. The full reasoning, including the dependency-compatibility
-audit, is in [`GUI_PLAN.md` §7](./GUI_PLAN.md).
+audit, is in [`docs/GUI_PLAN.md` §7](./docs/GUI_PLAN.md).
 
 The practical consequences:
 

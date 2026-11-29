@@ -4,7 +4,7 @@ This document exclusively tracks the application architecture: process topology,
 layout, the DSP pipeline, the device layer, how the sample stream fans out to multiple consumers,
 how the GUI consumes data, the audio output subsystem, state/config ownership, and where the
 other plan docs fit. It is a sibling of [`GUI_PLAN.md`](./GUI_PLAN.md), [`LOGGING_PLAN.md`](./LOGGING_PLAN.md),
-and complements [`CLAUDE.md`](./CLAUDE.md). None of these decisions are implemented in code yet —
+and complements [`CLAUDE.md`](./../CLAUDE.md). None of these decisions are implemented in code yet —
 they are decisions to resolve and then implement.
 
 **Status:** research complete across three sub‑agents (DSP+GPU compute feasibility, real‑time audio
@@ -79,19 +79,22 @@ messages, never on each other.** The workspace structure enforces this at compil
 
 ```
 RustySDR/
-├── Cargo.toml                 # workspace manifest
-├── CLAUDE.md                  # coding conventions, gates (existing)
-├── GUI_PLAN.md                # GUI framework decision (existing)
-├── LOGGING_PLAN.md            # logging stack + schema (existing)
-├── ARCH_PLAN.md               # this file
+├── Cargo.toml                        # workspace manifest
+├── CLAUDE.md                         # coding conventions, gates (existing)
+├── README.md                         # project overview, license summary (existing)
+├── docs/                             # design/plan documents (not compiled, not shipped)
+│   ├── GUI_PLAN.md                   # GUI framework decision (existing)
+│   ├── LOGGING_PLAN.md               # logging stack + schema (existing)
+│   ├── ARCH_PLAN.md                  # this file
+│   └── AUDIO_PLAN.md                 # audio subsystem spec (existing)
 ├── messages/
-│   └── Cargo.toml             # shared protocol: Command, Event, State types; domain types (Frequency, DemodMode, etc.)
+│   └── Cargo.toml                    # shared protocol: Command, Event, State types; domain types (Frequency, DemodMode, etc.)
 ├── engine/
-│   └── Cargo.toml             # DSP engine: device, FFT, demod, audio output, scheduler
+│   └── Cargo.toml                    # DSP engine: device, FFT, demod, audio output, scheduler
 ├── ui/
-│   └── Cargo.toml             # GUI: slint app, message channel consumer, log verbosity toggle
+│   └── Cargo.toml                    # GUI: slint app, message channel consumer, log verbosity toggle
 └── src/
-    └── main.rs                # binary: wires engine + ui + logging subscriber + message channel
+    └── main.rs                       # binary: wires engine + ui + logging subscriber + message channel
 ```
 
 **What goes where:**
@@ -498,7 +501,7 @@ Device layer (Radio trait, engine/):
 
 ---
 
-*Companion to [`CLAUDE.md`](./CLAUDE.md), [`GUI_PLAN.md`](./GUI_PLAN.md), and [`LOGGING_PLAN.md`](./LOGGING_PLAN.md).*
+*Companion to [`CLAUDE.md`](./../CLAUDE.md), [`GUI_PLAN.md`](./GUI_PLAN.md), and [`LOGGING_PLAN.md`](./LOGGING_PLAN.md).*
 
 ---
 

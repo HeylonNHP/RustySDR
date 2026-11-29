@@ -30,7 +30,7 @@ all-features = false
 #
 # The GPL/LGPL family is included because:
 #   * slint (and the i-slint-* crates) are offered under `GPL-3.0-only`, and we
-#     take that option (see GUI_PLAN.md §7). Because the slint crates are
+#     take that option (see docs/GUI_PLAN.md §7). Because the slint crates are
 #     triple-licensed, cargo-deny accepts them as soon as one alternative matches
 #     the allow-list — `GPL-3.0-only` is that alternative.
 #   * LGPL-2.1/LGPL-3.0 are compatible with GPLv3.

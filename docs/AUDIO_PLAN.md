@@ -1,6 +1,6 @@
 # Audio Subsystem Design — RustySDR
 
-**Status:** design complete — implementation-ready. Companion to [`ARCH_PLAN.md`](./ARCH_PLAN.md) §8 (which this document expands into a full specification) and [`CLAUDE.md`](./CLAUDE.md) (coding conventions). Counties decisions made in this document override any conflicting preliminary notes in `ARCH_PLAN.md` §8.
+**Status:** design complete — implementation-ready. Companion to [`ARCH_PLAN.md`](./ARCH_PLAN.md) §8 (which this document expands into a full specification) and [`CLAUDE.md`](./../CLAUDE.md) (coding conventions). Counties decisions made in this document override any conflicting preliminary notes in `ARCH_PLAN.md` §8.
 
 ---
 

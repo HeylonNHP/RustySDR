@@ -3,7 +3,7 @@
 This document exclusively tracks the logging subsystem: chosen crate stack, output
 configuration, schema, dynamic verbosity, performance strategy for the SDR hot path, and
 open questions. It is a sibling of [`GUI_PLAN.md`](./GUI_PLAN.md) and complements
-[`CLAUDE.md`](./CLAUDE.md); none of these decisions are implemented in code yet — they are
+[`CLAUDE.md`](./../CLAUDE.md); none of these decisions are implemented in code yet — they are
 decisions to resolve and then implement.
 
 **Status:** research complete. **Intended crate stack decided** — `tracing` + `tracing-subscriber`
@@ -375,4 +375,4 @@ the bug now.
 
 ---
 
-*Companion to [`CLAUDE.md`](./CLAUDE.md) and [`GUI_PLAN.md`](./GUI_PLAN.md).*
+*Companion to [`CLAUDE.md`](./../CLAUDE.md) and [`GUI_PLAN.md`](./GUI_PLAN.md).*

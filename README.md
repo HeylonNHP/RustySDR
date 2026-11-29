@@ -15,11 +15,11 @@ designed and documented; implementation is in progress.
 
 | Document | Contents |
 |---|---|
-| [`arch_plan.md`](./arch_plan.md) | Architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio |
-| [`gui_plan.md`](./gui_plan.md) | GUI framework (slint), backends, waterfall feasibility, licensing decision |
-| [`logging_plan.md`](./logging_plan.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |
-| [`audio_plan.md`](./audio_plan.md) | Audio subsystem: cpal + ringbuf + rubato, threading model, gating |
-| [`claude.md`](./claude.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
+| [`ARCH_PLAN.md`](./ARCH_PLAN.md) | Architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio |
+| [`GUI_PLAN.md`](./GUI_PLAN.md) | GUI framework (slint), backends, waterfall feasibility, licensing decision |
+| [`LOGGING_PLAN.md`](./LOGGING_PLAN.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |
+| [`AUDIO_PLAN.md`](./AUDIO_PLAN.md) | Audio subsystem: cpal + ringbuf + rubato, threading model, gating |
+| [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 
 ## License
 
@@ -31,7 +31,7 @@ This is a deliberate choice, not a default. The GUI is built with
 desktop-with-attribution license for closed-source desktop apps, and a paid license for
 closed-source embedded products. RustySDR is open source and distributed as a whole, so it
 takes slint's **GPLv3** option. The full reasoning, including the dependency-compatibility
-audit, is in [`gui_plan.md` §7](./gui_plan.md).
+audit, is in [`GUI_PLAN.md` §7](./GUI_PLAN.md).
 
 The practical consequences:
 
@@ -54,7 +54,7 @@ cargo install cargo-deny          # once
 cargo deny check licenses         # fails if any dep is not GPLv3-compatible
 ```
 
-`cargo deny check licenses` is part of the pre-commit gate (see `claude.md` §2). Run it
+`cargo deny check licenses` is part of the pre-commit gate (see `CLAUDE.md` §2). Run it
 whenever a dependency is added or updated.
 
 ## Building

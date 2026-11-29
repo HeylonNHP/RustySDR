@@ -1,6 +1,6 @@
 # Audio Subsystem Design — RustySDR
 
-**Status:** design complete — implementation-ready. Companion to [`arch_plan.md`](./arch_plan.md) §8 (which this document expands into a full specification) and [`claude.md`](./claude.md) (coding conventions). Counties decisions made in this document override any conflicting preliminary notes in `arch_plan.md` §8.
+**Status:** design complete — implementation-ready. Companion to [`ARCH_PLAN.md`](./ARCH_PLAN.md) §8 (which this document expands into a full specification) and [`CLAUDE.md`](./CLAUDE.md) (coding conventions). Counties decisions made in this document override any conflicting preliminary notes in `ARCH_PLAN.md` §8.
 
 ---
 
@@ -115,7 +115,7 @@ When a device is selected:
 
 #### What about the RF sample rate (device sample rate)?
 
-The RF sample rate (e.g. 2.4 MS/s for RTL-SDR) is a separate concern handled by the device layer and the DSP pipeline's decimation/channelization. The audio sample rate is downstream of demodulation. The demodulator's audio output rate is what we're discussing here. The arch_plan.md §4.2 SRC (rubato) is the same crate; the audio SRC is a second instance or a shared resampler depending on whether the ratios coincide. Start with a dedicated audio SRC instance for clarity; share later if profiling shows benefit.
+The RF sample rate (e.g. 2.4 MS/s for RTL-SDR) is a separate concern handled by the device layer and the DSP pipeline's decimation/channelization. The audio sample rate is downstream of demodulation. The demodulator's audio output rate is what we're discussing here. The ARCH_PLAN.md §4.2 SRC (rubato) is the same crate; the audio SRC is a second instance or a shared resampler depending on whether the ratios coincide. Start with a dedicated audio SRC instance for clarity; share later if profiling shows benefit.
 
 ---
 
@@ -123,7 +123,7 @@ The RF sample rate (e.g. 2.4 MS/s for RTL-SDR) is a separate concern handled by 
 
 ### Decision: **three distinct execution contexts — DSP thread, audio callback thread (cpal-owned), GUI thread — communicating via a lock-free ring buffer (DSP → audio) and atomics/events (audio → GUI). Multi-demodulator support uses a CubicSDR-inspired controller/bound pattern.**
 
-This is the threading model outlined in `arch_plan.md` §8.3, expanded with the multi-demodulator pattern and the full buffer-management story.
+This is the threading model outlined in `ARCH_PLAN.md` §8.3, expanded with the multi-demodulator pattern and the full buffer-management story.
 
 #### 3.1 Context map
 
@@ -183,7 +183,7 @@ These are starting defaults; the user can adjust via the latency/buffer-size set
 
 #### 3.3 Audio callback — strict rules (enforced in code review)
 
-These are the rules from `arch_plan.md` §8.3, made concrete:
+These are the rules from `ARCH_PLAN.md` §8.3, made concrete:
 
 1. **Only pop from the ring buffer and copy samples.** No DSP, no SRC, no allocation, no file I/O, no channel sends, no mutex locks (other than the ring buffer's internal lock-free ops).
 2. **On empty, fill with silence.** `0.0`. Never leave garbage, never repeat the last sample (causes a "stuck" sound), never panic.
@@ -216,7 +216,7 @@ Each demodulator (AM, FM, SSB, etc.) produces f32 samples at R_demod.
 
 #### 3.5 GUI → audio communication (control)
 
-All audio configuration changes come from the GUI as typed commands over the `flume` channel (per `arch_plan.md` §7.2):
+All audio configuration changes come from the GUI as typed commands over the `flume` channel (per `ARCH_PLAN.md` §7.2):
 
 | Command | Effect |
 |---|---|
@@ -227,7 +227,7 @@ All audio configuration changes come from the GUI as typed commands over the `fl
 | `AudioMute(bool)` | Master mute — set a master gain to 0.0 or 1.0; in the callback, the samples are already multiplied by the gain before being pushed (or the gain is applied in the DSP thread) |
 | `AudioRecordingToggle` | Start/stop WAV recording (see §7) |
 
-These commands are picked up by the engine on its next iteration (atomic/mutex snapshot of the command queue, per `arch_plan.md` §7.2). Stream re-opening is an async operation from the engine's perspective — don't do it in the GUI thread.
+These commands are picked up by the engine on its next iteration (atomic/mutex snapshot of the command queue, per `ARCH_PLAN.md` §7.2). Stream re-opening is an async operation from the engine's perspective — don't do it in the GUI thread.
 
 #### 3.6 Audio → GUI communication (status)
 
@@ -355,7 +355,7 @@ On the Pi, the DSP chain (FFT, demodulation) is the constraint, not audio output
 - **Use a larger ring buffer on Pi.** 4096 frames (~85 ms at 48 kHz) or more. This absorbs DSP stalls when the Pi's CPU is busy with the FFT/demod chain.
 - **Use the Power-of-two buffer sizes.** ALSA and cpal prefer power-of-two buffer sizes; they align with ALSA's period/buffer semantics.
 - **Priority boosting may help.** The `realtime-dbus` feature (rtkit via D-Bus) can boost the DSP thread's priority on Linux, reducing the chance that the GUI or other processes starve the DSP thread. [cpal github](https://github.com/RustAudio/cpal) This requires `CAP_SYS_NICE` / root / `rtprio` limit configuration. Document it as an optional setup for Pi users who experience xruns.
-- **Consider splitting the DSP thread if profiling shows it's needed.** The arch_plan.md §12 open question about one vs. two DSP threads is relevant here: on a Pi 4, one DSP thread may be enough; on a Pi 4 with a wide bandwidth and a complex demodulator, two threads (IQ→FFT and demod) may be needed to keep the audio pipeline fed. Start with one and profile.
+- **Consider splitting the DSP thread if profiling shows it's needed.** The ARCH_PLAN.md §12 open question about one vs. two DSP threads is relevant here: on a Pi 4, one DSP thread may be enough; on a Pi 4 with a wide bandwidth and a complex demodulator, two threads (IQ→FFT and demod) may be needed to keep the audio pipeline fed. Start with one and profile.
 
 #### Pi audio latency — what to expect
 
@@ -425,7 +425,7 @@ These are the controls the GUI exposes to the user for audio configuration.
 - **Host info:** show which host API each device belongs to (WASAPI, ASIO, ALSA, PipeWire, PulseAudio, CoreAudio). Useful for debugging.
 - **Default device:** pre-select the system default output device on first run. Let the user change it.
 - **Device properties:** show supported sample rates, channel count, format support (for advanced users / debugging).
-- **Persistence:** remember the selected device across sessions (config file, per `arch_plan.md` §9).
+- **Persistence:** remember the selected device across sessions (config file, per `ARCH_PLAN.md` §9).
 
 ### 6.2 Volume control
 
@@ -508,7 +508,7 @@ GQRX also has UDP audio streaming since v2.3: 48 kHz, 16-bit S16LE, mono [gqrx s
 - Start with L16/48 kHz/mono for compatibility (matches GQRX's format). Add Opus for bandwidth-constrained links later.
 - RTP/SDP for standards compliance if we want interoperability with VLC/ffmpeg.
 - This is a separate output path from the local audio device — the local device is still the primary output; UDP streaming is an optional additional output.
-- **Architecture hook:** the UDP streamer is another consumer of the demodulated audio, like the recorder (§7.3). It taps the same audio stream. The fan-out in arch_plan.md §6 supports this.
+- **Architecture hook:** the UDP streamer is another consumer of the demodulated audio, like the recorder (§7.3). It taps the same audio stream. The fan-out in ARCH_PLAN.md §6 supports this.
 
 ### 7.3 Audio recording
 
@@ -516,10 +516,10 @@ GQRX also has UDP audio streaming since v2.3: 48 kHz, 16-bit S16LE, mono [gqrx s
   - Record the demodulated audio (post-SRC, at the device rate, `f32` scaled to `i16` for WAV).
   - Configurable: manual start/stop, time-limited (auto-stop after N minutes), or continuous with auto-splitting by time limit (SDRangel-style [sdrangel audio.md](https://github.com/f4exb/sdrangel/blob/master/sdrgui/audio.md)).
   - Timestamped filenames (e.g. `rustysdr_2026-01-15_143000.wav`).
-  - The recording tap is a separate consumer of the demodulated audio, like the UDP streamer. It reads from the same audio stream (or from the ring buffer, or from a pre-ring-buffer tap). The arch_plan.md §6 fan-out supports multiple consumers.
+  - The recording tap is a separate consumer of the demodulated audio, like the UDP streamer. It reads from the same audio stream (or from the ring buffer, or from a pre-ring-buffer tap). The ARCH_PLAN.md §6 fan-out supports multiple consumers.
   - **Recording queue:** a separate ring buffer or queue for the recorder, with more capacity than the playback queue (CubicSDR uses 1000-item recording queue vs 100-item playback queue [audio-subsystem.md](https://github.com/cjcliffe/CubicSDR/blob/master/docs/design/audio-subsystem.md)). This prevents recording from being affected by playback underruns.
 
-- **IQ recording (RAW / SigMF):** optional, future. Record the raw IQ stream from the device. `hound` is WAV-only; for RAW IQ we write raw f32 or i16 samples to a file, optionally with a SigMF metadata file. [arch_plan.md §12](./arch_plan.md#12-open-questions-resolve-before-implementing) mentions this as an open question.
+- **IQ recording (RAW / SigMF):** optional, future. Record the raw IQ stream from the device. `hound` is WAV-only; for RAW IQ we write raw f32 or i16 samples to a file, optionally with a SigMF metadata file. [ARCH_PLAN.md §12](./ARCH_PLAN.md#12-open-questions-resolve-before-implementing) mentions this as an open question.
 
 ### 7.4 Audio input for transmit or CAT rigs (future)
 
@@ -719,7 +719,7 @@ Device / host API layer (cpal, engine/):
 
 ### 8.7 Configuration persistence
 
-Per `arch_plan.md` §9, the persistent config stores:
+Per `ARCH_PLAN.md` §9, the persistent config stores:
 
 - `audio_device_id` — the selected device (by ID or name; ID is more stable).
 - `audio_host` — the selected host API (WASAPI, ALSA, PipeWire, etc.), if the user changed it from the default.
@@ -750,9 +750,9 @@ Loaded at startup, applied after the audio device is queried. Changes persisted 
 | 11 | **Virtual audio cables: no special code — cpal enumerates them as regular devices. Document VAC/VB-Audio (Windows), snd-aloop/PulseAudio null sinks/PipeWire virtual (Linux), snd-aloop (Pi)** | They appear as normal devices to cpal. | [rtl-sdr.com tag cubicsdr](https://www.rtl-sdr.com/tag/cubicsdr/) [sdrangel audio.md](https://github.com/f4exb/sdrangel/blob/master/sdrgui/audio.md) |
 | 12 | **UDP/RTP network streaming: future, design the hook as another consumer of the demodulated audio (like the recorder)** | SDRangel's UDP/RTP is the gold standard; GQRX's UDP is simpler. Start with L16/48 kHz/mono for compatibility. | [sdrangel audio.md](https://github.com/f4exb/sdrangel/blob/master/sdrgui/audio.md) [gqrx streaming audio over UDP](https://www.gqrx.dk/doc/streaming-audio-over-udp) |
 | 13 | **Recording: hound for WAV, separate recording queue (larger than playback), timestamped filenames, auto-split by time** | CubicSDR's recording queue pattern (1000 items vs 100 for playback) prevents recording xruns from affecting playback. | [hound docs.rs](https://docs.rs/hound/latest/hound/) [audio-subsystem.md](https://github.com/cjcliffe/CubicSDR/blob/master/docs/design/audio-subsystem.md) |
-| 14 | **User-facing options: device selection, volume, latency presets + manual buffer size, sample rate display, SRC status, mute/solo (multi-demod), host selection, exclusive mode (Windows)** | Cover the standard SDR audio settings. Latency presets map to buffer sizes tuned per platform. | [arch_plan.md §8](./arch_plan.md#8-audio-output-subsystem-cpal--ringbuf--rubato-gated) |
-| 15 | **Audio levels to GUI: RMS/Peak accumulator in DSP thread, 10–30 Hz update, plus buffer fill and xrun count as separate indicators** | S-meter is standard; buffer fill and xrun count are the health indicators. | [arch_plan.md §7.1](./arch_plan.md#71-data-from-engine-to-gui) |
-| 16 | **Audio gated behind Cargo feature + demod-mode gate** | Headless/Pi builds without audio hardware don't pull in cpal + ALSA dev deps. Spectrum-only mode doesn't open an audio stream. | [arch_plan.md §8.1](./arch_plan.md#81-gating) |
+| 14 | **User-facing options: device selection, volume, latency presets + manual buffer size, sample rate display, SRC status, mute/solo (multi-demod), host selection, exclusive mode (Windows)** | Cover the standard SDR audio settings. Latency presets map to buffer sizes tuned per platform. | [ARCH_PLAN.md §8](./ARCH_PLAN.md#8-audio-output-subsystem-cpal--ringbuf--rubato-gated) |
+| 15 | **Audio levels to GUI: RMS/Peak accumulator in DSP thread, 10–30 Hz update, plus buffer fill and xrun count as separate indicators** | S-meter is standard; buffer fill and xrun count are the health indicators. | [ARCH_PLAN.md §7.1](./ARCH_PLAN.md#71-data-from-engine-to-gui) |
+| 16 | **Audio gated behind Cargo feature + demod-mode gate** | Headless/Pi builds without audio hardware don't pull in cpal + ALSA dev deps. Spectrum-only mode doesn't open an audio stream. | [ARCH_PLAN.md §8.1](./ARCH_PLAN.md#81-gating) |
 
 ---
 
@@ -834,10 +834,10 @@ engine/
 
 | Document | Relationship |
 |---|---|
-| `arch_plan.md` (§8) | This document expands §8 from a brief outline into a full audio subsystem specification. All decisions here are consistent with or expand §8. The crate choices (cpal, rubato, ringbuf, hound), gating (Cargo feature + demod-mode gate), threading model (DSP thread, cpal callback, GUI thread), ring buffer (HeapRb<f32>), SRC placement (DSP thread), and xrun handling are all aligned. |
-| `logging_plan.md` | Audio events follow the logging schema: stream setup (INFO), xrun count (WARN/INFO), buffer fill snapshot (DEBUG/TRACE), sample-rate mismatch warning (WARN), SRC ratio changes (INFO/TRACE), stream errors (ERROR). Audio target = `"sdr::audio"`, domain fields include `audio_device_name`, `audio_sample_rate_hz`, `audio_format`, `audio_buffer_size_frames`, `audio_src_active`, `audio_src_ratio`, `audio_realtime_achieved`, `audio_xrun_count`, `audio_buffer_fill`. |
-| `gui_plan.md` | The GUI framework (slint) determines how the audio control panel is built (device dropdown, volume slider, latency presets, sample rate display, S-meter). The GUI reads atomics (buffer_fill, xrun_count, stream_active) and receives audio events over the flume channel. |
-| `claude.md` | Coding conventions apply to audio code: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; the "no allocation in audio callback" rule should be enforceable in review; "no `?large_struct` in trace/debug on hot paths" applies to the DSP thread's SRC stage; "log aggregates not raw buffers" applies to audio (we log xrun counts and buffer fill, never raw audio samples). |
+| `ARCH_PLAN.md` (§8) | This document expands §8 from a brief outline into a full audio subsystem specification. All decisions here are consistent with or expand §8. The crate choices (cpal, rubato, ringbuf, hound), gating (Cargo feature + demod-mode gate), threading model (DSP thread, cpal callback, GUI thread), ring buffer (HeapRb<f32>), SRC placement (DSP thread), and xrun handling are all aligned. |
+| `LOGGING_PLAN.md` | Audio events follow the logging schema: stream setup (INFO), xrun count (WARN/INFO), buffer fill snapshot (DEBUG/TRACE), sample-rate mismatch warning (WARN), SRC ratio changes (INFO/TRACE), stream errors (ERROR). Audio target = `"sdr::audio"`, domain fields include `audio_device_name`, `audio_sample_rate_hz`, `audio_format`, `audio_buffer_size_frames`, `audio_src_active`, `audio_src_ratio`, `audio_realtime_achieved`, `audio_xrun_count`, `audio_buffer_fill`. |
+| `GUI_PLAN.md` | The GUI framework (slint) determines how the audio control panel is built (device dropdown, volume slider, latency presets, sample rate display, S-meter). The GUI reads atomics (buffer_fill, xrun_count, stream_active) and receives audio events over the flume channel. |
+| `CLAUDE.md` | Coding conventions apply to audio code: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`; the "no allocation in audio callback" rule should be enforceable in review; "no `?large_struct` in trace/debug on hot paths" applies to the DSP thread's SRC stage; "log aggregates not raw buffers" applies to audio (we log xrun counts and buffer fill, never raw audio samples). |
 
 ---
 

@@ -5,10 +5,10 @@ day-to-day reference: how to build/test/lint, where code goes, how to write idio
 Rust *for this project*, how the GUI/DSP/logging/errors actually work, and what to avoid.
 
 Read the plan docs when a decision matters:
-- [`arch_plan.md`](./arch_plan.md) — architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio.
-- [`gui_plan.md`](./gui_plan.md) — GUI framework (slint decided), backends, waterfall sketch, open questions.
-- [`logging_plan.md`](./logging_plan.md) — tracing stack, NDJSON schema, per-subsystem levels, hot-path rules.
-- [`audio_plan.md`](./audio_plan.md) — audio subsystem spec (cpal + ringbuf + rubato + cpal threading model + gating).
+- [`ARCH_PLAN.md`](./ARCH_PLAN.md) — architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio.
+- [`GUI_PLAN.md`](./GUI_PLAN.md) — GUI framework (slint decided), backends, waterfall sketch, open questions.
+- [`LOGGING_PLAN.md`](./LOGGING_PLAN.md) — tracing stack, NDJSON schema, per-subsystem levels, hot-path rules.
+- [`AUDIO_PLAN.md`](./AUDIO_PLAN.md) — audio subsystem spec (cpal + ringbuf + rubato + cpal threading model + gating).
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says
 "decide X," this file says "until decided, do Y." When a plan doc has decided something, this file
@@ -24,7 +24,7 @@ the result in a cross-platform GUI. It targets **Windows + Linux (Wayland/X11)**
 designed to run on **low-end/old hardware**: Intel HD 2000/3000 (Sandy/Ivy Bridge, ~2011, OpenGL
 3.1/3.3, no Vulkan, no DX12) and Raspberry Pi 4/5 (vc4/v3d Mesa, GLES 2.0/3.0, Vulkan 1.2 on Pi 5).
 
-**Architecture (settled in `arch_plan.md`):** single-process, RustIQ-style Cargo workspace with clean
+**Architecture (settled in `ARCH_PLAN.md`):** single-process, RustIQ-style Cargo workspace with clean
 crate boundaries. The flow is:
 
 ```
@@ -42,16 +42,16 @@ SDR device (RTL-SDR first, HackRF/SoapySDR later)
 framework handles render (GPU where available via femtovg/GLES 2.0, software fallback on weak
 hardware). The DSP is pure CPU.
 
-**Workspace layout (settled in `arch_plan.md` §3):**
+**Workspace layout (settled in `ARCH_PLAN.md` §3):**
 
 ```
 RustySDR/
 ├── Cargo.toml              # workspace manifest
-├── claude.md               # this file
-├── gui_plan.md             # GUI framework decision (slint) + backends + waterfall
-├── logging_plan.md         # tracing stack + NDJSON schema + hot-path rules
-├── arch_plan.md            # architecture, crate boundaries, DSP, device, fan-out, audio
-├── audio_plan.md           # audio subsystem spec
+├── CLAUDE.md               # this file
+├── GUI_PLAN.md             # GUI framework decision (slint) + backends + waterfall
+├── LOGGING_PLAN.md         # tracing stack + NDJSON schema + hot-path rules
+├── ARCH_PLAN.md            # architecture, crate boundaries, DSP, device, fan-out, audio
+├── AUDIO_PLAN.md           # audio subsystem spec
 ├── messages/              # shared protocol crate: Command, Event, State, domain types
 │   └── Cargo.toml
 ├── engine/                # DSP + device + audio + scheduler
@@ -67,17 +67,17 @@ RustySDR/
 is enforced at compile time by the workspace manifest, not by convention.
 
 **The other plan docs and what they own:**
-- `gui_plan.md` — GUI framework is **slint (1.19.x), decided.** Software renderer as the guaranteed
+- `GUI_PLAN.md` — GUI framework is **slint (1.19.x), decided.** Software renderer as the guaranteed
   baseline; femtovg (GLES 2.0) as the GPU path for old-Intel Linux (Mesa) and Pi 4/5 (vc4/v3d).
   License path is **decided: GPLv3** (see §13.1).
-- `logging_plan.md` — **tracing + tracing-subscriber (JSON, flattened) + tracing-appender
+- `LOGGING_PLAN.md` — **tracing + tracing-subscriber (JSON, flattened) + tracing-appender
   (non-blocking rolling) + reload::Layer (runtime verbosity) + miette + tracing-error** is the
   intended stack, not yet in `Cargo.toml`. NDJSON with stable field names, `trace_id` across all
   threads, structured errors. See §10 for the rules you must follow once the stack is committed.
-- `arch_plan.md` — the architecture decisions above. §12 lists open questions (DSP thread count,
+- `ARCH_PLAN.md` — the architecture decisions above. §12 lists open questions (DSP thread count,
   device scope, FFT placement, fan-out implementation, recorder scope, digital modes, slint widget
   richness, config format, remote/web). See §13 here.
-- `audio_plan.md` — the audio spec that expands `arch_plan.md` §8: cpal + ringbuf::HeapRb<f32> +
+- `AUDIO_PLAN.md` — the audio spec that expands `ARCH_PLAN.md` §8: cpal + ringbuf::HeapRb<f32> +
   rubato SRC (DSP thread, not audio callback) + hound for WAV debug output + gating (Cargo feature
   `audio_output` + demod-mode gate).
 
@@ -273,7 +273,7 @@ pub enum DemodMode {
     SsbUpper,
     SsbLower,
     Cw,
-    // digital modes: leave a variant or a separate enum for later — see arch_plan.md §12.6
+    // digital modes: leave a variant or a separate enum for later — see ARCH_PLAN.md §12.6
 }
 ```
 
@@ -295,11 +295,11 @@ a sign you should define a type. The logging schema relies on typed fields; JSON
   Clone a small enum or a `Copy` type freely; don't clone a `Vec<f32>` of spectrum bins on every
   buffer. Pass references or use atomics/snapshots for the GUI handoff. See §6 and §7.
 - **FFT is pre-planned.** Plan once at startup (or when FFT size changes), reuse via `Arc<dyn Fft>`.
-  Don't re-plan per buffer. This is settled in `arch_plan.md` §4.1.
+  Don't re-plan per buffer. This is settled in `ARCH_PLAN.md` §4.1.
 - **Ring buffers are pre-allocated.** `ringbuf::HeapRb` is created at startup with a fixed capacity.
-  The audio callback never allocates. See `audio_plan.md` §8.3 and §8.2.
+  The audio callback never allocates. See `AUDIO_PLAN.md` §8.3 and §8.2.
 - **SRC buffers are pre-allocated.** rubato's `process_into_buffer` writes into a pre-allocated buffer;
-  allocate it once, reuse. See `arch_plan.md` §4.2.
+  allocate it once, reuse. See `ARCH_PLAN.md` §4.2.
 
 ### 3.4 `#[derive(...)]` — useful, not reflexive
 
@@ -307,7 +307,7 @@ Derive what's free and correct:
 
 - **`Debug`** — derive on *everything* it's free on. It's required for `tracing`'s `?` (debug
   formatting) on hot paths to be safe (since you should only log scalars, the `Debug` impl of a small
-  type is fine), and it's essential for LLM-debuggable error reports. See `logging_plan.md` §7.1.
+  type is fine), and it's essential for LLM-debuggable error reports. See `LOGGING_PLAN.md` §7.1.
 - **`Clone`** — derive where cloning is cheap and ownership semantics need it (e.g., snapshot types
   sent over the channel). Don't derive `Clone` on types that own large buffers — that masks an
   allocation problem.
@@ -382,7 +382,7 @@ fold chain just to avoid a `for`. The goal is clarity, not purity.
 This project has a message channel (`flume`) between engine and UI, and app state owned by the engine.
 Don't reach for `lazy_static!`, `std::sync::Mutex<T>` singletons, or `static mut` to share state
 across crates. Pass commands over the channel; the engine owns the live config and applies them on its
-next iteration (atomic/mutex snapshot of the command queue, per `arch_plan.md` §7.2). The GUI reads
+next iteration (atomic/mutex snapshot of the command queue, per `ARCH_PLAN.md` §7.2). The GUI reads
 atomics for simple metadata (buffer fill, xrun count) and receives events — never blocks on DSP.
 
 If you feel the need for a global, ask: "should this be in the engine's state, passed explicitly, or
@@ -411,7 +411,7 @@ This project's constraints (old hardware, LLM-debuggable logs, single-process Ru
 are specific and real. But don't build for a future that isn't committed yet:
 
 - Don't build a full DSP graph/tee before the fan-out is committed (start with shared ring buffers per
-  `arch_plan.md` §6, split later only if profiling shows it's needed).
+  `ARCH_PLAN.md` §6, split later only if profiling shows it's needed).
 - Don't add plugin loading before contributors need it (it's noted as a future possibility, not a goal).
 - Don't build digital mode decoders before they're in scope (leave a hook, not an implementation).
 - Don't add config persistence before the config format/location is decided (see §13).
@@ -423,8 +423,8 @@ things later. That's different from building them now.
 
 ## 4. Error Handling Conventions
 
-This project's error handling is shaped by two things: the logs must be LLM-debuggable (`logging_plan.md`),
-and the audio callback / device layer must not panic on recoverable errors (`audio_plan.md` §8.3).
+This project's error handling is shaped by two things: the logs must be LLM-debuggable (`LOGGING_PLAN.md`),
+and the audio callback / device layer must not panic on recoverable errors (`AUDIO_PLAN.md` §8.3).
 
 ### 4.1 Structured errors with context (thiserror in engine)
 
@@ -450,7 +450,7 @@ pub enum DspError {
 
 The `#[source]` field chains to the underlying cause. The `#[error("...")]` message is the
 human-readable summary. Together they're the structured error the logging schema's `error` object
-wants (kind + message + source chain), per `logging_plan.md` §5.
+wants (kind + message + source chain), per `LOGGING_PLAN.md` §5.
 
 ### 4.2 Operational errors vs bugs — treat them differently
 
@@ -459,11 +459,11 @@ wants (kind + message + source chain), per `logging_plan.md` §5.
 | **What it is** | Expected failure the app can reason about: device disconnected, capture underrun, parse error, stream error from cpal | Logic error, invariant violated, NaN from a bad algorithm, unwrap on something that should be valid |
 | **How to handle** | Return a structured error up the stack; the engine decides whether to recover (reopen device, continue with silence), report to GUI, or escalate | Panic with context *or* return a structured error up to main — but don't silently continue in a degraded state that masks the bug |
 | **Where it surfaces** | In the logs as a typed event with `level` WARN or ERROR, `error.kind` set, domain fields present | In the logs as ERROR with backtrace + span context (if unrecoverable) or as a test failure |
-| **Audio callback / device layer** | **Never panic here on a recoverable error.** Underrun → silence + xrun_count + WARN log (per `audio_plan.md` §8.3). Device disconnect → structured error, recovery path. | If a bug reaches the audio callback (e.g., a NaN sample), the callback should handle it safely (silence, log) rather than panic and kill the stream |
+| **Audio callback / device layer** | **Never panic here on a recoverable error.** Underrun → silence + xrun_count + WARN log (per `AUDIO_PLAN.md` §8.3). Device disconnect → structured error, recovery path. | If a bug reaches the audio callback (e.g., a NaN sample), the callback should handle it safely (silence, log) rather than panic and kill the stream |
 
 **Operational errors are recoverable and should have clear messages.** A device disconnect is not a
 crash — it's an event. The engine logs it, reports it to the GUI, and either retries or waits for user
-action. See `audio_plan.md` §8.3 (xrun handling, `cpal` error callback) and `arch_plan.md` §5 (device
+action. See `AUDIO_PLAN.md` §8.3 (xrun handling, `cpal` error callback) and `ARCH_PLAN.md` §5 (device
 layer).
 
 **Bugs should panic with context or return a structured error up to main.** A panic in the DSP thread
@@ -473,7 +473,7 @@ unexpected state is *not* acceptable — handle it safely in the callback and lo
 
 ### 4.3 Log at the right level, don't double-log
 
-Per `logging_plan.md` §9, each subsystem has its log levels. Use them:
+Per `LOGGING_PLAN.md` §9, each subsystem has its log levels. Use them:
 
 - **ERROR** — something is wrong and the app can't proceed normally in that subsystem (device
   disconnect, stream error, pipeline failure). Include `error.kind`, `error.message`, source chain,
@@ -496,7 +496,7 @@ reported to the GUI, or becomes fatal. See §3.1.
 ### 4.4 User-facing error reporting in the UI
 
 For errors that reach the user (device can't be opened, config can't be loaded, stream won't start),
-use **`miette`** (with `tracing-error` for span context, per `logging_plan.md` §2/§5) to produce a
+use **`miette`** (with `tracing-error` for span context, per `LOGGING_PLAN.md` §2/§5) to produce a
 structured diagnostic — not a bare string in a label. The GUI should show something the user can act on
 (device not found, check USB; rate mismatch, try a different buffer size) with the option to see more
 detail. Don't dump a raw error chain into the UI unconditionally — summarize at the top, offer detail
@@ -514,7 +514,7 @@ are bugs. If an error genuinely can't happen, document why in a comment and use 
 
 ## 5. Project Structure — Where Things Go
 
-This is the workspace from `arch_plan.md` §3, made concrete. When you add code, put it where it
+This is the workspace from `ARCH_PLAN.md` §3, made concrete. When you add code, put it where it
 belongs. Don't put engine code in `ui/`, don't put UI code in `engine/`, don't put protocol types in
 either.
 
@@ -547,7 +547,7 @@ crate; neither depends on the other.
 The real-time work. Depends on `messages` for events it emits and commands it receives. Owns:
 
 - **Device layer** — `Radio` trait + native drivers (RTL-SDR first) + SoapySDR fallback. See
-  `arch_plan.md` §5. Where a new device backend goes: `engine/src/device/<backend>.rs`, implementing
+  `ARCH_PLAN.md` §5. Where a new device backend goes: `engine/src/device/<backend>.rs`, implementing
   the `Radio` trait. The trait is in `engine/src/device/mod.rs` (or a `trait.rs`).
 - **DSP pipeline** — FFT (realfft/rustfft), windowing, spectrum computation, waterfall row
   generation. Where new DSP code goes: `engine/src/dsp/<module>.rs` (e.g., `fft.rs`, `window.rs`,
@@ -557,7 +557,7 @@ The real-time work. Depends on `messages` for events it emits and commands it re
   (trait or enum dispatch) in `engine/src/demod/mod.rs`. The `DemodMode` enum variant is in
   `messages/`. See the concrete example in §5.4.
 - **Audio output** — cpal stream setup + ringbuf + rubato SRC + audio callback. Where audio code goes:
-  `engine/src/audio/mod.rs` (and sub-modules as needed). Follow `audio_plan.md` for the threading
+  `engine/src/audio/mod.rs` (and sub-modules as needed). Follow `AUDIO_PLAN.md` for the threading
   model and callback rules.
 - **Scheduler / engine loop** — the DSP thread's main loop: pull from device ring buffer, run FFT,
   run demod, run SRC, push to audio ring buffer, emit events. Where it goes: `engine/src/engine/mod.rs`
@@ -579,7 +579,7 @@ Depends on `messages` for commands and events. Owns:
   updates UI state / triggers redraws. Where it goes: `ui/src/channel.rs` (or `message_consumer.rs`).
 - **Log verbosity toggle** — the `reload::Layer` handle + the GUI hotkey/signal that calls
   `reload_handle.modify(...)`. Where it goes: `ui/src/verbosity.rs` (or part of the channel consumer).
-  This is a GUI feature per `logging_plan.md` §8. The toggle itself is logged.
+  This is a GUI feature per `LOGGING_PLAN.md` §8. The toggle itself is logged.
 - **App state** — the UI-side state struct that the slint components render from (snapshot of engine
   state + local UI state). Where it goes: `ui/src/state.rs`. This is plain Rust, not owned by slint.
 
@@ -587,7 +587,7 @@ Depends on `messages` for commands and events. Owns:
 
 The binary. It:
 
-1. Initializes the logging subscriber (per `logging_plan.md` §8 — JSON layer + non-blocking appender +
+1. Initializes the logging subscriber (per `LOGGING_PLAN.md` §8 — JSON layer + non-blocking appender +
    reload::Layer + root session span with `trace_id`).
 2. Creates the `flume` channel (commands + events, typed from `messages/`).
 3. Starts the engine (DSP thread, device, audio) — passing it the command channel sender and event
@@ -623,9 +623,9 @@ The binary. It:
 
 1. Add the event to the appropriate `Event` variant in `messages/src/lib.rs` (if it crosses the
    channel) *or* instrument the subsystem directly with `tracing` (if it's internal to engine/ui).
-2. Use the stable field names from `logging_plan.md` §4 (e.g., `frequency_hz`, `sample_rate_hz`,
+2. Use the stable field names from `LOGGING_PLAN.md` §4 (e.g., `frequency_hz`, `sample_rate_hz`,
    `buffer_index`, `fft_size`, `gpu_backend`). Don't invent new field names without checking the schema.
-3. Log at the level from `logging_plan.md` §9 for that subsystem.
+3. Log at the level from `LOGGING_PLAN.md` §9 for that subsystem.
 4. If the event carries a domain value, make sure it's typed (from `messages/`), not a string.
 
 **Adding a new domain type (e.g., `Bandwidth`):**
@@ -657,11 +657,11 @@ code they test, or in a `tests/` dir at the crate root.
 
 ---
 
-## 6. GUI Work — Follow `gui_plan.md`
+## 6. GUI Work — Follow `GUI_PLAN.md`
 
-`gui_plan.md` is the GUI decision doc. It is **not** a vague "decide later" — slint is the decided
+`GUI_PLAN.md` is the GUI decision doc. It is **not** a vague "decide later" — slint is the decided
 framework, the backends are decided, and the waterfall sketch is there. Read it before touching GUI
-code. This section is the parts of `gui_plan.md` that most affect day-to-day coding.
+code. This section is the parts of `GUI_PLAN.md` that most affect day-to-day coding.
 
 ### 6.1 slint is the framework — use it, don't second-guess it in code
 
@@ -689,7 +689,7 @@ GUI thread (slint)          message channel (flume)           DSP engine thread
 
 ### 6.2 Backend selection — software as baseline, femtovg as GPU path
 
-Per `gui_plan.md` §6:
+Per `GUI_PLAN.md` §6:
 
 | Scenario | Backend |
 |---|---|
@@ -708,7 +708,7 @@ there, and don't assume the software fallback is acceptable at the res/refresh y
 
 ### 6.3 GUI performance — profile first, don't re-render the whole waterfall on every pixel
 
-The waterfall is the performance-sensitive part. Per `gui_plan.md` §7:
+The waterfall is the performance-sensitive part. Per `GUI_PLAN.md` §7:
 
 1. Keep a **circular buffer of FFT frames** (each frame = one waterfall row/column depending on scroll
    direction) → a 2D pixel buffer representing the waterfall image.
@@ -720,7 +720,7 @@ The waterfall is the performance-sensitive part. Per `gui_plan.md` §7:
 4. **Only redraw when new data arrives.** Don't poll the render loop for the waterfall. Drive the
    waterfall from the DSP samples handed over by the background DSP path.
 
-**Performance expectation (honest, from `gui_plan.md` §7):**
+**Performance expectation (honest, from `GUI_PLAN.md` §7):**
 - **GPU (femtovg) on GLES 2.0-capable hardware:** comfortable at typical SDR resolutions and refresh
   rates. This is the path to default where available.
 - **CPU (software) path:** doable, ceiling is CPU × resolution × refresh. Fine at modest
@@ -739,7 +739,7 @@ blit cost. Measure on the target hardware before optimizing.
 This is already done for the GUI framework (slint decided). But the principle still applies: don't add
 *additional* GUI deps (a charting crate, a custom widget library, a third-party slider) until the
 framework + backend config is committed *and* you've confirmed slint's widget richness covers what you
-need. The open question in `gui_plan.md` §7 / `arch_plan.md` §12.7 is whether slint's std widgets +
+need. The open question in `GUI_PLAN.md` §7 / `ARCH_PLAN.md` §12.7 is whether slint's std widgets +
 custom controls cover frequency entry, gain sliders, demodulator selection, menus, and docking/resizable
 panels. Resolve that before adding GUI deps that work around a perceived gap.
 
@@ -757,11 +757,11 @@ panels. Resolve that before adding GUI deps that work around a perceived gap.
 
 ---
 
-## 7. DSP / Performance / Threading — Follow `arch_plan.md` and `logging_plan.md`
+## 7. DSP / Performance / Threading — Follow `ARCH_PLAN.md` and `LOGGING_PLAN.md`
 
 ### 7.1 CPU DSP with realfft/rustfft + rubato, not GPU compute
 
-This is settled in `arch_plan.md` §4 and §2. The prior DSP+GPU compute research concluded GPU compute
+This is settled in `ARCH_PLAN.md` §4 and §2. The prior DSP+GPU compute research concluded GPU compute
 for DSP fails on Intel HD 2000/3000 and is uncertain on Pi 4/5. CPU FFT via `realfft`/`rustfft` + SIMD
 (AVX/NEON) is portable and fast enough for typical SDR bandwidths. Use:
 
@@ -778,19 +778,19 @@ for DSP fails on Intel HD 2000/3000 and is uncertain on Pi 4/5. CPU FFT via `rea
   front-end filtering if needed. Not a general filter library.
 
 **Don't add DSP deps until the DSP stack is committed** (realfft/rustfft, rubato). They're decided in
-`arch_plan.md` but not yet in `Cargo.toml`. Per `claude.md` §8, the same discipline applies to DSP deps
+`ARCH_PLAN.md` but not yet in `Cargo.toml`. Per `CLAUDE.md` §8, the same discipline applies to DSP deps
 as to GUI deps.
 
 ### 7.2 One DSP thread to start; split later only if profiling shows it's needed
 
-Per `arch_plan.md` §2 and §12.1: start with one DSP thread (IQ→FFT→demod chained). Split into two
+Per `ARCH_PLAN.md` §2 and §12.1: start with one DSP thread (IQ→FFT→demod chained). Split into two
 (IQ→FFT thread feeding a demod thread) only if profiling shows it's needed. The decision depends on
 actual bandwidth targets, which aren't set yet. Don't preemptively split — one thread is simpler and
 easier to reason about for an LLM debugging a hang or underrun.
 
 ### 7.3 Ring buffers between stages — lock-free, non-blocking
 
-Per `arch_plan.md` §6 and `audio_plan.md` §8.3:
+Per `ARCH_PLAN.md` §6 and `AUDIO_PLAN.md` §8.3:
 
 - **Device → DSP ring buffer:** fixed size, lock-free if possible (`ringbuf::HeapRb` or similar), so
   the device callback/polling thread never blocks on the DSP thread and vice-versa.
@@ -801,7 +801,7 @@ Per `arch_plan.md` §6 and `audio_plan.md` §8.3:
 - **Double buffering for waterfall:** DSP writes a new row, GUI reads the previous row. Avoids locking
   the render path.
 
-**Audio callback rules (strict, from `audio_plan.md` §8.3):**
+**Audio callback rules (strict, from `AUDIO_PLAN.md` §8.3):**
 - Only pop from the ring buffer and copy samples into `&mut [f32]`.
 - On empty: fill remainder with silence (or a very low noise floor — not a loud pop), increment
   `xrun_count`, log at WARN (first few) / INFO (if persistent).
@@ -820,7 +820,7 @@ Per `arch_plan.md` §6 and `audio_plan.md` §8.3:
 
 ### 7.5 Profile before optimizing; don't guess
 
-Per `arch_plan.md` §1 (portability first) and the general principle: don't add perf hacks that hurt
+Per `ARCH_PLAN.md` §1 (portability first) and the general principle: don't add perf hacks that hurt
 readability without measured benefit. On the target hardware (Pi, old Intel HD), measure before you
 optimize. The things that matter on weak hardware: FFT size, demod complexity, ring buffer sizes, SRC
 ratio, waterfall resolution/refresh. Optimize the ones profiling shows are bottlenecks. Don't optimize
@@ -828,7 +828,7 @@ the ones you guess are bottlenecks.
 
 ### 7.6 Simulator / debug mode for testing DSP without hardware
 
-Per `arch_plan.md` §12 and `audio_plan.md`: have a way to test the DSP pipeline without real hardware.
+Per `ARCH_PLAN.md` §12 and `AUDIO_PLAN.md`: have a way to test the DSP pipeline without real hardware.
 Write to file, loopback, synthetic signal generator — whatever fits. This is essential for CI (no real
 hardware in CI) and for testing demodulators with known inputs. The debug WAV output path (via `hound`)
 is one option; a synthetic IQ generator is another. Don't require real hardware to test the DSP.
@@ -844,7 +844,7 @@ logs, real-time audio, clean crate boundaries) and a specific set of settled dec
 realfft/rustfft + rubato for DSP, cpal + ringbuf + rubato for audio, tracing stack for logging). Adding
 a dep that contradicts or duplicates those needs a reason.
 
-Per `arch_plan.md` §14 / `claude.md` general principle: **don't add a dep before the decision it
+Per `ARCH_PLAN.md` §14 / `CLAUDE.md` general principle: **don't add a dep before the decision it
 depends on is committed.** The DSP/audio/logging crates are decided in the plan docs but not yet in
 `Cargo.toml`. Add them once the plan docs are committed as the source of truth, not before.
 
@@ -951,9 +951,9 @@ A 100%-covered trivial getter is less valuable than a tested demodulator edge ca
 
 ---
 
-## 10. Logging — Follow `logging_plan.md`
+## 10. Logging — Follow `LOGGING_PLAN.md`
 
-`logging_plan.md` is the logging decision doc. The stack (tracing + tracing-subscriber JSON +
+`LOGGING_PLAN.md` is the logging decision doc. The stack (tracing + tracing-subscriber JSON +
 tracing-appender + reload::Layer + miette + tracing-error) is decided; the schema is decided; the
 per-subsystem levels are decided. This section is the coding rules that follow from it. Once the stack is
 in `Cargo.toml`, these rules are enforceable in review.
@@ -964,7 +964,7 @@ The chosen stack is `tracing` + `tracing-attributes` + `tracing-subscriber` + `t
 `reload::Layer` + `miette` + `tracing-error`. Instrument with `tracing` spans and events, not `log`-
 crate macros. The `tracing` spans give the causal hierarchy the LLM needs for correlation.
 
-### 10.2 Structured events with the schema in `logging_plan.md` §4
+### 10.2 Structured events with the schema in `LOGGING_PLAN.md` §4
 
 Use the stable field names. The single most important LLM-friendliness rule: **consistent field names
 across the whole project.** `trace_id` in one module, `correlation_id` in another, `session_id` in a
@@ -982,7 +982,7 @@ third means the LLM has to guess. Use the schema:
 | `span_id` / `parent_span_id` | Set by the subscriber from the span hierarchy. |
 | `event` | A stable string name — `event = "fft_completed"`, not a prose sentence. |
 | `summary` | A concise one-liner — the "elevator pitch" of the event. |
-| `domain.*` / top-level domain fields | `frequency_hz`, `sample_rate_hz`, `buffer_index`, `fft_size`, `fft_window`, `fft_overlap`, `gain_db`, `device_id`, `vfo_id`, `gpu_backend`, `render_frame_count`, `viewport_size`, etc. — the SDR/DSP/rendering fields from `logging_plan.md` §4. |
+| `domain.*` / top-level domain fields | `frequency_hz`, `sample_rate_hz`, `buffer_index`, `fft_size`, `fft_window`, `fft_overlap`, `gain_db`, `device_id`, `vfo_id`, `gpu_backend`, `render_frame_count`, `viewport_size`, etc. — the SDR/DSP/rendering fields from `LOGGING_PLAN.md` §4. |
 | `error` | Structured error object (kind + message + source + backtrace + span_trace + context) — never a bare string. |
 
 Add domain-specific fields as top-level fields when relevant (the schema allows this), or in a `domain`
@@ -990,7 +990,7 @@ object. Don't invent new field names without checking the schema.
 
 ### 10.3 The hot-path logging rules (this is the part that kills the app if you get it wrong)
 
-Per `logging_plan.md` §7, these are the rules for the capture/DSP/audio hot path:
+Per `LOGGING_PLAN.md` §7, these are the rules for the capture/DSP/audio hot path:
 
 1. **Use `#[tracing::instrument(skip_all, name = "...")]` on hot functions** to avoid recording all
    arguments. Then emit only the scalars you care about: `tracing::debug!(buffer_index = self.index,
@@ -1018,7 +1018,7 @@ Per `logging_plan.md` §7, these are the rules for the capture/DSP/audio hot pat
 
 ### 10.4 Never log raw sample buffers or raw GPU framebuffers
 
-Per `logging_plan.md` §6: raw RF/audio samples (millions/sec → gigabytes/min) and raw GPU
+Per `LOGGING_PLAN.md` §6: raw RF/audio samples (millions/sec → gigabytes/min) and raw GPU
 framebuffers/textures (same) are never logged. For high-volume data, log aggregates: counts, sizes,
 min/max/mean/RMS/power in dB, detected-signal booleans, rates. If a specific buffer is anomalous, log
 its stats + index + timestamp + a hash/fingerprint — not the raw samples. If "first N samples" is
@@ -1027,7 +1027,7 @@ genuinely needed for a suspicious buffer, log them with an explicit cap (e.g., 1
 This rule applies in `engine/` (capture, DSP, demod, audio), in `ui/` (GPU render), and anywhere else
 samples or framebuffers flow.
 
-### 10.5 Per-subsystem log levels (from `logging_plan.md` §9)
+### 10.5 Per-subsystem log levels (from `LOGGING_PLAN.md` §9)
 
 | Subsystem | ERROR | WARN | INFO | DEBUG | TRACE |
 |---|---|---|---|---|---|
@@ -1039,11 +1039,11 @@ samples or framebuffers flow.
 Log at the level the subsystem table says. Don't log everything at INFO (floods the LLM) or everything
 at TRACE (compiled out anyway in release, but wasteful in debug builds). Don't log DSP per-buffer detail
 at INFO in release if the capture rate is high — the per-event JSON cost matters on weak hardware
-(`logging_plan.md` §10.5 question 5).
+(`LOGGING_PLAN.md` §10.5 question 5).
 
 ### 10.6 Dynamic verbosity — `reload::Layer` for capturing a failing session
 
-Per `logging_plan.md` §8, the GUI hotkey / signal / IPC calls `reload_handle.modify(...)` to bump
+Per `LOGGING_PLAN.md` §8, the GUI hotkey / signal / IPC calls `reload_handle.modify(...)` to bump
 per-module verbosity for a failing session without restarting. The toggle itself is logged. This is a GUI
 feature (`ui/` owns the `reload_handle` and the hotkey). Don't recompile to get verbose logs — use the
 runtime toggle. Show a visible indicator ("Verbose logging ON") so the user/tester knows to reproduce the
@@ -1051,7 +1051,7 @@ bug now.
 
 ### 10.7 Log errors with kind + message + source chain + backtrace + span context, not a string
 
-Per `logging_plan.md` §5: when an error is logged, the `error` object should carry `kind` (stable enum,
+Per `LOGGING_PLAN.md` §5: when an error is logged, the `error` object should carry `kind` (stable enum,
 not prose), `message` (human-readable), `source` (cause chain), `backtrace` (array of `{file, line, sym}`
 frames, captured via `std::backtrace::Backtrace::capture()` on panic/unrecoverable error), `span_trace`
 (the spans active at the error site, via `tracing-error`'s `SpanTrace::capture()` + `ErrorLayer`), and
@@ -1060,7 +1060,7 @@ frames, captured via `std::backtrace::Backtrace::capture()` on panic/unrecoverab
 
 ### 10.8 Log config load/save, startup, shutdown
 
-Per `logging_plan.md` and `arch_plan.md` §9: log at app-level INFO on startup (version, backend, language,
+Per `LOGGING_PLAN.md` and `ARCH_PLAN.md` §9: log at app-level INFO on startup (version, backend, language,
 config source), on config load/save, and on shutdown. The session `trace_id` is generated at session entry
 and propagated to all threads via the root span + the message channel. Log the `trace_id` at session entry
 so the LLM can filter by it.
@@ -1072,7 +1072,7 @@ so the LLM can filter by it.
 ### 11.1 Doc comments on public APIs
 
 Public items get `///` doc comments. Use the canonical sections where relevant: `# Examples`, `# Errors`,
-`# Panics`, `# Safety` (`logging_plan.md` cites the Microsoft Rust Guidelines canonical docs pattern).
+`# Panics`, `# Safety` (`LOGGING_PLAN.md` cites the Microsoft Rust Guidelines canonical docs pattern).
 First doc sentence ≤ 15 words and skimmable. For DSP functions, the `# Errors` and `# Panics` sections
 matter — the LLM reads them when reconstructing what happened.
 
@@ -1094,18 +1094,18 @@ matter — the LLM reads them when reconstructing what happened.
 
 The README should explain: what the app is, what hardware it supports (Windows + Linux Wayland/X11;
 old Intel HD 2000/3000; Raspberry Pi 4/5; modern desktop), how to build (`cargo build`, `cargo run`,
-`cargo build --release`), and where the plan docs are (`gui_plan.md`, `logging_plan.md`, `arch_plan.md`,
-`audio_plan.md`, `claude.md`). Keep it current.
+`cargo build --release`), and where the plan docs are (`GUI_PLAN.md`, `LOGGING_PLAN.md`, `ARCH_PLAN.md`,
+`AUDIO_PLAN.md`, `CLAUDE.md`). Keep it current.
 
 ### 11.3 Plan docs are the source of truth — keep them updated
 
 When a decision is made that changes a plan doc, update the plan doc and note it in the commit message.
 The plan docs are the source of truth for decisions — don't let code drift from them without updating the
-doc. If you implement something that contradicts `arch_plan.md`, `gui_plan.md`, or `logging_plan.md`,
+doc. If you implement something that contradicts `ARCH_PLAN.md`, `GUI_PLAN.md`, or `LOGGING_PLAN.md`,
 either update the plan doc to match the code (with a commit explaining why) or change the code to match
 the plan doc (with a commit explaining why the plan doc is right). Don't leave a mismatch.
 
-Specifically: `claude.md`, `gui_plan.md`, `logging_plan.md`, `arch_plan.md`, and `audio_plan.md` should
+Specifically: `CLAUDE.md`, `GUI_PLAN.md`, `LOGGING_PLAN.md`, `ARCH_PLAN.md`, and `AUDIO_PLAN.md` should
 all agree. When they don't, the plan doc is wrong or the code is wrong — fix one of them and document the
 choice.
 
@@ -1156,14 +1156,14 @@ fails on the target hardware (old Intel HD, Pi).
 
 ## 13. Open Questions / Decisions to Make
 
-These are the open questions from `arch_plan.md` §12, `gui_plan.md`, and `logging_plan.md` §10,
+These are the open questions from `ARCH_PLAN.md` §12, `GUI_PLAN.md`, and `LOGGING_PLAN.md` §10,
 gathered in one place. They're visible so they don't get buried. For each, state the current leaning
 if any.
 
 ### 13.1 slint license decision
 
 **Status: decided.** RustySDR is open-source and distributed as a whole, so it takes slint's
-**GPLv3** option and the project license is **GPL-3.0-only** (see `gui_plan.md` §7).
+**GPLv3** option and the project license is **GPL-3.0-only** (see `GUI_PLAN.md` §7).
 
 - **Project license:** `GPL-3.0-only`, declared in `Cargo.toml` (`license = "GPL-3.0-only"`), with the
   full canonical text in `LICENSE`.
@@ -1178,7 +1178,7 @@ if any.
 ### 13.2 Number of DSP threads
 
 **Status: open.** One DSP thread (IQ→FFT→demod chained) vs two (IQ→FFT thread feeding a demod thread).
-Per `arch_plan.md` §12.1 and §2: start with one; split only if profiling shows it's needed. Depends on
+Per `ARCH_PLAN.md` §12.1 and §2: start with one; split only if profiling shows it's needed. Depends on
 actual bandwidth targets, which aren't set yet.
 
 - **Leaning:** one thread to start. The split is a later optimization, not a design constraint.
@@ -1191,13 +1191,13 @@ support. HackRF and SoapySDR are recorded as secondary/future targets and should
 implementation if feasible alongside the RTL-SDR path, but must not block the RTL-SDR-first build.
 
 - **Leaning:** RTL-SDR first. Implement the `Radio` trait and device plumbing so additional SDRs are easy
-  to add later (per `arch_plan.md` §5 — don't overfit to one kit of hardware). HackRF + SoapySDR as
+  to add later (per `ARCH_PLAN.md` §5 — don't overfit to one kit of hardware). HackRF + SoapySDR as
   secondary if feasible, but not blocking.
 
 ### 13.4 Spectrum/waterfall FFT placement
 
 **Status: open.** Separate consumer of the IQ stream vs part of the main DSP chain. The pattern from the
-research is a separate consumer (nrsc5-studio, SDRoxide), per `arch_plan.md` §4.4 and §6. Decide the
+research is a separate consumer (nrsc5-studio, SDRoxide), per `ARCH_PLAN.md` §4.4 and §6. Decide the
 update rate (30 Hz? adaptive?) and whether it shares the FFT planner with the demod pipeline.
 
 - **Leaning:** separate consumer of the IQ stream, at its own update rate (30 Hz initial guess), sharing
@@ -1206,7 +1206,7 @@ update rate (30 Hz? adaptive?) and whether it shares the FFT planner with the de
 ### 13.5 Fan-out implementation
 
 **Status: open.** Shared ring buffer + per-consumer consumers (start) vs a full DSP graph with multiple
-sinks/tee (later). Per `arch_plan.md` §6 and §12.4: start with a shared ring buffer + per-consumer
+sinks/tee (later). Per `ARCH_PLAN.md` §6 and §12.4: start with a shared ring buffer + per-consumer
 samplerate-aware consumers; move to a full graph/tee if the bandwidth or number of simultaneous consumers
 grows. Decision deferred until the actual load is known.
 
@@ -1215,7 +1215,7 @@ grows. Decision deferred until the actual load is known.
 ### 13.6 Recorder scope
 
 **Status: open.** IQ recording (RAW / SigMF) + demodulated audio recording (WAV) — both optional. Per
-`arch_plan.md` §12.5 and `audio_plan.md`: decide file formats, naming, trigger (manual / time / event),
+`ARCH_PLAN.md` §12.5 and `AUDIO_PLAN.md`: decide file formats, naming, trigger (manual / time / event),
 and whether it's a first-class feature or a debug path.
 
 - **Leaning:** demodulated audio recording (WAV via `hound`) as a debug path first; IQ recording (RAW /
@@ -1224,19 +1224,19 @@ and whether it's a first-class feature or a debug path.
 
 ### 13.7 Digital modes
 
-**Status: out of scope for a first version, but leave room.** Per `arch_plan.md` §12.6: if FT8/JS8/etc.
+**Status: out of scope for a first version, but leave room.** Per `ARCH_PLAN.md` §12.6: if FT8/JS8/etc.
 is a target, the architecture should leave room (a consumer that taps the IQ stream and runs its own
 processing). Don't design the DSP pipeline to preclude it, but don't build it yet.
 
 - **Leaning:** leave a `DemodMode` variant or a separate enum for digital modes; don't implement any
-  digital mode decoder in the first version. The fan-out point in `arch_plan.md` §6 supports a digital
+  digital mode decoder in the first version. The fan-out point in `ARCH_PLAN.md` §6 supports a digital
   mode consumer tapping the IQ stream.
 
 ### 13.8 slint widget richness for panels
 
-**Status: open.** Per `gui_plan.md` §7 and `arch_plan.md` §12.7: confirm slint covers frequency entry,
+**Status: open.** Per `GUI_PLAN.md` §7 and `ARCH_PLAN.md` §12.7: confirm slint covers frequency entry,
 gain sliders, demodulator selection, menus, and docking/resizable panels if desired. If it doesn't, that
-may affect the GUI framework decision (fall back in `gui_plan.md`'s decision).
+may affect the GUI framework decision (fall back in `GUI_PLAN.md`'s decision).
 
 - **Leaning:** slint's std widgets + custom controls should cover the core (frequency entry, gain sliders,
   demodulator selection, menus). Docking/resizable panels are the uncertain part — confirm before building
@@ -1244,7 +1244,7 @@ may affect the GUI framework decision (fall back in `gui_plan.md`'s decision).
 
 ### 13.9 Config file format and location
 
-**Status: open.** Per `arch_plan.md` §12.8: TOML vs JSON, path on Windows/Linux, what's persisted
+**Status: open.** Per `ARCH_PLAN.md` §12.8: TOML vs JSON, path on Windows/Linux, what's persisted
 (device, frequency, gain, mode, sample rate, window layout, log verbosity preference).
 
 - **Leaning:** TOML for human-editable config (it's the Rust-native choice via `toml` crate; persists
@@ -1254,7 +1254,7 @@ may affect the GUI framework decision (fall back in `gui_plan.md`'s decision).
 
 ### 13.10 Remote/web deployment
 
-**Status: noted, not a goal.** Per `arch_plan.md` §12.9: the RustIQ-style channel design (typed
+**Status: noted, not a goal.** Per `ARCH_PLAN.md` §12.9: the RustIQ-style channel design (typed
 commands/events over `flume`) enables swapping flume for WebSocket later. Decide whether this is a real
 goal now (affects whether the channel is designed for transport-agnostic swaps) or a just-in-case note.
 
@@ -1264,7 +1264,7 @@ goal now (affects whether the channel is designed for transport-agnostic swaps) 
 
 ### 13.11 Logging stack — release vs debug subscriber and trace_id propagation
 
-**Status: open, per `logging_plan.md` §10.** The crate stack is decided; the exact defaults (production
+**Status: open, per `LOGGING_PLAN.md` §10.** The crate stack is decided; the exact defaults (production
 binary uses JSON file output with `release_max_level_info`; dev builds use pretty fmt + verbose per-module
 filter) and the `trace_id` propagation mechanism (spans only vs spans + `thread_local` fallback) are not
 fully decided. Also open: JSON verbosity on low-end hardware (is INFO-level structured JSON acceptable on
@@ -1298,14 +1298,14 @@ framebuffers flow.
 ### 14.2 `?large_struct` in `trace!`/`debug!` on hot paths
 
 The `Debug`/`Display` impl runs unconditionally at the call site even when the level is disabled
-(`logging_plan.md` §7.1). On the capture/DSP loop, never pass `?huge_sample_buffer` or
+(`LOGGING_PLAN.md` §7.1). On the capture/DSP loop, never pass `?huge_sample_buffer` or
 `%complex_display` — those run and allocate even when trace/debug is off. Only pass scalars. Reserve
 `?`/`%` for `info!`/`warn!`/`error!` outside the hot loop, or wrap in an `if tracing::enabled!(Level::DEBUG)`
 guard.
 
 ### 14.3 Allocating in the audio callback or DSP hot path
 
-The audio callback must only pop from the ring buffer and copy samples (`audio_plan.md` §8.3). It must
+The audio callback must only pop from the ring buffer and copy samples (`AUDIO_PLAN.md` §8.3). It must
 not allocate, do SRC, do DSP, or block. The DSP loop should allocate nothing on the steady path (FFT is
 pre-planned, ring buffers are pre-allocated, SRC buffers are pre-allocated). If you find an allocation in
 the DSP loop or the audio callback, fix it or document it as a real constraint.
@@ -1313,7 +1313,7 @@ the DSP loop or the audio callback, fix it or document it as a real constraint.
 ### 14.4 Blocking the GUI thread on DSP
 
 The GUI reads snapshots (atomics for simple state like buffer fill level, xrun count) and receives events
-(spectrum, waterfall rows) over the `flume` channel — never blocks waiting for DSP (`arch_plan.md` §7.1).
+(spectrum, waterfall rows) over the `flume` channel — never blocks waiting for DSP (`ARCH_PLAN.md` §7.1).
 Don't add a synchronous call from the GUI to the DSP thread. Don't make the GUI wait on a lock held by the
 DSP thread.
 
@@ -1344,7 +1344,7 @@ pre-build.
 Per §8: don't add a dep before the decision it depends on is committed. The DSP/audio/logging crates
 are decided in the plan docs but not yet in `Cargo.toml` — add them once the plan docs are committed as
 the source of truth. (The slint license question is resolved — GPLv3, §13.1 — so slint itself is no
-longer blocked; what remains is the backend configuration in `gui_plan.md` §6.)
+longer blocked; what remains is the backend configuration in `GUI_PLAN.md` §6.)
 
 ### 14.9 Drifting code from plan docs without updating the doc
 
@@ -1354,7 +1354,7 @@ are the source of truth for decisions — if they're wrong, fix them; if the cod
 
 ### 14.10 Logging errors as bare strings
 
-Per §4.3 and `logging_plan.md` §5: errors in the logs should carry `kind` (stable enum), `message`,
+Per §4.3 and `LOGGING_PLAN.md` §5: errors in the logs should carry `kind` (stable enum), `message`,
 `source` chain, `backtrace`, `span_trace`, and `context` — not a bare string. `"Underrun"` is useless to
 the LLM. A structured error object with `error.kind = "BufferUnderrun"`, `error.message = "Device buffer
 underrun: 1520 samples dropped"`, `error.source = { kind: "DeviceReadError", ... }`, and the span context
@@ -1362,7 +1362,7 @@ is what makes the LLM useful for debugging.
 
 ### 14.11 Panicking in the audio callback or on device errors that should be recoverable
 
-Per §4.2 and `audio_plan.md` §8.3: the audio callback must not panic. Underrun → silence + xrun_count +
+Per §4.2 and `AUDIO_PLAN.md` §8.3: the audio callback must not panic. Underrun → silence + xrun_count +
 WARN log. Device disconnect → structured error, recovery path. A panic in the audio callback kills the
 stream and the app's audio — handle it safely and log the condition. Similarly, a device error that should
 be recoverable (reconnect, retry, wait for user action) should not panic — return a structured error and
@@ -1370,6 +1370,6 @@ let the engine decide the recovery.
 
 ---
 
-*Companion to [`arch_plan.md`](./arch_plan.md), [`gui_plan.md`](./gui_plan.md),
-[`logging_plan.md`](./logging_plan.md), and [`audio_plan.md`](./audio_plan.md). This file is the
+*Companion to [`ARCH_PLAN.md`](./ARCH_PLAN.md), [`GUI_PLAN.md`](./GUI_PLAN.md),
+[`LOGGING_PLAN.md`](./LOGGING_PLAN.md), and [`AUDIO_PLAN.md`](./AUDIO_PLAN.md). This file is the
 coding-conventions and workflow layer on top of those.*

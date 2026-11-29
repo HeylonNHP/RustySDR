@@ -2,8 +2,8 @@
 
 This document exclusively tracks the logging subsystem: chosen crate stack, output
 configuration, schema, dynamic verbosity, performance strategy for the SDR hot path, and
-open questions. It is a sibling of [`gui_plan.md`](./gui_plan.md) and complements
-[`claude.md`](./claude.md); none of these decisions are implemented in code yet — they are
+open questions. It is a sibling of [`GUI_PLAN.md`](./GUI_PLAN.md) and complements
+[`CLAUDE.md`](./CLAUDE.md); none of these decisions are implemented in code yet — they are
 decisions to resolve and then implement.
 
 **Status:** research complete. **Intended crate stack decided** — `tracing` + `tracing-subscriber`
@@ -370,9 +370,9 @@ the bug now.
 
 ## 11. Dependencies on other plan docs
 
-- **`gui_plan.md`** — the GUI framework choice (slint) determines the GUI-layer logging (render frame events, GPU backend field, window events, GUI-thread-vs-DSP-thread disambiguation). If the GUI framework changes, the GUI logging fields (especially `gpu_backend`) may change.
-- **`claude.md`** — the build/test/lint gate and coding conventions apply to logging code too: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the "no raw sample buffers in logs" rule should be enforceable in review. Consider adding logging-specific conventions to `claude.md` once the logging stack is decided (e.g., "never `?large_struct` in `trace!`/`debug!` on hot paths," "use `skip_all` on `#[instrument]` for hot functions," "log aggregates not raw buffers").
+- **`GUI_PLAN.md`** — the GUI framework choice (slint) determines the GUI-layer logging (render frame events, GPU backend field, window events, GUI-thread-vs-DSP-thread disambiguation). If the GUI framework changes, the GUI logging fields (especially `gpu_backend`) may change.
+- **`CLAUDE.md`** — the build/test/lint gate and coding conventions apply to logging code too: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the "no raw sample buffers in logs" rule should be enforceable in review. Consider adding logging-specific conventions to `CLAUDE.md` once the logging stack is decided (e.g., "never `?large_struct` in `trace!`/`debug!` on hot paths," "use `skip_all` on `#[instrument]` for hot functions," "log aggregates not raw buffers").
 
 ---
 
-*Companion to [`claude.md`](./claude.md) and [`gui_plan.md`](./gui_plan.md).*
+*Companion to [`CLAUDE.md`](./CLAUDE.md) and [`GUI_PLAN.md`](./GUI_PLAN.md).*

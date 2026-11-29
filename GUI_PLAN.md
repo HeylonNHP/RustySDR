@@ -5,8 +5,8 @@
 
 This document is the source of truth for which GUI framework RustySDR uses and how the waterfall is
 rendered. **When the framework choice changes, this document changes.** It is linked from
-[`arch_plan.md`](./arch_plan.md) (§7 / §10), [`logging_plan.md`](./logging_plan.md) (§10), and
-[`claude.md`](./claude.md) (§6 / §12). No GUI dependencies may be added to `Cargo.toml` until the
+[`ARCH_PLAN.md`](./ARCH_PLAN.md) (§7 / §10), [`LOGGING_PLAN.md`](./LOGGING_PLAN.md) (§10), and
+[`CLAUDE.md`](./CLAUDE.md) (§6 / §12). No GUI dependencies may be added to `Cargo.toml` until the
 framework, backend, and license decisions in this document are settled.
 
 ---
@@ -24,10 +24,10 @@ This document covers two tightly-coupled decisions for the RustySDR GUI:
 
 What this document is *not*:
 
-- It is not the DSP pipeline plan (see [`arch_plan.md`](./arch_plan.md)).
-- It is not the logging plan (see [`logging_plan.md`](./logging_plan.md)).
-- It is not the audio plan (see [`audio_plan.md`](./audio_plan.md)).
-- It does not own the project's overall license — that is decided in `claude.md` §13.1
+- It is not the DSP pipeline plan (see [`ARCH_PLAN.md`](./ARCH_PLAN.md)).
+- It is not the logging plan (see [`LOGGING_PLAN.md`](./LOGGING_PLAN.md)).
+- It is not the audio plan (see [`AUDIO_PLAN.md`](./AUDIO_PLAN.md)).
+- It does not own the project's overall license — that is decided in `CLAUDE.md` §13.1
   (**GPL-3.0-only**). It does record the slint dual-license analysis and which of slint's three
   license paths we take (§7), since that is what makes the GUI choice viable.
 
@@ -39,7 +39,7 @@ cost on each target, this is the single place to look.
 
 ## 2. Target hardware recap
 
-The target hardware is defined in [`arch_plan.md`](./arch_plan.md) §1 ("Portability first"). This
+The target hardware is defined in [`ARCH_PLAN.md`](./ARCH_PLAN.md) §1 ("Portability first"). This
 section restates it from the GUI perspective and spells out what each tier can and cannot do.
 
 ### 2.1 Old Intel HD Graphics 2000/3000 (Sandy Bridge / Ivy Bridge, ~2011)
@@ -87,7 +87,7 @@ not a standard desktop OpenGL/Vulkan GPU.
 | Pi 5 | VideoCore VII (v3d) | `v3d` | OpenGL ES 2.0 / 3.0 (via Mesa v3d) | Vulkan 1.2 (V3DV) | Quad-core Cortex-A76; same wgpu limits problem as Pi 4 |
 
 **The wgpu problem on Pi 4/5** (from the DSP+GPU compute research, referenced in
-[`arch_plan.md`](./arch_plan.md) §4.4): wgpu's default WebGPU limits include
+[`ARCH_PLAN.md`](./ARCH_PLAN.md) §4.4): wgpu's default WebGPU limits include
 `max_inter_stage_shader_variables = 16`, but the V3D GPU (Pi 4/5) only supports 15. wgpu also has
 `max_texture_dimension_2d = 8192`, but V3D's GL limit is 4096 and its Vulkan limit is 7680. wgpu
 **hard-fails** on Pi 4/5 because of these mismatches. This is not configurable in the easy path — it
@@ -160,8 +160,8 @@ its only path, and must *not* hard-fail on Pi 4/5.
   - Gain (current value).
   - Demod mode (current).
   - Lock status (if the device/front-end reports it).
-  - XRUN count (audio underrun counter — ties to `audio_plan.md`).
-  - Buffer fill (audio ring buffer fill level — ties to `audio_plan.md`).
+  - XRUN count (audio underrun counter — ties to `AUDIO_PLAN.md`).
+  - Buffer fill (audio ring buffer fill level — ties to `AUDIO_PLAN.md`).
   - FFT size / window info (from the spectrum sink).
 - **Primary visualization layout:** a large spectrum/waterfall area, controls around it, status bar
   or status row. The waterfall + overlaid current spectrum trace is the recommended primary view.
@@ -171,14 +171,14 @@ its only path, and must *not* hard-fail on Pi 4/5.
 
 - **Secondary receiver / dual-VFO panel** — a second set of controls + a second waterfall/spectrum if
   the architecture supports a second demodulator and a second spectrum sink. The architecture (per
-  `arch_plan.md` §6) supports multiple consumers, so this is feasible but not a first-version
+  `ARCH_PLAN.md` §6) supports multiple consumers, so this is feasible but not a first-version
   requirement. If implemented, it doubles the waterfall rendering cost — design for one waterfall
   first.
 - **Recorder controls** — start/stop, format selection (if the recorder feature is implemented; ties
-  to `audio_plan.md` §8.1 and `arch_plan.md` §6). Optional.
+  to `AUDIO_PLAN.md` §8.1 and `ARCH_PLAN.md` §6). Optional.
 - **Settings / logs panel** — application settings (persisted config: device, frequency, gain, mode,
-  sample rate, window layout) and a log viewer or log-verbosity toggle. Ties to `logging_plan.md` §8
-  (runtime verbosity via `reload::Layer`) and `arch_plan.md` §9 (persistent config). The verbosity
+  sample rate, window layout) and a log viewer or log-verbosity toggle. Ties to `LOGGING_PLAN.md` §8
+  (runtime verbosity via `reload::Layer`) and `ARCH_PLAN.md` §9 (persistent config). The verbosity
   toggle is a concrete requirement; a full log viewer is optional.
 - **Fullscreen / kiosk mode** — for a dedicated SDR appliance or a presentation setup. Window
   geometry, decorations, keyboard focus. See §6.4.
@@ -188,7 +188,7 @@ its only path, and must *not* hard-fail on Pi 4/5.
 ### 3.3 Interaction requirements
 
 - **Responsive to user input.** Controls should feel responsive; the UI should not freeze while DSP
-  runs. The message-channel architecture (per `arch_plan.md` §7) is designed for this: the GUI sends
+  runs. The message-channel architecture (per `ARCH_PLAN.md` §7) is designed for this: the GUI sends
   commands down a `flume` channel, the engine applies them on its iteration, the GUI reads snapshots
   and events back. The GUI never blocks on DSP.
 - **Smooth rendering at the target refresh rate on target hardware.** On modern hardware: 30 Hz
@@ -209,7 +209,7 @@ its only path, and must *not* hard-fail on Pi 4/5.
 - **Mobile / touch.** Not a target. Touch widgets are not required. If touch support happens to fall
   out of the chosen framework, fine, but it is not a design goal.
 - **Remote / web.** RustySDR is a native desktop app. A web/remote client (OpenWebRX-style) is not a
-  goal for the first version. The message-channel architecture (per `arch_plan.md` §12.9) is designed
+  goal for the first version. The message-channel architecture (per `ARCH_PLAN.md` §12.9) is designed
   so that a future remote deployment could swap `flume` for WebSocket/TCP — but that is a
   future-proofing note, not a current goal. The GUI framework choice does not need to consider web
   deployment.
@@ -952,7 +952,7 @@ the user to configure this manually.
 
 **Document the detection logic in the code** (a comment or a small diagnostic log at startup: "GPU
 backend: femtovg (GLES 2.0) / software (fallback)"). This feeds the `gpu_backend` field in the logging
-schema (per `logging_plan.md` §4, domain-specific fields).
+schema (per `LOGGING_PLAN.md` §4, domain-specific fields).
 
 ### 6.5 Raspberry Pi specifics
 
@@ -1018,7 +1018,7 @@ The choice of slint license path determines the project's overall license, not j
   compatible: `realfft`/`rustfft` (MIT/Apache-2.0), `rubato` (MIT/Apache-2.0), `cpal` (MIT/Apache-2.0),
   `ringbuf` (MIT/Apache-2.0), `tracing` (MIT/Apache-2.0), `flume` (Apache-2.0), `num-complex`
   (Apache-2.0 / UNLICENSE), `hound` (MIT), `thiserror` (MIT/Apache-2.0), `miette` (Apache-2.0). Verify
-  each dep's license for GPLv3 compatibility before committing. *(Per `claude.md` dependency policy,
+  each dep's license for GPLv3 compatibility before committing. *(Per `CLAUDE.md` dependency policy,
   verify all deps' licenses before adding them.)*
 
 - **If RustySDR is closed-source and a desktop application** → the royalty-free desktop-with-attribution
@@ -1069,9 +1069,9 @@ This decision affects the whole project's license, not just slint:
 
 4. **Enforcement is mechanical, not by convention.** `deny.toml` configures `cargo deny` with an
    allow-list of GPLv3-compatible licenses; `cargo deny check licenses` is part of the pre-commit gate
-   (`claude.md` §2). A dependency that would break GPLv3 compatibility fails the check.
-5. **The rest of the codebase was updated** to record the decision: `claude.md` §13.1, `gui_plan.md` §7,
-   `logging_plan.md` §10, and `README.md`.
+   (`CLAUDE.md` §2). A dependency that would break GPLv3 compatibility fails the check.
+5. **The rest of the codebase was updated** to record the decision: `CLAUDE.md` §13.1, `GUI_PLAN.md` §7,
+   `LOGGING_PLAN.md` §10, and `README.md`.
 
 **Consequence to keep in mind:** the distributed binary is GPLv3, so anyone redistributing it must
 also offer the corresponding source under GPLv3. That is the accepted cost of using slint's GPLv3
@@ -1112,7 +1112,7 @@ New spectrum slices arrive continuously (e.g., every FFT frame, at ~30 Hz) and p
 creating the scrolling "waterfall" effect. The waterfall is the scrolling history of the spectrum — it
 shows how the spectrum has evolved over time.
 
-In this project, the waterfall is fed by the spectrum sink (per `arch_plan.md` §4.4 / §6): the FFT
+In this project, the waterfall is fed by the spectrum sink (per `ARCH_PLAN.md` §4.4 / §6): the FFT
 produces `Vec<f32>` magnitude/power per bin, and the waterfall sink maintains a circular buffer of FFT
 frames (rows). The GUI renders the latest row + the history.
 
@@ -1208,7 +1208,7 @@ resolution/refresh are realistic.** See §8.4 for honest performance expectation
 
 **Double-buffering for the waterfall:**
 - The DSP writes a new row; the GUI reads the previous row. Avoids locking the render path.
-- Per `arch_plan.md` §6: "Double buffering for waterfall: DSP writes a new row, GUI reads the previous
+- Per `ARCH_PLAN.md` §6: "Double buffering for waterfall: DSP writes a new row, GUI reads the previous
   row." The GUI reads a snapshot of the circular buffer (or the latest row + history) without blocking
   the DSP.
 
@@ -1340,7 +1340,7 @@ spectrum. A cursor / crosshair on mouse hover is a nice touch (optional for the 
 ### 9.2 Demodulator controls
 
 - **Frequency entry:** numeric entry (text field, spinbox, or both). The frequency is a typed domain
-  value (`Frequency` from `messages/`, per `arch_plan.md` §3) — the GUI sends a `SetFrequency` command
+  value (`Frequency` from `messages/`, per `ARCH_PLAN.md` §3) — the GUI sends a `SetFrequency` command
   over the channel. The frequency entry should be sensible for the current band (e.g., a frequency
   editor that accepts MHz or kHz, with a sensible input method).
 - **Gain control:** slider with value readback (e.g., a slider + a numeric readback of the current gain
@@ -1362,27 +1362,27 @@ A status area (status bar or status row) showing:
 - Gain (current value).
 - Demod mode (current).
 - Lock status (if the device/front-end reports it).
-- XRUN count (audio underrun counter — ties to `audio_plan.md`).
-- Buffer fill (audio ring buffer fill level — ties to `audio_plan.md`).
+- XRUN count (audio underrun counter — ties to `AUDIO_PLAN.md`).
+- Buffer fill (audio ring buffer fill level — ties to `AUDIO_PLAN.md`).
 - FFT size / window info (from the spectrum sink).
 
-The state display is fed by state events over the message channel (per `arch_plan.md` §7.1) and by
+The state display is fed by state events over the message channel (per `ARCH_PLAN.md` §7.1) and by
 polled atomics for simple metadata (buffer fill, xrun count). The GUI reads snapshots/events, never
 blocks on DSP.
 
 ### 9.4 Optional panels
 
 - **Secondary receiver / dual-VFO panel:** a second set of controls + a second waterfall/spectrum, if
-  the architecture supports a second demodulator and a second spectrum sink (per `arch_plan.md` §6, the
+  the architecture supports a second demodulator and a second spectrum sink (per `ARCH_PLAN.md` §6, the
   architecture supports multiple consumers). Optional for the first version. If implemented, it doubles
   the waterfall rendering cost — design for one waterfall first.
 - **Recorder controls:** start/stop, format selection (if the recorder feature is implemented; ties to
-  `audio_plan.md` §8.1 and `arch_plan.md` §6). Optional.
+  `AUDIO_PLAN.md` §8.1 and `ARCH_PLAN.md` §6). Optional.
 - **Settings / logs panel:** application settings (persisted config: device, frequency, gain, mode,
   sample rate, window layout) and a log viewer or log-verbosity toggle. The verbosity toggle is a
-  concrete requirement (ties to `logging_plan.md` §8: runtime verbosity via `reload::Layer`). A full log
+  concrete requirement (ties to `LOGGING_PLAN.md` §8: runtime verbosity via `reload::Layer`). A full log
   viewer is optional. The settings panel should let the user persist/load the configuration (per
-  `arch_plan.md` §9: persistent config saved at shutdown or on change, loaded at startup).
+  `ARCH_PLAN.md` §9: persistent config saved at shutdown or on change, loaded at startup).
 
 ### 9.5 Layout
 
@@ -1421,7 +1421,7 @@ to GUI is wired; a minimal set of controls is functional.
 - Resolve the slint license decision (§7) — **do this before or at the start of this phase.** The
   license decision determines whether slint is usable as chosen.
 - Add slint to the `ui/` crate's `Cargo.toml` (with the chosen backend features: `renderer-software`
-  for the baseline, `renderer-femtovg` for the GPU path). Per `claude.md` §8, do not add GUI deps until
+  for the baseline, `renderer-femtovg` for the GPU path). Per `CLAUDE.md` §8, do not add GUI deps until
   the framework + backend config is committed — this phase is where that commitment happens.
 - Set up a basic slint window with a placeholder spectrum/waterfall area (static image or simple dynamic
   placeholder), the message channel from engine to GUI (commands down, events up via `flume`), and a
@@ -1480,7 +1480,7 @@ per hardware tier.
 - Secondary receiver / dual-VFO panel (if dual VFO is implemented) — optional.
 - Recorder controls (if the recorder feature is implemented) — optional.
 - Settings / logs panel: persistent config (device, frequency, gain, mode, sample rate, window layout),
-  log-verbosity toggle (ties to `logging_plan.md` §8: `reload::Layer`), optional log viewer.
+  log-verbosity toggle (ties to `LOGGING_PLAN.md` §8: `reload::Layer`), optional log viewer.
 - Polish the layout: a clean main area (waterfall + spectrum) + controls + status bar. DPI scaling,
   window resize, keyboard shortcuts (tune up/down, gain up/down, switch demod mode, toggle verbose
   logging), window management (fullscreen/kiosk if desired).
@@ -1582,7 +1582,7 @@ is not the budget concern. The waterfall is.
 
 7. **Dual waterfall / multi-VFO rendering (§9.4).** If the app ever has 2+ waterfalls, the perf budget
    tightens. Design for one waterfall first; note multi-waterfall as a future concern. The architecture
-   (per `arch_plan.md` §6) supports multiple consumers, so a second waterfall is feasible, but it doubles
+   (per `ARCH_PLAN.md` §6) supports multiple consumers, so a second waterfall is feasible, but it doubles
    the rendering cost — verify the hardware can sustain it before implementing.
 
 ### 12.3 Decisions deferred
@@ -1607,12 +1607,12 @@ is not the budget concern. The waterfall is.
 
 12. **Config file format and location.** TOML vs. JSON, path on Windows/Linux, what's persisted (device,
     frequency, gain, mode, sample rate, window layout, log verbosity preference). Minor but decide before
-    implementing persistence (Phase 3). Per `arch_plan.md` §12.8, this is an open question to resolve
+    implementing persistence (Phase 3). Per `ARCH_PLAN.md` §12.8, this is an open question to resolve
     before implementing persistence.
 
 13. **Remote/web deployment.** RustIQ's channel design enables swapping `flume` for WebSocket later.
     Decide whether this is a real goal now (affects whether the channel is designed for transport-agnostic
-    swaps) or a just-in-case note. Currently: a note, not a goal (per `arch_plan.md` §12.9). The GUI
+    swaps) or a just-in-case note. Currently: a note, not a goal (per `ARCH_PLAN.md` §12.9). The GUI
     framework choice does not need to consider web deployment.
 
 ---
@@ -1675,22 +1675,22 @@ Sources that informed this plan. URLs are the real, current URLs; do not use res
 - Intel HD Graphics 2000/3000 (Sandy Bridge / Ivy Bridge) — DirectX 10.1 (Sandy) / 11 (Ivy), no DX12;
   OpenGL 3.1 (Sandy) / 3.3 (Ivy) via Intel's driver (Windows, varies with driver age/OS); no Vulkan
   (Intel Vulkan starts at Broadwell/Gen8). These capabilities are drawn from the DSP+GPU compute research
-  referenced in [`arch_plan.md`](./arch_plan.md) §4.4 and the low-end/old-GPU research cited in the
-  decision history of the earlier gui_plan.md. Verify specific driver versions on real hardware; do not
+  referenced in [`ARCH_PLAN.md`](./ARCH_PLAN.md) §4.4 and the low-end/old-GPU research cited in the
+  decision history of the earlier GUI_PLAN.md. Verify specific driver versions on real hardware; do not
   assume a specific GL version without testing.
 
 ### Other plan docs (this project)
 
-- [`arch_plan.md`](./arch_plan.md) — architecture: process topology, crate layout, DSP pipeline, device
+- [`ARCH_PLAN.md`](./ARCH_PLAN.md) — architecture: process topology, crate layout, DSP pipeline, device
   layer, fan-out, GUI consumption of data, audio subsystem, state/config ownership.
-- [`logging_plan.md`](./logging_plan.md) — logging stack (tracing + tracing-subscriber JSON + tracing-
+- [`LOGGING_PLAN.md`](./LOGGING_PLAN.md) — logging stack (tracing + tracing-subscriber JSON + tracing-
   appender + reload::Layer + miette/tracing-error), event schema, per-subsystem log levels, dynamic
   verbosity.
-- [`audio_plan.md`](./audio_plan.md) — audio subsystem (cpal + ringbuf + rubato, gated behind a Cargo
+- [`AUDIO_PLAN.md`](./AUDIO_PLAN.md) — audio subsystem (cpal + ringbuf + rubato, gated behind a Cargo
   feature + demod-mode gate, xrun handling).
-- [`claude.md`](./claude.md) — coding conventions, build/test/lint gates, dependency policy.
+- [`CLAUDE.md`](./CLAUDE.md) — coding conventions, build/test/lint gates, dependency policy.
 
-### Open SDR projects studied (from the earlier gui_plan.md §9, unchanged)
+### Open SDR projects studied (from the earlier GUI_PLAN.md §9, unchanged)
 
 These are the SDR GUIs and frameworks studied for patterns and comparison. They informed the widget-
 richness and custom-rendering expectations, and the overall architecture patterns. They are not the basis
@@ -1751,7 +1751,7 @@ are useful references for implementation patterns.
 - **RustRadio** (awelkie): https://github.com/awelkie/rustradio — SDR/signal-processing framework with
   iterator-based processing blocks.
 
-### DSP / audio crates (intended deps, from arch_plan.md and audio_plan.md)
+### DSP / audio crates (intended deps, from ARCH_PLAN.md and AUDIO_PLAN.md)
 
 - rustfft: https://docs.rs/rustfft/latest/rustfft/ , https://github.com/ejmahler/RustFFT
 - realfft: https://docs.rs/realfft/latest/realfft/ , https://github.com/HEnquist/realfft
@@ -1770,5 +1770,5 @@ are useful references for implementation patterns.
 ---
 
 *Source of truth for the GUI framework decision and waterfall-rendering feasibility. When the framework
-choice changes, this document changes. Linked from [`arch_plan.md`](./arch_plan.md), [`logging_plan.md`](
-./logging_plan.md), and [`claude.md`](./claude.md).*
+choice changes, this document changes. Linked from [`ARCH_PLAN.md`](./ARCH_PLAN.md), [`LOGGING_PLAN.md`](
+./LOGGING_PLAN.md), and [`CLAUDE.md`](./CLAUDE.md).*

@@ -3,8 +3,8 @@
 This document exclusively tracks the application architecture: process topology, crate/workspace
 layout, the DSP pipeline, the device layer, how the sample stream fans out to multiple consumers,
 how the GUI consumes data, the audio output subsystem, state/config ownership, and where the
-other plan docs fit. It is a sibling of [`gui_plan.md`](./gui_plan.md), [`logging_plan.md`](./logging_plan.md),
-and complements [`claude.md`](./claude.md). None of these decisions are implemented in code yet —
+other plan docs fit. It is a sibling of [`GUI_PLAN.md`](./GUI_PLAN.md), [`LOGGING_PLAN.md`](./LOGGING_PLAN.md),
+and complements [`CLAUDE.md`](./CLAUDE.md). None of these decisions are implemented in code yet —
 they are decisions to resolve and then implement.
 
 **Status:** research complete across three sub‑agents (DSP+GPU compute feasibility, real‑time audio
@@ -28,7 +28,7 @@ hardware (old Intel HD 2000/3000, Raspberry Pi 4/5, modern desktop), and efficie
   16 > V3D's 15; `max_texture_dimension_2d` 8192 > 4096 GL / 7680 Vulkan). CPU FFT via `realfft`/`rustfft`
   + SIMD (AVX/NEON) is portable and fast enough for typical SDR bandwidths. GPU is reserved for the
   render path (waterfall, spectrum plot), where the GUI framework already operates on capable hardware
-  and falls back to software on weak hardware (per `gui_plan.md`).
+  and falls back to software on weak hardware (per `GUI_PLAN.md`).
 - **Single process, clean crate boundaries.** Monolithic binary with internal module separation
   (RustIQ model: messages, engine, ui, binary). No dynamic plugin loading to start — it adds build
   complexity, ABI stability concerns, and debugging difficulty, and pays off only when external
@@ -36,7 +36,7 @@ hardware (old Intel HD 2000/3000, Raspberry Pi 4/5, modern desktop), and efficie
   binary. Clean separation enables testability, future web/remote deployment via channel swaps, and
   GUI responsiveness.
 - **LLM‑debuggable end‑to‑end.** The architecture must produce structured data that the logging
-  subsystem (per `logging_plan.md`) can emit as NDJSON events with correlation. Every major subsystem
+  subsystem (per `LOGGING_PLAN.md`) can emit as NDJSON events with correlation. Every major subsystem
   (capture, DSP, demod, audio, render, GUI) should be identifiable in the logs via `target`/module
   and `trace_id`, with domain‑specific fields (`frequency_hz`, `sample_rate_hz`, `buffer_index`,
   `fft_size`, `gpu_backend`, `render_frame_count`, etc.).
@@ -80,10 +80,10 @@ messages, never on each other.** The workspace structure enforces this at compil
 ```
 RustySDR/
 ├── Cargo.toml                 # workspace manifest
-├── claude.md                  # coding conventions, gates (existing)
-├── gui_plan.md                # GUI framework decision (existing)
-├── logging_plan.md            # logging stack + schema (existing)
-├── arch_plan.md               # this file
+├── CLAUDE.md                  # coding conventions, gates (existing)
+├── GUI_PLAN.md                # GUI framework decision (existing)
+├── LOGGING_PLAN.md            # logging stack + schema (existing)
+├── ARCH_PLAN.md               # this file
 ├── messages/
 │   └── Cargo.toml             # shared protocol: Command, Event, State types; domain types (Frequency, DemodMode, etc.)
 ├── engine/
@@ -101,7 +101,7 @@ RustySDR/
 | Shared types (commands, events, state, domain types like `Frequency`, `SampleRate`, `DemodMode`, `Gain`, `DeviceId`, etc.) | `messages/` | The contract between engine and UI. Both depend on it; neither depends on the other. Stable field names here feed the logging schema (e.g. `frequency_hz` as a typed value, not a free‑text string). |
 | DSP pipeline, device layer, audio output, scheduler | `engine/` | The real‑time work. Depends on `messages` for events it emits. Owns the device trait, FFT plans, demodulators, ring buffer, SRC, audio stream. |
 | GUI (slint app), message channel consumer, verbosity toggle, log viewer UI (optional) | `ui/` | Depends on `messages` for commands and events. Owns the slint UI and the `reload::Layer` handle for runtime verbosity. |
-| Binary wiring | `src/main.rs` | Initializes the logging subscriber (per `logging_plan.md`), creates the message channel, starts the engine and UI, runs. |
+| Binary wiring | `src/main.rs` | Initializes the logging subscriber (per `LOGGING_PLAN.md`), creates the message channel, starts the engine and UI, runs. |
 
 On a future split (engine as a separate process), `messages/` becomes the shared library and the
 channels are replaced by a transport (WebSocket/TCP) without touching engine or ui internals. This
@@ -144,7 +144,7 @@ is the basis for every choice here.
 |---|---|---|
 | Spectrum FFT | Separate consumer of the IQ stream (or part of the main chain if bandwidth is modest) | Runs at its own update rate (e.g. 30 Hz) independent of the demodulator. Matches what nrsc5‑studio and SDRoxide do: a tap on the same I/Q stream that feeds the decoder, so "what you see is what the demod sees." [nrsc5‑studio](https://github.com/ferrellsl/nrsc5-studio-dockable), [SDRoxide](https://github.com/dividebysandwich/sdroxide) |
 | Waterfall | Circular buffer of FFT frames (rows) → GUI render as scrolling spectrogram | Scrolling history of spectrum rows. The GUI renders the latest row + history. Double‑buffered: DSP writes the new row while the GUI reads the previous one. |
-| Render upload | CPU‑produced spectrum bins / waterfall rows → GPU texture for rendering (GUI framework's GPU backend, or software fallback) | Matches SDRoxide (wgpu panadapter) and CubicSDR (OpenGL). GPU for render, CPU for DSP. On weak hardware, the GUI framework falls back to software (per `gui_plan.md`). |
+| Render upload | CPU‑produced spectrum bins / waterfall rows → GPU texture for rendering (GUI framework's GPU backend, or software fallback) | Matches SDRoxide (wgpu panadapter) and CubicSDR (OpenGL). GPU for render, CPU for DSP. On weak hardware, the GUI framework falls back to software (per `GUI_PLAN.md`). |
 
 ### 4.5 Demodulators
 
@@ -166,7 +166,7 @@ interface, not everything forced through SoapySDR) and is the most successful pa
 | Trait | `Radio` with `set_frequency`, `set_sample_rate`, `set_gain`/`gain_range`, `start`, `stop`, `stream_callback` (or `read_iq` blocking + non‑blocking) | The contract all backends implement. Typed domain values from `messages/` (e.g. `Frequency`, `SampleRate`) go through this trait, so they're structured for logging. |
 | Native drivers | **RTL‑SDR first** (via `rtlsdr` crate or a pure‑Rust binding) — the primary focus since it is the only hardware currently owned. **HackRF (via `hackrf` crate or binding) and SoapySDR (`soapysdr` crate) as secondary / future** — record them as supported targets and implement if feasible alongside the RTL‑SDR path, but don't let them block the RTL‑SDR‑first build. | Design principle: don't overfit to one kit of hardware — build the `Radio` trait and driver plumbing so additional SDRs are easy to add later. SDRoxide's success with pure‑Rust native drivers is the proof that native is feasible and good; the extensibility here is the point. [SDRoxide](https://github.com/dividebysandwich/sdroxide) |
 | SoapySDR fallback | `soapysdr` crate as one backend in the trait impl | Catches everything else (Airspy, SDRplay, LimeSDR, PlutoSDR via Soapy, etc.). Don't make SoapySDR the only path. [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus), [CubicSDR](https://github.com/cjcliffe/CubicSDR), [sdrangel](https://github.com/f4exb/sdrangel) all use SoapySDR as one option. |
-| Device discovery / config | Enumerate available radios (native + SoapySDR sources), let the user pick; persist device + config | Discovery is backend‑specific; the trait hides it behind a unified view. Config (frequency, gain, sample rate, device) persists and is logged at startup (per `logging_plan.md` app‑level INFO). |
+| Device discovery / config | Enumerate available radios (native + SoapySDR sources), let the user pick; persist device + config | Discovery is backend‑specific; the trait hides it behind a unified view. Config (frequency, gain, sample rate, device) persists and is logged at startup (per `LOGGING_PLAN.md` app‑level INFO). |
 | Stream model | Ring buffer fed by a stream callback (or polling `read_iq`) — the IQ samples flow into the DSP pipeline | The critical real‑time path: device → (optional decimation) → DSP. The device thread / callback pushes to a ring buffer consumed by the DSP thread, mirroring the DSP‑→‑audio ring buffer pattern. |
 
 **Why not thread‑per‑block and why not SoapySDR‑only.** Thread‑per‑block (GNU Radio classic) is the
@@ -217,7 +217,7 @@ nrsc5‑studio, SDRoxide all do variants of this).
 |---|---|---|
 | Spectrum bins (`Vec<f32>`) | Spectrum event over the message channel (RustIQ style: `SpectrumData(Vec<f32>)`) OR polled snapshot of the latest buffer | `target = "sdr::dsp::spectrum"`, `event = "spectrum_update"`, domain fields `fft_size`, `fft_window`, `fft_overlap`, `sample_rate_hz`, `frequency_hz`, `peak_bin`, `peak_power_db`, `noise_floor_db`, `buffer_index` |
 | Waterfall rows | Waterfall event over the channel (or polled snapshot of the circular buffer) | `target = "sdr::dsp::waterfall"`, `event = "waterfall_row"`, domain fields `frame_number`, `buffer_index`, `fft_size`, `sample_rate_hz`, `frequency_hz`, `peak_bin`, `peak_power_db` |
-| Demodulated audio | Not sent to GUI as data (audio goes to cpal, not the GUI); GUI may show audio level / buffer fill as metadata | Audio subsystem logs xrun count, buffer fill (per `logging_plan.md` audio section); GUI reads those atomics |
+| Demodulated audio | Not sent to GUI as data (audio goes to cpal, not the GUI); GUI may show audio level / buffer fill as metadata | Audio subsystem logs xrun count, buffer fill (per `LOGGING_PLAN.md` audio section); GUI reads those atomics |
 | State / status | State events over the channel (device status, sample rate, gain, lock state, demod mode, errors) | `target = "sdr::engine"`, `event = "state_update"` / `"error"` / `"device_event"`, domain fields |
 
 **Pattern:** typed events over a `flume` channel (commands down, events up), like RustIQ
@@ -235,20 +235,20 @@ receives events (spectrum, waterfall rows) — never blocks waiting for DSP.
 | Control | How it reaches the engine | Log target / correlation |
 |---|---|---|
 | Frequency / sample rate / gain / mode / filter params | Command over the channel (typed, in `messages/`); engine picks up new config on next iteration (atomic / mutex snapshot) | `target = "sdr::engine"`, `event = "command"`, domain fields `frequency_hz`, `sample_rate_hz`, `gain_db`, `demod_mode`, `filter_cutoff` etc. |
-| Verbosity toggle for logging | GUI hotkey / signal / IPC → `reload_handle.modify(...)` (per `logging_plan.md` §8) | Logged as a `logging` event (toggle itself is logged) |
+| Verbosity toggle for logging | GUI hotkey / signal / IPC → `reload_handle.modify(...)` (per `LOGGING_PLAN.md` §8) | Logged as a `logging` event (toggle itself is logged) |
 
 **Config ownership:** the engine owns the live config (frequency, gain, mode, filter, device). The GUI
 sends commands; the engine applies them. The logging schema's domain fields (`frequency_hz`, `gain_db`,
 etc.) are typed values from `messages/`, not free‑text, so they're stable and LLM‑queryable.
 
-### 7.3 UI layout / panels (slint, per `gui_plan.md`)
+### 7.3 UI layout / panels (slint, per `GUI_PLAN.md`)
 
 - Spectrum plot (GPU texture / software), waterfall (scrolling spectrogram), demodulator controls
   (frequency entry, gain sliders, demod mode selection, filter cutoffs), receiver state (device, lock,
   sample rate, gain, xrun count, buffer fill), optional secondary receiver / recorder panel, optional
   settings/logs panel (with a log viewer or verbosity toggle).
 - Dockable / resizable panels (sdrangel model) if slint's widget richness covers it — open question in
-  `gui_plan.md` ("Confirm slint widget richness covers frequency entry, gain sliders, demodulator
+  `GUI_PLAN.md` ("Confirm slint widget richness covers frequency entry, gain sliders, demodulator
   selection, menus, docking/panels if desired").
 
 ---
@@ -320,9 +320,9 @@ architected as a strict real‑time path.
 - PipeWire‑specific: if unexplained glitches, verify stream rate matches PipeWire clock rate; switch to
   native `pipewire` cpal feature; try a larger power‑of‑two buffer.
 
-### 8.4 Audio subsystem logging (ties to `logging_plan.md`)
+### 8.4 Audio subsystem logging (ties to `LOGGING_PLAN.md`)
 
-The audio subsystem gets its own logged events, at the levels in `logging_plan.md` §9 (INFO for stream
+The audio subsystem gets its own logged events, at the levels in `LOGGING_PLAN.md` §9 (INFO for stream
 setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, ERROR for stream errors):
 
 - **Stream setup (INFO, once):** backend/host selected, device name, stream config (rate, format, buffer
@@ -344,7 +344,7 @@ setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, E
 |---|---|---|
 | Live radio config (frequency, sample rate, gain, mode, filter, device) | Engine | GUI sends commands → engine applies on next iteration (atomic/mutex snapshot). |
 | Persistent config (device, frequency, gain, mode, sample rate, window layout, log verbosity preference) | Engine / app | Saved to a config file (TOML/JSON) at shutdown or on change; loaded at startup; logged at app‑level INFO. |
-| Session trace_id | App (at session entry) | Propagated to engine and GUI via the message channel + root span in the logging subscriber (`info_span!("session", trace_id = %session_id, ...)`, per `logging_plan.md` §8). |
+| Session trace_id | App (at session entry) | Propagated to engine and GUI via the message channel + root span in the logging subscriber (`info_span!("session", trace_id = %session_id, ...)`, per `LOGGING_PLAN.md` §8). |
 | Logging verbosity level | App (reload::Layer handle) | GUI hotkey / signal / IPC → `reload_handle.modify(...)`. |
 | DSP state (FFT plans, demod state, ring buffers, SRC state) | Engine | Local to engine; not directly accessed by GUI. |
 
@@ -354,9 +354,9 @@ setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, E
 
 | Doc | Relationship |
 |---|---|
-| `gui_plan.md` | Determines the GUI framework (slint primary), GPU render path (femtovg / software fallback), waterfall render feasibility, widget richness questions. `arch_plan.md` §7 references slint and the render‑upload pattern. If the GUI framework changes, the GUI logging fields (`gpu_backend`, render events) may change. |
-| `logging_plan.md` | Determines the logging stack (tracing + tracing‑subscriber JSON + tracing‑appender non‑blocking + reload::Layer + miette/tracing‑error), the event schema (stable field names), per‑subsystem log levels, what‑not‑to‑log rules. `arch_plan.md` feeds domain‑specific fields into that schema (frequency, sample rate, buffer index, fft params, gpu_backend, render_frame_count, xrun_count, buffer_fill). The per‑subsystem log‑level table in `logging_plan.md` §9 mirrors this architecture's subsystems (capture, DSP, GUI, audio, app). |
-| `claude.md` | Coding conventions, build/test/lint gates, error‑handling policy (thiserror/anyhow), dependency policy. The engine/ui/messages crate boundaries, "no raw sample buffers in logs," "no `?large_struct` in trace/debug on hot paths," "use skip_all on instrument for hot functions," "log aggregates not raw buffers" — all of these should be enforceable in review via `claude.md` once the logging stack is decided. Consider adding logging‑specific conventions to `claude.md` once the logging stack is committed. |
+| `GUI_PLAN.md` | Determines the GUI framework (slint primary), GPU render path (femtovg / software fallback), waterfall render feasibility, widget richness questions. `ARCH_PLAN.md` §7 references slint and the render‑upload pattern. If the GUI framework changes, the GUI logging fields (`gpu_backend`, render events) may change. |
+| `LOGGING_PLAN.md` | Determines the logging stack (tracing + tracing‑subscriber JSON + tracing‑appender non‑blocking + reload::Layer + miette/tracing‑error), the event schema (stable field names), per‑subsystem log levels, what‑not‑to‑log rules. `ARCH_PLAN.md` feeds domain‑specific fields into that schema (frequency, sample rate, buffer index, fft params, gpu_backend, render_frame_count, xrun_count, buffer_fill). The per‑subsystem log‑level table in `LOGGING_PLAN.md` §9 mirrors this architecture's subsystems (capture, DSP, GUI, audio, app). |
+| `CLAUDE.md` | Coding conventions, build/test/lint gates, error‑handling policy (thiserror/anyhow), dependency policy. The engine/ui/messages crate boundaries, "no raw sample buffers in logs," "no `?large_struct` in trace/debug on hot paths," "use skip_all on instrument for hot functions," "log aggregates not raw buffers" — all of these should be enforceable in review via `CLAUDE.md` once the logging stack is decided. Consider adding logging‑specific conventions to `CLAUDE.md` once the logging stack is committed. |
 
 ---
 
@@ -404,7 +404,7 @@ setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, E
    leave room (a consumer that taps the IQ stream and runs its own processing). Don't design the DSP
    pipeline to preclude it, but don't build it yet.
 7. **slint widget richness for panels.** Confirm slint covers frequency entry, gain sliders, demodulator
-   selection, menus, and docking/resizable panels if desired — otherwise fall back in `gui_plan.md`'s
+   selection, menus, and docking/resizable panels if desired — otherwise fall back in `GUI_PLAN.md`'s
    decision.
 8. **Config file format and location.** TOML vs JSON, path on Windows/Linux, what's persisted
    (device, frequency, gain, mode, sample rate, window layout, log verbosity). Minor but decide before
@@ -480,25 +480,25 @@ Device layer (Radio trait, engine/):
 
 ## 14. Dependencies on other plan docs (resolve order)
 
-1. **`gui_plan.md` first or alongside.** The GUI framework choice (slint) and render path determine
+1. **`GUI_PLAN.md` first or alongside.** The GUI framework choice (slint) and render path determine
    the render‑upload pattern (§6) and the GUI‑layer logging fields (§7, §8.4). If slint's widget
-   richness doesn't cover panels, that's a `gui_plan.md` decision that may affect §7.3.
-2. **`logging_plan.md` first or alongside.** The event schema and per‑subsystem log levels (§7, §8.4)
+   richness doesn't cover panels, that's a `GUI_PLAN.md` decision that may affect §7.3.
+2. **`LOGGING_PLAN.md` first or alongside.** The event schema and per‑subsystem log levels (§7, §8.4)
    depend on the domain‑specific fields this architecture produces. The logging stack (tracing +
    tracing‑subscriber JSON + tracing‑appender + reload::Layer + miette/tracing‑error) is the
    implementation target for the events this architecture emits.
-3. **`claude.md` conventions.** The engine/ui/messages crate boundaries, "no raw sample buffers in logs,"
+3. **`CLAUDE.md` conventions.** The engine/ui/messages crate boundaries, "no raw sample buffers in logs,"
    "no `?large_struct` in trace/debug on hot paths," "use skip_all on instrument for hot functions,"
-   "log aggregates not raw buffers" — add these to `claude.md` once the logging stack is committed, so
+   "log aggregates not raw buffers" — add these to `CLAUDE.md` once the logging stack is committed, so
    they're enforceable in review.
 4. **Crate dependencies not added yet.** The engine's `realfft`/`rustfft`/`rubato`/`cpal`/`ringbuf`/`hound`/
-   `tracing` etc. are not in `Cargo.toml`. Per `claude.md` §8, don't add GUI deps until the framework +
+   `tracing` etc. are not in `Cargo.toml`. Per `CLAUDE.md` §8, don't add GUI deps until the framework +
    backend config is committed; the same principle applies here — add DSP/audio/logging deps once the
    stack is committed, not before.
 
 ---
 
-*Companion to [`claude.md`](./claude.md), [`gui_plan.md`](./gui_plan.md), and [`logging_plan.md`](./logging_plan.md).*
+*Companion to [`CLAUDE.md`](./CLAUDE.md), [`GUI_PLAN.md`](./GUI_PLAN.md), and [`LOGGING_PLAN.md`](./LOGGING_PLAN.md).*
 
 ---
 

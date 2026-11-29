@@ -164,7 +164,7 @@ interface, not everything forced through SoapySDR) and is the most successful pa
 | Concern | Choice | Why |
 |---|---|---|
 | Trait | `Radio` with `set_frequency`, `set_sample_rate`, `set_gain`/`gain_range`, `start`, `stop`, `stream_callback` (or `read_iq` blocking + non‑blocking) | The contract all backends implement. Typed domain values from `messages/` (e.g. `Frequency`, `SampleRate`) go through this trait, so they're structured for logging. |
-| Native drivers | RTL‑SDR (via `rtlsdr` crate or a pure‑Rust binding), HackRF (via `hackrf` crate or binding) | The most common hobbyist devices. Native gives better experience than SoapySDR for these. SDRoxide's success with pure‑Rust native drivers is the proof. [SDRoxide](https://github.com/dividebysandwich/sdroxide) |
+| Native drivers | **RTL‑SDR first** (via `rtlsdr` crate or a pure‑Rust binding) — the primary focus since it is the only hardware currently owned. **HackRF (via `hackrf` crate or binding) and SoapySDR (`soapysdr` crate) as secondary / future** — record them as supported targets and implement if feasible alongside the RTL‑SDR path, but don't let them block the RTL‑SDR‑first build. | Design principle: don't overfit to one kit of hardware — build the `Radio` trait and driver plumbing so additional SDRs are easy to add later. SDRoxide's success with pure‑Rust native drivers is the proof that native is feasible and good; the extensibility here is the point. [SDRoxide](https://github.com/dividebysandwich/sdroxide) |
 | SoapySDR fallback | `soapysdr` crate as one backend in the trait impl | Catches everything else (Airspy, SDRplay, LimeSDR, PlutoSDR via Soapy, etc.). Don't make SoapySDR the only path. [SDR++](https://github.com/AlexandreRouma/SDRPlusPlus), [CubicSDR](https://github.com/cjcliffe/CubicSDR), [sdrangel](https://github.com/f4exb/sdrangel) all use SoapySDR as one option. |
 | Device discovery / config | Enumerate available radios (native + SoapySDR sources), let the user pick; persist device + config | Discovery is backend‑specific; the trait hides it behind a unified view. Config (frequency, gain, sample rate, device) persists and is logged at startup (per `logging_plan.md` app‑level INFO). |
 | Stream model | Ring buffer fed by a stream callback (or polling `read_iq`) — the IQ samples flow into the DSP pipeline | The critical real‑time path: device → (optional decimation) → DSP. The device thread / callback pushes to a ring buffer consumed by the DSP thread, mirroring the DSP‑→‑audio ring buffer pattern. |
@@ -174,7 +174,6 @@ canonical model but doesn't scale and adds complexity unnecessary here. SoapySDR
 extreme) gives a worse experience for the most common devices and ties you to a C++ binding layer;
 SDRoxide shows native drivers are feasible and better in Rust. The synthesis: a trait with native for
 the popular stuff and SoapySDR as a catch‑all.
-
 ---
 
 ## 6. Sample‑stream fan‑out (one IQ stream → multiple consumers)
@@ -390,8 +389,7 @@ setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, E
 1. **Number of DSP threads.** One DSP thread (IQ→FFT→demod chained) vs two (IQ→FFT thread feeding a
    demod thread). Start with one; split only if profiling shows it's needed. Depends on actual bandwidth
    targets, which are not yet decided.
-2. **Initial device support scope.** Which native drivers first? RTL‑SDR + HackRF are the obvious
-   starting point; SoapySDR as catch‑all; others later. Depends on what hardware is available to test.
+2. **Initial device support scope (final).** RTL‑SDR is the primary focus — it is the only hardware currently owned, so the RTL‑SDR native driver is the concrete first target and the thing the build must support. HackRF and SoapySDR are recorded as secondary/future targets and should be considered for implementation if feasible alongside the RTL‑SDR path, but must not block the RTL‑SDR‑first build. Guiding principle: don't overfit the app to one kit of hardware — the `Radio` trait, device enumeration, stream model, and driver plumbing are designed so that adding another SDR (Airspy, SDRplay, LimeSDR, PlutoSDR, etc., via a new native driver or a SoapySDR backend) is a straightforward addition, not a rewrite. 
 3. **Spectrum/waterfall FFT placement.** Separate consumer of the IQ stream vs part of the main DSP
    chain. Separate consumer is the pattern (nrsc5‑studio, SDRoxide); decide the update rate (30 Hz?
    adaptive?) and whether it shares the FFT planner with the demod pipeline.

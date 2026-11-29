@@ -1,0 +1,88 @@
+# cargo-deny configuration — RustySDR
+#
+# RustySDR is licensed under GPL-3.0-only (see LICENSE, Cargo.toml `license` field).
+# This file makes that rule machine-checkable: `cargo deny check licenses` fails the
+# build if any dependency carries a license that is not GPLv3-compatible.
+#
+# Run it as part of the pre-commit gate (see claude.md §2).
+#
+# Docs: https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+# Check the dependency graph for the platforms we actually ship.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "x86_64-pc-windows-msvc",
+    "aarch64-unknown-linux-gnu",
+]
+# Do not enable all-features: some optional backends (e.g. slint's wgpu renderer)
+# pull in dependency sets we do not ship. The feature set that matters is the one
+# selected in Cargo.toml / the workspace manifests.
+all-features = false
+
+[licenses]
+# The complete allow-list of licenses that may appear in the dependency graph.
+#
+# Permissive licenses (MIT / Apache-2.0 / BSD / ISC / Zlib / 0BSD / Unlicense /
+# Unicode-3.0 / CC0-1.0 / BSL-1.0) are all GPLv3-compatible: they can be
+# combined into a GPLv3 work, and the combination as a whole is distributed
+# under GPLv3.
+#
+# The GPL/LGPL family is included because:
+#   * slint (and the i-slint-* crates) are offered under `GPL-3.0-only`, and we
+#     take that option (see gui_plan.md §7). Because the slint crates are
+#     triple-licensed, cargo-deny accepts them as soon as one alternative matches
+#     the allow-list — `GPL-3.0-only` is that alternative.
+#   * LGPL-2.1/LGPL-3.0 are compatible with GPLv3.
+#   * `GPL-2.0-or-later` is compatible with GPLv3 (the "or later" option lets the
+#     user elect GPLv3); `GPL-2.0-only` is NOT, and is deliberately absent.
+allow = [
+    # --- Permissive ---
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "Unlicense",
+    "Unicode-3.0",
+    "Zlib",
+
+    # --- Copyleft, but GPLv3-compatible ---
+    "GPL-2.0-or-later",
+    "GPL-3.0-only",
+    "GPL-3.0-or-later",
+    "LGPL-2.1-only",
+    "LGPL-2.1-or-later",
+    "LGPL-3.0-only",
+    "LGPL-3.0-or-later",
+]
+confidence-threshold = 0.93
+exceptions = []
+
+# Workspace-internal crates are ours; their license is declared in Cargo.toml.
+[licenses.private]
+ignore = true
+
+[bans]
+# Multiple versions of the same crate are normal in the Rust ecosystem and are
+# not a licensing problem. Duplicate-crate warnings are informational.
+multiple-versions = "warn"
+wildcards = "allow"
+highlight = "all"
+deny = []
+
+[advisories]
+# The dependency set is expected to be current; a security advisory should fail CI.
+yanked = "deny"
+ignore = []
+
+[sources]
+# Only crates.io (and the Rust toolchain) may be used as a dependency source.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

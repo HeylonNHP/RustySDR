@@ -27,9 +27,9 @@ What this document is *not*:
 - It is not the DSP pipeline plan (see [`arch_plan.md`](./arch_plan.md)).
 - It is not the logging plan (see [`logging_plan.md`](./logging_plan.md)).
 - It is not the audio plan (see [`audio_plan.md`](./audio_plan.md)).
-- It does not decide the project's overall license — but it does flag the one licensing decision
-  that affects the GUI choice (the slint dual-license question, §7) and requires it to be resolved
-  before any GUI code is written.
+- It does not own the project's overall license — that is decided in `claude.md` §13.1
+  (**GPL-3.0-only**). It does record the slint dual-license analysis and which of slint's three
+  license paths we take (§7), since that is what makes the GUI choice viable.
 
 This document is **comprehensive by design**. When a new team member (or an LLM) needs to understand
 why RustySDR picked its GUI framework, what the trade-offs were, and what the waterfall is expected to
@@ -992,8 +992,8 @@ for the first version. Note it as a future concern only.
 
 ## 7. Licensing decision — slint
 
-**This is the single most important open decision before coding the GUI.** It is listed first in the
-open questions (§12) and must be resolved before any GUI code is written.
+**This decision has been made: open-source, GPLv3.** RustySDR is GPL-3.0-only and takes slint's
+GPLv3 option. See §7.3 for the decision and the dependency-compatibility audit.
 
 ### 7.1 slint's licensing model (as of 1.19.x)
 
@@ -1031,29 +1031,51 @@ The choice of slint license path determines the project's overall license, not j
   appliance is open-source, the GPLv3 path applies instead. If it is closed-source and embedded, the
   paid license may be required.
 
-### 7.3 The decision to make
+### 7.3 The decision — **made: open-source, GPLv3**
 
-**Is RustySDR open-source (GPLv3), closed-source (desktop attribution), or embedded (paid)?**
+**RustySDR is open-source and distributed as a whole → the GPLv3 path applies.** The project license
+is **GPL-3.0-only**, declared in `Cargo.toml` with the full canonical text in `LICENSE`.
 
 This decision affects the whole project's license, not just slint:
-- **GPLv3** → the whole project is GPLv3; all deps must be GPLv3-compatible.
+- **GPLv3** → the whole project is GPLv3; all deps must be GPLv3-compatible. ✅ **this is the path taken**
 - **Closed-source desktop attribution** → slint is free with attribution; other deps must be compatible
-  with that use (most permissive-license deps are fine); the project stays closed-source.
-- **Embedded paid** → confirm with slint; may require a paid license.
+  with that use (most permissive-license deps are fine); the project stays closed-source. *(not used)*
+- **Embedded paid** → confirm with slint; may require a paid license. *(not used — the GPLv3 path
+  covers open-source embedded use, which is the Pi-appliance case we care about)*
 
-**Recommended action:**
+**What was done:**
 
-1. **Decide the project's distribution model first.** Before coding the GUI, decide: is RustySDR
-   open-source or closed-source? Is it a desktop app or an embedded appliance?
-2. **If open-source → GPLv3** is the relevant slint path. Document this. Verify all deps are GPLv3-
-   compatible. (Most intended deps are, but verify each.)
-3. **If closed-source desktop → royalty-free desktop-with-attribution** is the relevant slint path.
-   Confirm the terms at https://slint.dev/pricing. Document the attribution requirement. Verify other
-   deps are compatible.
-4. **If embedded → confirm with slint** whether the paid license applies. If the embedded appliance is
-   open-source, the GPLv3 path applies instead.
-5. **Document the decision in this doc (§7) and in `claude.md`** (the coding conventions doc should note
-   the project's license and the slint license path). Align all deps with the decision.
+1. **Distribution model decided:** open-source. `Cargo.toml` declares `license = "GPL-3.0-only"`; the
+   canonical GPLv3 text is in `LICENSE`.
+2. **Dependency compatibility verified.** The full planned dependency set was resolved with Cargo and
+   audited with `cargo deny check licenses` against `deny.toml`. Result: every crate in the tree is
+   permissively licensed (MIT / Apache-2.0 / BSD-2/3-Clause / ISC / Zlib / 0BSD / Unlicense /
+   Unicode-3.0 / CC0-1.0 / BSL-1.0), except slint and the `i-slint-*` crates, which we take under
+   **GPL-3.0-only**. `GPL-2.0-only` is incompatible with GPLv3 and is not present. The audit passes
+   both for the default feature set and for slint with *all* features enabled (skia, wgpu, qt,
+   linuxkms backends), so no renderer choice can break the license.
+3. **Runtime system libraries checked too** (linked at runtime, not vendored):
+
+   | Library | License | GPLv3-compatible? |
+   |---|---|---|
+   | ALSA (`libasound`) | LGPL-2.1-or-later | Yes |
+   | PulseAudio (`libpulse`) | LGPL-2.1-or-later | Yes |
+   | PipeWire (`libpipewire`) | LGPL-2.1-or-later | Yes |
+   | JACK (`libjack`) | LGPL-2.1-or-later | Yes |
+   | librtlsdr | GPL-2.0-or-later | Yes (`-or-later` permits GPLv3) |
+   | libhackrf | GPL-2.0-or-later | Yes (`-or-later` permits GPLv3) |
+   | SoapySDR | BSL-1.0 | Yes (permissive) |
+   | `soapysdr` crate | Apache-2.0 OR BSL-1.0 | Yes |
+
+4. **Enforcement is mechanical, not by convention.** `deny.toml` configures `cargo deny` with an
+   allow-list of GPLv3-compatible licenses; `cargo deny check licenses` is part of the pre-commit gate
+   (`claude.md` §2). A dependency that would break GPLv3 compatibility fails the check.
+5. **The rest of the codebase was updated** to record the decision: `claude.md` §13.1, `gui_plan.md` §7,
+   `logging_plan.md` §10, and `README.md`.
+
+**Consequence to keep in mind:** the distributed binary is GPLv3, so anyone redistributing it must
+also offer the corresponding source under GPLv3. That is the accepted cost of using slint's GPLv3
+option, and it is the correct trade for an open-source SDR.
 
 ### 7.4 Alternative if the license is a deal-breaker
 
@@ -1528,10 +1550,9 @@ is not the budget concern. The waterfall is.
 
 ### 12.1 Decisions to make before coding
 
-1. **Slint license (§7).** Resolve the project's distribution model (open-source GPLv3, closed-source
-   desktop attribution, or embedded paid) before coding the GUI. This is the single most important open
-   decision. If the license is a deal-breaker, switch to egui (MIT). **Decision required before any GUI
-   code is written.**
+1. ~~**Slint license (§7).**~~ **RESOLVED — open-source, GPLv3.** RustySDR is GPL-3.0-only and takes
+   slint's GPLv3 option; the dependency tree is audited and `cargo deny check licenses` enforces it
+   (`deny.toml`). See §7.3. slint remains the GUI choice and the egui fallback is not needed.
 
 2. **Slint custom-drawing ergonomics for scrolling waterfall + live spectrum trace (§8.5).** Verify
    with a minimal waterfall prototype on target hardware before committing to slint for the long term.

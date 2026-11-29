@@ -69,7 +69,7 @@ is enforced at compile time by the workspace manifest, not by convention.
 **The other plan docs and what they own:**
 - `gui_plan.md` — GUI framework is **slint (1.19.x), decided.** Software renderer as the guaranteed
   baseline; femtovg (GLES 2.0) as the GPU path for old-Intel Linux (Mesa) and Pi 4/5 (vc4/v3d).
-  License (GPLv3 vs royalty-free desktop vs paid embedded) is *not* decided — see §13.
+  License path is **decided: GPLv3** (see §13.1).
 - `logging_plan.md` — **tracing + tracing-subscriber (JSON, flattened) + tracing-appender
   (non-blocking rolling) + reload::Layer (runtime verbosity) + miette + tracing-error** is the
   intended stack, not yet in `Cargo.toml`. NDJSON with stable field names, `trace_id` across all
@@ -852,9 +852,9 @@ depends on is committed.** The DSP/audio/logging crates are decided in the plan 
 
 Before adding any dependency, check:
 
-1. **License** — consistent with the project's license decision. For slint in particular, the license
-   decision (GPLv3 vs royalty-free desktop vs paid embedded) is not yet made — see §13.1. Don't add
-   slint to `Cargo.toml` until the distribution model is decided.
+1. **License** — must be GPLv3-compatible. The project is **GPL-3.0-only** (§13.1); slint is taken
+   under its GPLv3 option. Verify with `cargo deny check licenses` (`deny.toml` holds the allow-list);
+   the crate must not introduce a GPL-2.0-only, AGPL-only, or proprietary license.
 2. **Maintenance** — recent releases, active issues, responsive maintainers. A crate with no release in
    2+ years or a stalled issue tracker is a risk.
 3. **API ergonomics** — does it fit the project's patterns (typed domain values, structured errors,
@@ -1162,13 +1162,18 @@ if any.
 
 ### 13.1 slint license decision
 
-**Status: open.** slint is dual-licensed (GPLv3 / royalty-free desktop-with-attribution / paid
-embedded), per `gui_plan.md` §2. The intended distribution model decides which license applies.
+**Status: decided.** RustySDR is open-source and distributed as a whole, so it takes slint's
+**GPLv3** option and the project license is **GPL-3.0-only** (see `gui_plan.md` §7).
 
-- **Leaning:** if the app is open-source, GPLv3 is the relevant path. If closed-source desktop, the
-  royalty-free license (with attribution) is the relevant path; confirm terms at https://slint.dev/pricing.
-- **Action needed:** decide the distribution model first. This decides whether slint is usable as chosen.
-  Don't add slint to `Cargo.toml` until this is resolved.
+- **Project license:** `GPL-3.0-only`, declared in `Cargo.toml` (`license = "GPL-3.0-only"`), with the
+  full canonical text in `LICENSE`.
+- **slint path:** the GPLv3 option. This is why the app can be GPLv3 rather than closed-source — the
+  royalty-free desktop-with-attribution and paid-embedded paths are not used.
+- **Dependency rule:** every dependency must be GPLv3-compatible. `deny.toml` enforces this via
+  `cargo deny check licenses`; the planned set was audited and passes (all crates permissively
+  licensed — MIT / Apache-2.0 / BSD / ISC / Zlib / Unicode-3.0 — plus slint under GPLv3).
+- **Practical effect:** the distributed binary is GPLv3. Anyone redistributing it must also offer
+  the corresponding source under GPLv3.
 
 ### 13.2 Number of DSP threads
 
@@ -1336,10 +1341,10 @@ pre-build.
 
 ### 14.8 Adding deps before decisions are committed
 
-Per §8: don't add a dep before the decision it depends on is committed. slint is decided in `gui_plan.md`
-but the license isn't — don't add slint to `Cargo.toml` until the distribution model is decided. The
-DSP/audio/logging crates are decided in the plan docs but not yet in `Cargo.toml` — add them once the plan
-docs are committed as the source of truth.
+Per §8: don't add a dep before the decision it depends on is committed. The DSP/audio/logging crates
+are decided in the plan docs but not yet in `Cargo.toml` — add them once the plan docs are committed as
+the source of truth. (The slint license question is resolved — GPLv3, §13.1 — so slint itself is no
+longer blocked; what remains is the backend configuration in `gui_plan.md` §6.)
 
 ### 14.9 Drifting code from plan docs without updating the doc
 

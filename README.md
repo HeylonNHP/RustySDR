@@ -1,0 +1,74 @@
+# RustySDR
+
+A software-defined radio (SDR) receiver written in Rust, with a cross-platform GUI.
+
+RustySDR captures IQ samples from an SDR device, runs a CPU DSP pipeline (FFT →
+spectrum/waterfall + demodulation), and renders the result in a GUI. It targets **Windows and
+Linux (Wayland/X11)** and is explicitly designed to run on **low-end and old hardware**:
+Intel HD 2000/3000 (Sandy/Ivy Bridge, ~2011, OpenGL 3.1/3.3, no Vulkan, no DX12) and
+Raspberry Pi 4/5 (vc4/v3d Mesa, GLES 2.0/3.0, Vulkan 1.2 on Pi 5).
+
+## Status
+
+Early development. The architecture, GUI framework, logging stack, and audio subsystem are
+designed and documented; implementation is in progress.
+
+| Document | Contents |
+|---|---|
+| [`arch_plan.md`](./arch_plan.md) | Architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio |
+| [`gui_plan.md`](./gui_plan.md) | GUI framework (slint), backends, waterfall feasibility, licensing decision |
+| [`logging_plan.md`](./logging_plan.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |
+| [`audio_plan.md`](./audio_plan.md) | Audio subsystem: cpal + ringbuf + rubato, threading model, gating |
+| [`claude.md`](./claude.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
+
+## License
+
+RustySDR is licensed under the **GNU General Public License, version 3 only**
+(`GPL-3.0-only`). See [`LICENSE`](./LICENSE) for the full text.
+
+This is a deliberate choice, not a default. The GUI is built with
+[slint](https://slint.dev), which is offered under three licenses — GPLv3, a royalty-free
+desktop-with-attribution license for closed-source desktop apps, and a paid license for
+closed-source embedded products. RustySDR is open source and distributed as a whole, so it
+takes slint's **GPLv3** option. The full reasoning, including the dependency-compatibility
+audit, is in [`gui_plan.md` §7](./gui_plan.md).
+
+The practical consequences:
+
+- **The distributed binary is GPLv3.** It links slint under its GPLv3 option, so the combined
+  work is GPLv3 as a whole. Anyone redistributing a RustySDR binary must also offer its
+  corresponding source under GPLv3.
+- **Every dependency must be GPLv3-compatible.** All crates in the planned dependency set
+  are permissively licensed (MIT / Apache-2.0 / BSD / ISC / Zlib / Unicode-3.0), which
+  combines cleanly into a GPLv3 work. The system C libraries used at runtime (ALSA,
+  PulseAudio, PipeWire, JACK, librtlsdr, libhackrf, SoapySDR) are likewise GPLv3-compatible.
+- **This is enforced mechanically, not by convention.** [`deny.toml`](./deny.toml) configures
+  `cargo deny` with an allow-list of GPLv3-compatible licenses; `cargo deny check licenses`
+  fails if a dependency ever arrives with a license that would make the combined work
+  non-GPLv3 (for example `GPL-2.0-only`, `AGPL-3.0-only`, or any proprietary license).
+
+### Checking the dependency licenses
+
+```bash
+cargo install cargo-deny          # once
+cargo deny check licenses         # fails if any dep is not GPLv3-compatible
+```
+
+`cargo deny check licenses` is part of the pre-commit gate (see `claude.md` §2). Run it
+whenever a dependency is added or updated.
+
+## Building
+
+```bash
+cargo check
+cargo build --release
+cargo test
+```
+
+`slint` compiles `.slint` UI files to Rust at build time, so UI errors surface as ordinary
+Rust compile errors in the build output.
+
+## Contributing
+
+Contributions are accepted under the same terms — the GNU General Public License, version 3
+only. By submitting a contribution you agree to license it under GPL-3.0-only.

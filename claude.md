@@ -141,21 +141,49 @@ src/
 ## 6. GUI Guidance
 
 The GUI is the most likely source of non-idiomatic code here — keep it thin over a testable core.
+GUI plans, framework candidates, dependencies, and the SDR projects we're studying are tracked in
+a dedicated doc: [`gui_plan.md`](./gui_plan.md). Read it before touching GUI code.
 
-**Choosing a framework** (none is 1.0/mature; `egui`/`iced` are still `0.x` — expect small
-breaking changes). Pick one and stay consistent:
+### Choosing a framework (decision pending)
 
-- **`egui` + `eframe`** — fastest path from zero to a window; immediate mode; pure Rust. Great for
-  tools/debug panels and apps where the exact "look" matters less than shipping. Immediate mode
-  means the UI function reruns every frame and reads live state — no callbacks/handles to keep in
-  sync ([Rust GUI Apps][5], [Rust GUI Landscape][6]).
-- **`iced`** — Elm-style declarative/reactive (state → messages → view → update); native feel, good
-  for predictable state flow ([Iced][7], [iced book][8]). Good fit if you want strict state
-  management and async actions.
-- **`slint`** — declarative markup, polished cross-platform (desktop + embedded); watch license.
-- **`tauri` / `dioxus`** — WebView-based; choose only if you already have strong web skills and want
-  rich styling ([Rust GUI Apps][5]).
-- **`ratatui`** — if a terminal UI is acceptable for the core controls while the GUI grows.
+The Rust GUI ecosystem is not yet 1.0-stable; `egui`/`iced` are still `0.x` and ship frequent
+small breaking changes [5][6][32][33][36][37][39]. Pick **one** and stay consistent (none is mature
+enough to be a safe default).
+
+- **`egui` + `eframe`** (latest ~0.37 / eframe 0.37) [34][36]: immediate mode, pure Rust, renders to a
+  canvas via wgpu (default) or glow [34][36]. The UI function reruns every frame from live state —
+  no callbacks/handles to keep in sync. Best for tools/prototypes and apps where shipping fast and
+  integrating into an existing render loop matters more than a polished native look; AccessKit a11y
+  available; WASM target possible via eframe [34][36]. egui is not a framework — it's a library you
+  call into [36]. Caveat: egui "interfaces are still in flux" and new releases have breaking changes [36].
+- **`iced`** (0.14.0, released 2025-12-07) [32][33][35][37]: Elm-style declarative/reactive
+  (state → messages → view → update); wgpu (default) / tiny-skia software fallback [32][33][37][38].
+  Good for predictable state flow and first-class async actions, but still "experimental" with docs
+  sparse relative to API breadth [32][37][39][41]. Used by COSMIC desktop and a growing set of Rust apps [37].
+- **`slint`** (1.19.0 / 1.19.1) [42][43][44][48][50][51][52]: declarative DSL (`.slint` markup) + Rust
+  logic; stable 1.x API (no breaking changes between minor releases) — the most mature option here [50][52].
+  skia / femtovg / software renderers [42][44]. Good for a polished cross-platform app with declarative
+  UI separated from business logic [44][47]. Watch the license: GPLv3, or royalty-free (desktop/mobile/web,
+  free but requires attribution), or paid (embedded) [42][43][50][53]. Slint editions (1.19) let you opt
+  into improvements while keeping existing code working [46].
+- **`gpui`** (0.2.x, pre-1.0) [40]: Zed's hybrid immediate+retained GPU-accelerated framework (Metal/
+  Vulkan/DX); high performance and modern DX, but still pre-1.0 and tied to Zed's evolution — use with
+  caution for a standalone app today [40].
+- **`tray-icon`** (0.27) [45]: supplementary system-tray support (not a full GUI) — useful later if we
+  want minimize-to-tray / status / quick actions. Not a replacement for the main GUI [45].
+
+**Decision criteria:**
+
+- **Fast to ship / tools-like / easiest integration:** lean toward **egui + eframe** [34][36].
+- **Predictable state flow / Elm-like discipline / async actions:** lean toward **iced** [32][37][39].
+- **Stable API / polished cross-platform / declarative UI separated from logic:** lean toward **slint** —
+  first verify the license fits the intended distribution [42][43][50][53].
+- **Tray support (later):** **tray-icon** [45].
+
+**Milestone decision:** commit to one framework before adding GUI code. Document the decision in
+[`gui_plan.md`](./gui_plan.md) and update `Cargo.toml` + this doc accordingly. Until then, keep the GUI
+module as a placeholder naming the candidate and the reason. Run `cargo test` after any GUI-related
+change; if adding/updating GUI deps, re-check `cargo build --release` (claude.md §2).
 
 **Pattern (works for any of the above):**
 
@@ -239,40 +267,6 @@ breaking changes). Pick one and stay consistent:
 
 ---
 
-### Sources
-
-[1] Idiomatic Rust: Writing Safe and Performant Code — https://www.sabaoon.dev/blog/rust-best-practices
-[2] Pragmatic Rust Guidelines — Documentation — https://microsoft.github.io/rust-guidelines/guidelines/docs/
-[3] The Rust Style Guide — https://doc.rust-lang.org/beta/style-guide/index.html
-[4] Idioms — Rust Design Patterns (unofficial) — https://rust-unofficial.github.io/patterns/idioms/
-[5] Rust GUI Apps: Tauri, egui, Slint and Iced — https://rusttutorial.org/gui-apps/
-[6] The Rust GUI Landscape in 2026: Picking Your Framework — https://wrenlearnsrust.com/posts/2026-03-11-rust-gui-landscape-2026.html
-[7] Iced — A cross-platform GUI library for Rust — https://iced.rs/
-[8] Introduction — iced book — https://book.iced.rs/
-
-[9] Rust Coding Conventions and Learning Resources — https://buildsoftwaresystems.com/post/rust-coding-conventions-learning-resources/
-[10] SDRoxide — https://github.com/dividebysandwich/sdroxide
-[11] RustIQ — https://github.com/B1tWhys/RustIQ
-[12] gui_sdr_gps_sim — https://github.com/okiedocus/gui_sdr_gps_sim
-[13] nrsc5-studio-dockable — https://github.com/ferrellsl/nrsc5-studio-dockable
-[14] hdfm — https://github.com/KYDronePilot/hdfm
-[15] sdrtop — https://github.com/musithang/sdrtop
-[16] FutureSDR — https://github.com/futuresdr/futuresdr
-[17] rtl-sdr-rs — https://github.com/ccostes/rtl-sdr-rs
-[18] rs-rtl — https://docs.rs/rs-rtl
-[19] rustradio (ThomasHabets) — https://github.com/ThomasHabets/rustradio
-[20] RustRadio (awelkie) — https://github.com/awelkie/rustradio
-[21] SDR++ — https://github.com/AlexandreRouma/SDRPlusPlus
-[22] CubicSDR — https://github.com/cjcliffe/CubicSDR
-[23] sdrangel — https://github.com/f4exb/sdrangel
-[24] GQRX — https://github.com/gqrx-sdr/gqrx
-[25] GNU Radio — https://github.com/gnuradio/gnuradio
-[26] GNU Radio Companion — https://github.com/gnuradio/gnuradio-companion
-[27] gr-qtgui — https://github.com/gnuradio/gnuradio/tree/main/gr-qtgui
-[28] OpenWebRX — https://github.com/jketterl/openwebrx
-[29] OpenWebRX+ — https://github.com/luarvique/openwebrx
-[30] QSpectrumAnalyzer — https://github.com/xmikos/qspectrumanalyzer
-[31] PySDR — https://github.com/777arc/PySDR
 ## 12. Reference Projects (Open-Source SDR GUI Apps)
 
 Study these while designing RustySDR. Many are C++/Python/Web; the Rust-native ones are
@@ -321,8 +315,70 @@ especially useful as direct comparisons for architecture and GUI-framework choic
 ### Notes when using these as references
 
 - **Adapt, don't copy:** architectures and DSP blocks translate across languages; Studio/GUI code does not.
+- **Framework decisions and dependency details** are tracked in [`gui_plan.md`](./gui_plan.md); study the referenced SDR projects there too.
 - **GUI-framework choice:** Rust-native SDR GUIs cluster on **egui** (RustIQ, gui_sdr_gps_sim, nrsc5-studio-dockable) and **wgpu** (SDRoxide). Study the one closest to your chosen framework.
 - **DSP pipeline patterns:** FutureSDR, GNU Radio, and `rustradio` show block-graph / stream-processing idioms worth borrowing for the DSP/device layer, even if you never use their GUIs.
 - **SDR++'s Dear ImGui + plugin architecture** is a well-regarded reference for a fast, modular cross-platform SDR host.
 - **Web SDR (OpenWebRX family)** shows a server/backend + browser client split that may be useful if you want remote/mobile access later.
 - **Star counts** are approximate as of late 2026; check the repos directly for current activity.
+
+---
+
+
+---
+### Sources
+
+[1] Idiomatic Rust: Writing Safe and Performant Code — https://www.sabaoon.dev/blog/rust-best-practices
+[2] Pragmatic Rust Guidelines — Documentation — https://microsoft.github.io/rust-guidelines/guidelines/docs/
+[3] The Rust Style Guide — https://doc.rust-lang.org/beta/style-guide/index.html
+[4] Idioms — Rust Design Patterns (unofficial) — https://rust-unofficial.github.io/patterns/idioms/
+[5] Rust GUI Apps: Tauri, egui, Slint and Iced — https://rusttutorial.org/gui-apps/
+[6] The Rust GUI Landscape in 2026: Picking Your Framework — https://wrenlearnsrust.com/posts/2026-03-11-rust-gui-landscape-2026.html
+[7] Iced — A cross-platform GUI library for Rust — https://iced.rs/
+[8] Introduction — iced book — https://book.iced.rs/
+[9] Rust Coding Conventions and Learning Resources — https://buildsoftwaresystems.com/post/rust-coding-conventions-learning-resources/
+[10] SDRoxide — https://github.com/dividebysandwich/sdroxide
+[11] RustIQ — https://github.com/B1tWhys/RustIQ
+[12] gui_sdr_gps_sim — https://github.com/okiedocus/gui_sdr_gps_sim
+[13] nrsc5-studio-dockable — https://github.com/ferrellsl/nrsc5-studio-dockable
+[14] hdfm — https://github.com/KYDronePilot/hdfm
+[15] sdrtop — https://github.com/musithang/sdrtop
+[16] FutureSDR — https://github.com/futuresdr/futuresdr
+[17] rtl-sdr-rs — https://github.com/ccostes/rtl-sdr-rs
+[18] rs-rtl — https://docs.rs/rs-rtl
+[19] rustradio (ThomasHabets) — https://github.com/ThomasHabets/rustradio
+[20] RustRadio (awelkie) — https://github.com/awelkie/rustradio
+[21] SDR++ — https://github.com/AlexandreRouma/SDRPlusPlus
+[22] CubicSDR — https://github.com/cjcliffe/CubicSDR
+[23] sdrangel — https://github.com/f4exb/sdrangel
+[24] GQRX — https://github.com/gqrx-sdr/gqrx
+[25] GNU Radio — https://github.com/gnuradio/gnuradio
+[26] GNU Radio Companion — https://github.com/gnuradio/gnuradio-companion
+[27] gr-qtgui — https://github.com/gnuradio/gnuradio/tree/main/gr-qtgui
+[28] OpenWebRX — https://github.com/jketterl/openwebrx
+[29] OpenWebRX+ — https://github.com/luarvique/openwebrx
+[30] QSpectrumAnalyzer — https://github.com/xmikos/qspectrumanalyzer
+[31] PySDR — https://github.com/777arc/PySDR
+
+[32] iced 0.14.0 - Docs.rs — https://docs.rs/crate/iced/latest
+[33] iced 0.14.0 - Docs.rs (builds) — https://docs.rs/crate/iced/latest/builds
+[34] iced 0.14.0 - Docs.rs (features) — https://docs.rs/crate/iced/latest/features
+[35] iced_runtime 0.14.0 - Docs.rs — https://docs.rs/crate/iced_runtime/latest
+[36] iced 0.14.0 - Docs.rs (CHANGELOG) — https://docs.rs/crate/iced/latest/source/CHANGELOG.md
+[37] iced — A cross-platform GUI library for Rust — https://iced.rs/
+[38] iced - Rust - Docs.rs — https://docs.rs/iced/latest/iced/
+[39] GitHub - iced-rs/iced: A cross-platform GUI library for Rust — https://github.com/iced-rs/iced
+[40] Iced 0.14 Released For Popular Rust Cross-Platform GUI Library — https://www.phoronix.com/news/Iced-0.14-Rust-GUI-LIbrary
+[41] eframe - Rust - Docs.rs — https://docs.rs/eframe/latest/eframe/
+[42] egui: an easy-to-use GUI in pure Rust — https://github.com/emilk/egui
+[43] gpui - Rust - Docs.rs — https://docs.rs/gpui/latest/gpui/
+[44] tray_icon - Rust - Docs.rs — https://docs.rs/tray-icon/latest/tray_icon/
+[45] slint 1.19.0 - Docs.rs — https://docs.rs/crate/slint/latest
+[46] crates.io: Rust Package Registry (slint) — https://crates.io/crates/slint
+[47] Slint | Declarative GUI for Rust, C++, JavaScript & Python — https://slint.dev/
+[48] slint - Rust - Docs.rs — https://docs.rs/slint/latest/slint/index.html
+[49] Releases · slint-ui/slint · GitHub — https://github.com/slint-ui/slint/releases
+[50] Slint 1.19 Released — Slint Blog — https://slint.dev/blog/slint-1.19-released
+[51] GitHub - slint-ui/slint: Slint is an open-source declarative GUI toolkit — https://github.com/slint-ui/slint
+[52] Slint | Declarative Rust GUI — https://slint.dev/declarative-rust-gui
+[53] Pricing - slint.dev — https://slint.dev/pricing

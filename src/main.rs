@@ -1,3 +1,5 @@
+mod probe;
+
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
@@ -11,6 +13,9 @@ struct Cli {
     /// Overrides RUSTYSDR_CONFIG_DIR and the platform default.
     #[arg(long, value_name = "PATH")]
     config_dir: Option<PathBuf>,
+    /// Read from the radio for this many seconds, report the sample rate and exit.
+    #[arg(long, value_name = "SECONDS")]
+    probe_radio: Option<u64>,
 }
 
 fn main() -> Result<()> {
@@ -29,5 +34,8 @@ fn main() -> Result<()> {
         config_dir = %dir.display(),
         "config loaded"
     );
+    if let Some(seconds) = cli.probe_radio {
+        probe::run(seconds)?;
+    }
     Ok(())
 }

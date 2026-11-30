@@ -12,6 +12,9 @@ repository = "https://github.com/HeylonNHP/RustySDR"
 [workspace.dependencies]
 messages = { path = "messages" }
 settings = { path = "settings" }
+engine = { path = "engine" }
+# No default features: `#[instrument]` is not used yet, and it would pull in a second `syn`.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
 
 [package]
 name = "RustySDR"
@@ -29,10 +32,16 @@ categories = ["multimedia::audio", "science"]
 [dependencies]
 anyhow = "1.0"
 clap = { version = "4.0", features = ["derive"] }
+engine.workspace = true
+messages.workspace = true
 settings.workspace = true
-# No default features: `#[instrument]` is not used yet, and it would pull in a second `syn`.
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+
+[features]
+default = ["rtlsdr"]
+# Real RTL-SDR radios. Build with --no-default-features where `librtlsdr` is not installed.
+rtlsdr = ["engine/rtlsdr"]
 
 [lints]
 workspace = true

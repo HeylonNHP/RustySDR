@@ -44,6 +44,8 @@ Every step also passes the gates in `CLAUDE.md` §2.
 
 ### 2. Signal sources
 
+*Built 2026-11-30. Unplugging a streaming radio has not been tried.*
+
 - A `Radio` trait in `engine`.
 - A synthetic source (known FM tone) and a file source behind the same trait.
 - An RTL-SDR source using the installed `librtlsdr`. Try `rtlsdr_mt` first; write our own few calls
@@ -52,9 +54,9 @@ Every step also passes the gates in `CLAUDE.md` §2.
 - Gain steps, tuner AGC, RTL AGC, center frequency, sample rate 2.048 MS/s.
 - A lost or busy device is an error shown to the user, not a crash.
 
-**Risks:** the binding is old and untried here. `rtlsdr_sys` finds the library through pkg-config,
-so Windows needs separate work. `deny.toml` allows `GPL-2.0-or-later`; whether `cargo deny` accepts
-the crate's older `GPL-2.0+` label is unchecked.
+**Outcome:** the old binding could not control the two auto gains separately, so the engine declares
+the library calls itself. CI installs `librtlsdr-dev` on Linux and builds without radio support on
+Windows.
 
 **Done when:** tests read the synthetic source, and a small command-line run reports samples
 arriving at the expected rate from the dongle. Radio: yes, for the second part.

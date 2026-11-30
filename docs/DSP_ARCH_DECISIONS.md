@@ -181,10 +181,16 @@ module blacklist.
 
 - License: the library's source headers say GPL version 2 or any later version, which works with
   this project's GPL-3.0-only. The Arch package metadata says `GPL-2.0-only`; the headers differ.
-- Candidate bindings: `rtlsdr_sys` (low level) and `rtlsdr_mt` (a wrapper on it), both declared
-  `GPL-2.0+`, last updated 2018 and 2022. Neither has been built against 2.0.3 yet, and
-  `cargo deny` has not checked them.
-- `rtlsdr_sys` finds the library with pkg-config. Windows provisioning is still to be worked out.
+- Built 2026-11-30: our own declarations of the dozen calls used, in
+  `engine/src/device/rtlsdr/ffi.rs`, behind engine's `rtlsdr` feature.
+- `rtlsdr_mt` was tried and dropped. It streamed correctly, but it can only switch the tuner AGC and
+  RTL AGC together (answer E needs them separate), and it writes through a shared reference in its
+  read callback.
+- Tested on a Nooelec NESDR SMArt v5 (R820T): 29 gain steps, about 2.047 MS/s at a requested
+  2.048, and a clear error when another program holds the radio.
+- Retuning, gain changes and stopping from another thread while streaming work.
+- Not yet tested: unplugging the radio while it streams.
+- Windows provisioning is still to be worked out.
 
 ## Last MVP answers
 

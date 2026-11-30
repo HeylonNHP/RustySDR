@@ -9,6 +9,13 @@ publish = false
 
 [dependencies]
 messages.workspace = true
+num-complex = "0.4"
+thiserror = "2.0"
+tracing.workspace = true
+
+[features]
+# Real RTL-SDR radios. Needs `librtlsdr` installed to link.
+rtlsdr = []
 
 [lints]
 workspace = true

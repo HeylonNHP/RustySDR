@@ -96,7 +96,9 @@ and CI checks it.
 
 **Current implementation state:** the crates exist. `settings` loads and saves the config, `messages`
 has the domain and protocol types, and the binary parses `--config-dir`, loads the config and logs
-startup. `engine` and `ui` are empty. The DSP, device, audio and GUI dependencies are not added yet.
+startup. `engine` has the signal sources (`engine/src/device/`: synthetic, file and RTL-SDR), and
+`--probe-radio <seconds>` checks a real radio. `ui` is empty. The DSP, audio and GUI dependencies are
+not added yet.
 See `docs/MVP_PLAN.md` for the build order.
 Grow incrementally; don't rip out working code without reason.
 
@@ -126,6 +128,9 @@ cargo clippy --all-targets -- -D warnings   # treat all clippy warnings as error
 cargo fmt                                   # format everything
 cargo fmt --check                           # CI-style: fail if anything is unformatted
 ```
+
+These link against `librtlsdr` (the `rtlsdr` feature, on by default). Where it isn't installed,
+add `--no-default-features`.
 
 `--all-targets` matters: it covers lib targets, bins, examples, and tests — not just the main crate.
 `-D warnings` means clippy warnings are *errors* — a clean clippy run is required, not optional.

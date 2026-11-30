@@ -975,6 +975,10 @@ jobs:
             . -> target
           cache-on-failure: "true"
 
+      # engine's `rtlsdr` feature, on by default, links against librtlsdr.
+      - name: Install librtlsdr
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev
+
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -1040,7 +1044,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            features: ""
+          # librtlsdr is not set up on Windows yet, so build without radio support.
+          - os: windows-latest
+            features: "--no-default-features"
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
@@ -1059,14 +1068,18 @@ jobs:
             . -> target
           cache-on-failure: "true"
 
-      # --workspace is required: with a root package plus [workspace] members,
-      # plain `cargo test` covers only the root crate.
-      - run: cargo test --workspace --all-targets
+      # engine's `rtlsdr` feature, on by default, links against librtlsdr.
+      - name: Install librtlsdr
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev
+
+      # --workspace covers every crate, not only the default members.
+      - run: cargo test --workspace --all-targets ${{ matrix.features }}
 
       # --all-targets skips doctests.
-      - run: cargo test --workspace --doc
+      - run: cargo test --workspace --doc ${{ matrix.features }}
 
-      - run: cargo build --workspace --release
+      - run: cargo build --workspace --release ${{ matrix.features }}
 
   msrv:
     name: MSRV build
@@ -1090,6 +1103,10 @@ jobs:
           workspaces: |
             . -> target
           cache-on-failure: "true"
+
+      # engine's `rtlsdr` feature, on by default, links against librtlsdr.
+      - name: Install librtlsdr
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev
 
       - run: cargo build --workspace --all-targets
 

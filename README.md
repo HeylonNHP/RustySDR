@@ -70,6 +70,16 @@ licenses, bans, advisories, and sources. It is part of the pre-commit gate (see
 
 ## Building
 
+Radio support links against `librtlsdr`, so install it first: `rtl-sdr` on Arch,
+`librtlsdr-dev` on Debian, Ubuntu and Raspberry Pi OS. To build without radio support (for example on
+Windows, which is not set up yet), add `--no-default-features`.
+
+To check that your radio delivers samples:
+
+```bash
+cargo run --release -- --probe-radio 5
+```
+
 ```bash
 cargo check
 cargo build --release

@@ -1048,7 +1048,7 @@ This decision affects the whole project's license, not just slint:
 1. **Distribution model decided:** open-source. `Cargo.toml` declares `license = "GPL-3.0-only"`; the
    canonical GPLv3 text is in `LICENSE`.
 2. **Dependency compatibility verified.** The full planned dependency set was resolved with Cargo and
-   audited with `cargo deny check licenses` against `deny.toml`. Result: every crate in the tree is
+   audited with `cargo deny check` against `deny.toml`. Result: every crate in the tree is
    permissively licensed (MIT / Apache-2.0 / BSD-2/3-Clause / ISC / Zlib / 0BSD / Unlicense /
    Unicode-3.0 / CC0-1.0 / BSL-1.0), except slint and the `i-slint-*` crates, which we take under
    **GPL-3.0-only**. `GPL-2.0-only` is incompatible with GPLv3 and is not present. The audit passes
@@ -1068,7 +1068,7 @@ This decision affects the whole project's license, not just slint:
    | `soapysdr` crate | Apache-2.0 OR BSL-1.0 | Yes |
 
 4. **Enforcement is mechanical, not by convention.** `deny.toml` configures `cargo deny` with an
-   allow-list of GPLv3-compatible licenses; `cargo deny check licenses` is part of the pre-commit gate
+   allow-list of GPLv3-compatible licenses; `cargo deny check` is part of the pre-commit gate
    (`CLAUDE.md` §2). A dependency that would break GPLv3 compatibility fails the check.
 5. **The rest of the codebase was updated** to record the decision: `CLAUDE.md` §13.1, `GUI_PLAN.md` §7,
    `LOGGING_PLAN.md` §10, and `README.md`.
@@ -1551,7 +1551,7 @@ is not the budget concern. The waterfall is.
 ### 12.1 Decisions to make before coding
 
 1. ~~**Slint license (§7).**~~ **RESOLVED — open-source, GPLv3.** RustySDR is GPL-3.0-only and takes
-   slint's GPLv3 option; the dependency tree is audited and `cargo deny check licenses` enforces it
+   slint's GPLv3 option; the dependency tree is audited and `cargo deny check` enforces it
    (`deny.toml`). See §7.3. slint remains the GUI choice and the egui fallback is not needed.
 
 2. **Slint custom-drawing ergonomics for scrolling waterfall + live spectrum trace (§8.5).** Verify

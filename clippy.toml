@@ -1,0 +1,37 @@
+# clippy.toml — repo root
+#
+# Clippy rejects unknown keys outright (a hard error, not a warning), so this
+# file is validated on every clippy run. The keys below were confirmed against
+# the local toolchain.
+#
+# Docs: https://rust-lang.github.io/rust-clippy/configuration.html
+
+# The MSRV promised in Cargo.toml's `rust-version`. Clippy uses this to decide
+# which lints are applicable (e.g. whether a suggested API exists in 1.85).
+msrv = "1.85.0"
+
+# Complexity thresholds. The defaults are low enough that legitimate DSP code
+# (a demodulator with several branches, a windowing function) trips them.
+cognitive-complexity-threshold = 30
+too-many-lines-threshold = 150
+too-many-arguments-threshold = 8
+type-complexity-threshold = 250
+enum-variant-size-threshold = 200
+
+# Size thresholds for pass-by-value / Copy lints.
+pass-by-value-size-limit = 256
+trivial-copy-size-limit = 64
+
+# Test code is allowed to unwrap and expect.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+
+# Project vocabulary that clippy's doc_markdown lint would otherwise flag.
+doc-valid-idents = ["AGPL", "GPL", "SoapySDR", "RTL-SDR", "HackRF", "cpal", "rubato"]
+
+# Methods that must not appear in the codebase, with the reason shown in the
+# diagnostic. Add entries as the code grows — this is the right home for rules
+# that are genuinely forbidden rather than merely discouraged.
+disallowed-methods = [
+    { path = "std::mem::forget", reason = "leaks the allocation instead of dropping it" },
+]

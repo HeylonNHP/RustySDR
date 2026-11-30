@@ -1,0 +1,33 @@
+# .gitattributes — repo root
+#
+# Normalize the INDEX to LF while leaving the working tree as the platform
+# normally has it.
+#
+# `* text=auto` alone preserves this repo's existing behaviour exactly:
+# `core.autocrlf=true` on Windows gives a CRLF working tree and an LF index,
+# and `git status` stays clean. It also normalizes CRLF to LF in the index for
+# contributors on platforms where core.autocrlf is false, which is what stops
+# CRLF blobs from entering the repository.
+#
+# Do NOT add `eol=lf` globally: it would flip the Windows working tree from CRLF
+# to LF and rewrite every file in the repo. The one exception below is shell
+# scripts, where CRLF genuinely breaks execution.
+#
+# Docs: https://git-scm.com/docs/gitattributes
+
+* text=auto
+
+# Binary assets must never be line-ending converted.
+*.png binary
+*.ico binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.wav binary
+
+# Slint UI files are source, not assets.
+*.slint text
+
+# Shell scripts must be LF or they fail under sh.
+*.sh text eol=lf

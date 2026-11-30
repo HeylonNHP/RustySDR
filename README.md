@@ -44,7 +44,7 @@ The practical consequences:
   combines cleanly into a GPLv3 work. The system C libraries used at runtime (ALSA,
   PulseAudio, PipeWire, JACK, librtlsdr, libhackrf, SoapySDR) are likewise GPLv3-compatible.
 - **This is enforced mechanically, not by convention.** [`deny.toml`](./deny.toml) configures
-  `cargo deny` with an allow-list of GPLv3-compatible licenses; `cargo deny check licenses`
+  `cargo deny` with an allow-list of GPLv3-compatible licenses; `cargo deny check`
   fails if a dependency ever arrives with a license that would make the combined work
   non-GPLv3 (for example `GPL-2.0-only`, `AGPL-3.0-only`, or any proprietary license).
 
@@ -52,11 +52,12 @@ The practical consequences:
 
 ```bash
 cargo install cargo-deny          # once
-cargo deny check licenses         # fails if any dep is not GPLv3-compatible
+cargo deny check                  # licenses + bans + advisories + sources
 ```
 
-`cargo deny check licenses` is part of the pre-commit gate (see `CLAUDE.md` §2). Run it
-whenever a dependency is added or updated.
+`cargo deny check` runs all four checks configured in [`deny.toml`](./deny.toml) —
+licenses, bans, advisories, and sources. It is part of the pre-commit gate (see
+`CLAUDE.md` §2). Run it whenever a dependency is added or updated.
 
 ## Building
 

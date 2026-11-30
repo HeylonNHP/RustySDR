@@ -1,0 +1,44 @@
+# .github/dependabot.yml
+#
+# Docs: https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+
+version: 2
+
+updates:
+  # Rust dependencies (Cargo.toml / Cargo.lock in the workspace root).
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    # Keep the version requirement permissive; widen only when needed.
+    versioning-strategy: "increase-if-necessary"
+    groups:
+      # One PR for all minor and patch bumps instead of one per crate.
+      rust-minor-and-patch:
+        applies-to: "version-updates"
+        update-types:
+          - "minor"
+          - "patch"
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "rust"
+
+  # GitHub Actions used by the CI workflow.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "github-actions"

@@ -2,6 +2,7 @@
 name = "RustySDR"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.85.0"
 license = "GPL-3.0-only"
 description = "Software-defined radio receiver with a cross-platform GUI, built to run on low-end hardware"
 repository = "https://github.com/HeylonNHP/RustySDR"
@@ -11,3 +12,61 @@ keywords = ["sdr", "radio", "dsp", "rtl-sdr", "gui"]
 categories = ["multimedia::audio", "science"]
 
 [dependencies]
+
+# Lint policy. These are package-level today; when the workspace crates
+# (messages/, engine/, ui/) land, move this table to [workspace.lints] and give
+# each member `[lints] workspace = true` so the policy stays consistent across
+# the workspace. See docs/TOOLING_PLAN.md section 4.
+#
+# A specific lint name beats a lint group, so the `allow` entries below win over
+# the `pedantic` group -- they do not need `priority` to take effect.
+[lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+unused_qualifications = "warn"
+explicit_outlives_requirements = "warn"
+trivial_numeric_casts = "warn"
+elided_lifetimes_in_paths = "warn"
+rust_2018_idioms = { level = "warn", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+private_intra_doc_links = "warn"
+
+[lints.clippy]
+correctness = { level = "deny", priority = -1 }
+suspicious = { level = "warn", priority = -1 }
+style = { level = "warn", priority = -1 }
+complexity = { level = "warn", priority = -1 }
+perf = { level = "warn", priority = -1 }
+pedantic = { level = "warn", priority = -1 }
+cargo = { level = "warn", priority = -1 }
+
+# Pedantic lints disabled for this project, each with a reason:
+module_name_repetitions = "allow"      # `Frequency` in `messages::frequency` reads fine
+missing_errors_doc = "allow"            # `# Errors` on every fallible DSP fn is noise
+missing_panics_doc = "allow"            # ditto
+cast_possible_truncation = "allow"      # deliberate truncation in sample-rate conversion
+cast_precision_loss = "allow"           # ditto
+cast_sign_loss = "allow"                # ditto
+too_many_arguments = "allow"            # filter/config structs beat 8-argument functions
+must_use_candidate = "allow"            # too many pure getters
+doc_markdown = "allow"                  # flags "SoapySDR", "RTL-SDR" as non-prose
+similar_names = "allow"                 # `gain`/`gain_db` pairs are intentional
+items_after_statements = "allow"
+struct_excessive_bools = "allow"
+needless_pass_by_value = "allow"
+single_match_else = "allow"
+wildcard_imports = "allow"
+implicit_clone = "allow"
+return_self_not_must_use = "allow"
+missing_const_for_fn = "allow"
+must_use_unit = "allow"
+manual_let_else = "allow"
+redundant_closure_for_method_calls = "allow"
+option_if_let_else = "allow"
+if_not_else = "allow"
+map_unwrap_or = "allow"
+needless_raw_string_hashes = "allow"
+default_trait_access = "allow"

@@ -121,16 +121,21 @@ cargo fmt --check                           # CI-style: fail if anything is unfo
 
 ### What "done" means
 
-A task is done when **all four** of these pass:
+A task is done when **all five** of these pass:
 
 1. `cargo fmt` has been run (or `cargo fmt --check` passes) — code is formatted.
 2. `cargo clippy --all-targets -- -D warnings` passes with zero warnings.
 3. `cargo test` passes — all tests green.
 4. `cargo build --release` compiles cleanly.
+5. `cargo deny check` passes — all four checks (licenses, bans, advisories, sources).
 
 Do them in this order: format first (cheap, fast), then clippy (catches the idioms), then test
-(catches logic), then release build (catches anything debug hides). If clippy or fmt edit files,
+(catches logic), then release build (catches anything debug hides), then deny last (it needs the
+resolved dependency graph, which the build already produced). If clippy or fmt edit files,
 re-run `cargo test` to confirm nothing broke.
+
+**Gate 5 needs `cargo-deny` installed** (`cargo install cargo-deny`). It is not part of the
+Rust toolchain, so it is the one gate that may be unavailable locally; CI runs it on every push.
 
 ### When to run which command
 
@@ -138,10 +143,10 @@ re-run `cargo test` to confirm nothing broke.
 |---|---|
 | Starting a session, after pulling | `cargo check` (fastest smoke) |
 | Writing code, iterating | `cargo check` frequently; `cargo build` before running |
-| About to hand back code / finish a task | The four-gate sequence above |
+| About to hand back code / finish a task | The five-gate sequence above |
 | After touching `.slint` files | `cargo build` (slint compiles .slint at build time; check for UI compile errors in the build output) |
-| Adding or updating a dependency | `cargo build --release` (dependency resolution + full build) + `cargo test` |
-| Before committing | The four-gate sequence; `cargo fmt --check` in CI |
+| Adding or updating a dependency | `cargo build --release` (dependency resolution + full build) + `cargo test` + `cargo deny check` |
+| Before committing | The five-gate sequence; `cargo fmt --check` in CI |
 | Changing DSP or hot-path code | `cargo test --release` in addition to debug tests (optimization can expose UB) |
 
 ### Iterating on the GUI (slint)
@@ -165,6 +170,33 @@ Because this is a workspace, `cargo check` at the repo root checks all crates. W
 crate, you can scope down: `cargo check -p messages`, `cargo check -p engine`, `cargo check -p ui`.
 Use the scoped form when you're iterating in one crate and want faster feedback; use the root form
 before handing back code to make sure you didn't break a boundary.
+
+### The config files in this repo
+
+These live at the repo root and apply to the whole workspace. `docs/TOOLING_PLAN.md` is the
+rationale for each one — read it before changing any of them.
+
+| File | What it controls |
+|---|---|
+| `rust-toolchain.toml` | The pinned compiler version and the components (rustfmt, clippy). Pinned to `1.95.0`, matching `rust-version` in `Cargo.toml` — bump both together. |
+| `Cargo.toml` `[lints.*]` | The lint policy: `rust`, `rustdoc`, and `clippy` groups, plus the explicit `allow` list for noisy pedantic lints. Package-level today; moves to `[workspace.lints]` when the crates land. |
+| `rustfmt.toml` | Formatting. Stable options only — a nightly-only option is silently ignored by the stable gate. |
+| `clippy.toml` | Clippy thresholds (`msrv`, complexity, size limits) and `disallowed-methods`. Clippy rejects unknown keys, so this file is validated on every run. |
+| `deny.toml` | The cargo-deny allow-list and check configuration. Run `cargo deny check` (no argument = all four checks). |
+| `.gitattributes` | `* text=auto` keeps the git index LF while leaving the Windows working tree CRLF. **Do not add `eol=lf`** — it flips the working tree and churns every file. |
+| `.editorconfig` | Editor defaults only (rustfmt ignores it). `end_of_line` is deliberately unset. |
+| `typos.toml` / `lychee.toml` | Spelling and link/anchor checking for the docs. |
+| `.github/workflows/ci.yml` | The CI gates. See §12.1. |
+
+**Two rules that matter when editing these:**
+
+- **`rust-toolchain.toml` must not request components that aren't already installed on a
+  contributor's machine.** Requesting a missing component makes rustup reinstall the toolchain,
+  which fails messily on a partially-installed one. `llvm-tools-preview` is deliberately absent —
+  only `cargo-llvm-cov` needs it, and CI requests it directly.
+- **A specific lint name beats a lint group.** The `allow` entries in `[lints.clippy]` win over the
+  `pedantic` group automatically; they don't need `priority`. The `priority = -1` on the groups
+  exists only to order the groups against each other.
 
 ---
 
@@ -857,7 +889,7 @@ depends on is committed.** The DSP/audio/logging crates are decided in the plan 
 Before adding any dependency, check:
 
 1. **License** — must be GPLv3-compatible. The project is **GPL-3.0-only** (§13.1); slint is taken
-   under its GPLv3 option. Verify with `cargo deny check licenses` (`deny.toml` holds the allow-list);
+   under its GPLv3 option. Verify with `cargo deny check` (`deny.toml` holds the allow-list);
    the crate must not introduce a GPL-2.0-only, AGPL-only, or proprietary license.
 2. **Maintenance** — recent releases, active issues, responsive maintainers. A crate with no release in
    2+ years or a stalled issue tracker is a risk.
@@ -1119,17 +1151,35 @@ choice.
 
 ### 12.1 CI
 
-CI should run (in order):
+CI is defined in `.github/workflows/ci.yml`. It runs three jobs:
 
-1. `cargo fmt --check` — fail if unformatted.
-2. `cargo clippy --all-targets -- -D warnings` — fail on any clippy warning.
-3. `cargo test` — fail on any test failure (debug).
-4. `cargo test --release` — fail on any test failure (release; catches optimization-exposed UB).
-5. `cargo build` (debug) — compile check.
-6. `cargo build --release` — optimized compile check.
+**`lint` (ubuntu-latest)** — the fast gate, and the `test` job depends on it:
 
-If the workspace has multiple crates, all of the above run at the workspace level (`--all-targets`
-covers them). Scoped `-p` runs are for local iteration, not CI.
+1. `cargo fmt --all -- --check` — fail if unformatted.
+2. `cargo clippy --workspace --all-targets -- -D warnings` — fail on any clippy warning.
+3. A dependency-graph check that `engine` never gains an edge on `ui` — Cargo permits a
+   *dev-dependency* cycle, so the crate boundary needs an explicit check, not just the manifest.
+4. `cargo deny check` — licenses, bans, advisories, and sources (all four; no argument means all).
+5. `typos` — spelling in the docs and source.
+6. `lychee --offline --include-fragments` — local link and `#anchor` checking. Only lychee validates
+   cross-file anchors, so it covers the links into `ARCH_PLAN.md`.
+
+**`test` (windows-latest + ubuntu-latest)** — the matrix, `fail-fast: false` so one OS does not hide
+the other's result:
+
+1. `cargo test --workspace --all-targets` — fail on any test failure.
+2. `cargo test --workspace --doc` — `--all-targets` skips doctests.
+3. `cargo build --workspace --release` — optimized compile check.
+
+**`secrets` (ubuntu-latest)** — `gitleaks` over the full history.
+
+If the workspace has multiple crates, all of the above run at the workspace level (`--workspace`
+covers them; plain `cargo test` would only cover the root crate). Scoped `-p` runs are for local
+iteration, not CI.
+
+**Release artifacts:** `ubuntu-latest` is currently Ubuntu 26.04, which raises the glibc floor. If CI
+ever produces distributable binaries, pin `ubuntu-24.04` or build in a container so they still run
+on a Raspberry Pi with an older glibc.
 
 ### 12.2 Target hardware smoke tests
 
@@ -1174,7 +1224,7 @@ if any.
 - **slint path:** the GPLv3 option. This is why the app can be GPLv3 rather than closed-source — the
   royalty-free desktop-with-attribution and paid-embedded paths are not used.
 - **Dependency rule:** every dependency must be GPLv3-compatible. `deny.toml` enforces this via
-  `cargo deny check licenses`; the planned set was audited and passes (all crates permissively
+  `cargo deny check`; the planned set was audited and passes (all crates permissively
   licensed — MIT / Apache-2.0 / BSD / ISC / Zlib / Unicode-3.0 — plus slint under GPLv3).
 - **Practical effect:** the distributed binary is GPLv3. Anyone redistributing it must also offer
   the corresponding source under GPLv3.

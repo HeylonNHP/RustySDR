@@ -1,0 +1,35 @@
+# .editorconfig — repo root
+#
+# Spec: https://editorconfig.org/
+#
+# NOTE: rustfmt does NOT read .editorconfig — it uses rustfmt.toml. This file is
+# for editors only.
+#
+# NOTE: end_of_line is deliberately NOT set globally. .gitattributes' `* text=auto`
+# already guarantees the git index stays LF regardless of what an editor writes,
+# so end_of_line only affects working-tree aesthetics. Setting `lf` would churn
+# every file on save in a Windows editor; setting `crlf` would force CRLF working
+# trees on Linux contributors. Omitting the key leaves each editor on its
+# platform default, which is what we want.
+
+root = true
+
+[*]
+charset = utf-8
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+indent_size = 4
+
+[*.{md,toml,yml,yaml}]
+indent_size = 2
+
+[*.md]
+# Markdown uses two trailing spaces for a hard line break; trimming breaks it.
+trim_trailing_whitespace = false
+
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[*.sh]
+indent_size = 2

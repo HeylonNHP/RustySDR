@@ -1,0 +1,24 @@
+[toolchain]
+# Pin the exact version rather than tracking `stable`.
+#
+# Tracking `stable` means any contributor or CI job may pick up a new
+# compiler, which can introduce new lints or changed formatting without any
+# commit on this repository. Pinning keeps every machine and every CI run on
+# the same compiler, so a gate failure is always reproducible.
+#
+# This also avoids rustup attempting a toolchain update when the file is first
+# added to a machine: with `channel = "stable"` rustup syncs the channel and
+# reinstalls the toolchain, which is a slow and fragile operation.
+#
+# The version matches `rust-version` in Cargo.toml (the MSRV floor). Bump both
+# together.
+channel = "1.95.0"
+
+# Installed with --profile minimal, so every component needed must be listed.
+# These are the components the CI gates use.
+#
+# NOTE: llvm-tools-preview is deliberately NOT listed. It is only needed by
+# cargo-llvm-cov, which is not part of the current gate set, and requesting it
+# forces a toolchain (re)install that can fail on a partially-installed
+# toolchain. The CI workflow requests it directly when it is actually needed.
+components = ["rustfmt", "clippy"]

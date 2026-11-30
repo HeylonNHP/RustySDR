@@ -1,0 +1,17 @@
+# typos.toml — repo root
+#
+# Docs: https://github.com/crate-ci/typos/blob/master/docs/reference.md
+#
+# Note the schema: the root has exactly three keys (`files`, `default`, `type`).
+# A top-level `[extend-words]` is rejected — everything goes under `[default]`.
+
+[default]
+locale = "en"
+
+# `relm4` is a Rust GUI crate name; typos splits it to "relm" and flags it.
+# Docs: https://github.com/relm4/relm
+extend-words = { relm = "relm" }
+
+[files]
+# Never spell-check vendored or generated trees.
+extend-exclude = ["target/", "**/node_modules/"]

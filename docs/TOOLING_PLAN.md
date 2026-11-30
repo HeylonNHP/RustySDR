@@ -1,7 +1,8 @@
 # RustySDR Tooling & Quality-Gate Plan
 
-**Status:** proposal. Nothing in this document has been applied — `Cargo.toml`, `.github/`,
-and the gate commands in `CLAUDE.md` are unchanged as of this writing.
+**Status:** the §2.1 "commit now" bucket has been **implemented**. The files listed in
+§2.1 now exist in the repo, and the gate commands in `CLAUDE.md` §2 have been updated to
+match. The §2.2 and §2.3 buckets are still proposals.
 
 **Scope:** linters, formatters, and structural controls that a high-quality Rust project
 should have, evaluated against *this* repo's constraints (GPL-3.0-only, real-time audio
@@ -15,6 +16,34 @@ the CI workflow (§13) and the custom-lint/allocation-testing sections (§9, §1
 `dylint`'s MSRV, Miri's Windows support, and the sanitizer target list — were
 re-verified independently before being accepted. Items marked **[UNVERIFIED]**
 were not independently confirmed and should be checked before adoption.
+
+### Two places where implementation diverged from this plan
+
+Both are recorded here because the reasoning matters more than the change:
+
+1. **`rust-toolchain.toml` pins `1.95.0` and does not request `llvm-tools-preview`**,
+   where §3 originally recommended `channel = "stable"` with all three components.
+   Adding the file with `stable` and `llvm-tools-preview` caused rustup to attempt a
+   toolchain reinstall, which failed on this machine and left the `stable` toolchain
+   half-updated (the `cargo` and `clippy` components were deleted and could not be
+   restored; recovery took removing stale component files and reinstalling). Two
+   lessons, both now reflected in the file and in `CLAUDE.md` §2:
+
+   - **Pin the exact version.** `channel = "stable"` makes every machine potentially
+     pick up a new compiler — and makes rustup sync the channel on first use. Pinning
+     `1.95.0` (matching `rust-version`) keeps CI and local builds identical, and
+     rustup reuses an existing install instead of reinstalling.
+   - **Never request a component a contributor might not have.** `llvm-tools-preview`
+     is only needed by `cargo-llvm-cov`, which is not in the current gate set. It is
+     requested directly in the CI workflow when actually needed.
+
+2. **The lint table is package-level (`[lints.rust]` / `[lints.clippy]`), not
+   `[workspace.lints]`.** §4.1 flagged that `[workspace.lints]` needs a `[workspace]`
+   table, which the repo does not have yet — adding one would make the repo a
+   workspace root before `messages/`/`engine/`/`ui/` exist. The package-level form is
+   verified to behave identically (same `priority` support, same lint-name
+   validation) and moves to `[workspace.lints]` when the crates land. `CLAUDE.md` §2
+   records this migration.
 
 ---
 
@@ -45,6 +74,9 @@ committed (correct — this is a binary).
 
 ### 2.1 Commit now
 
+All 13 items below are **implemented**. See the "Two places where implementation
+diverged from this plan" note at the top.
+
 | # | Item | Why |
 |---|---|---|
 | 1 | `rust-toolchain.toml` pinning the channel + components | Reproducible toolchain for every contributor and CI job |
@@ -65,16 +97,16 @@ committed (correct — this is a binary).
 
 | # | Item | Trigger |
 |---|---|---|
-| 11 | `cargo-nextest` | Once there are >1 test; also lets a counting-allocator test run `--test-threads=1` |
-| 12 | `cargo-llvm-cov` | Once there is meaningful DSP code to cover |
-| 13 | `proptest` | When FFT / resampler / demod code lands (§11) |
-| 14 | `assert_no_alloc` (or `allocation_counter`) test asserting zero allocation in the audio callback | When the cpal callback exists (§10) |
-| 15 | `cargo-hack --feature-powerset` | When the `audio_output` Cargo feature is added |
-| 16 | `cargo-machete` / `cargo-shear` | Once the dependency set is non-trivial |
-| 17 | `cargo-semver-checks` | Before the first published release of `messages/` |
-| 18 | TSan and ASan in a **Linux-only** CI job | Once there is real threading — TSan is the only tool that can find a DSP↔audio data race (§11.5) |
-| 19 | Miri over the pure-math code, in a nightly CI job | Once there is `unsafe` in the device/FFI layer to check (§11.5) |
-| 20 | `dylint` for a custom lint | Only if a rule can't be expressed otherwise — and note it isn't installable on 1.95 (§9.2) |
+| 14 | `cargo-nextest` | Once there are >1 test; also lets a counting-allocator test run `--test-threads=1` |
+| 15 | `cargo-llvm-cov` | Once there is meaningful DSP code to cover |
+| 16 | `proptest` | When FFT / resampler / demod code lands (§11) |
+| 17 | `assert_no_alloc` (or `allocation_counter`) test asserting zero allocation in the audio callback | When the cpal callback exists (§10) |
+| 18 | `cargo-hack --feature-powerset` | When the `audio_output` Cargo feature is added |
+| 19 | `cargo-machete` / `cargo-shear` | Once the dependency set is non-trivial |
+| 20 | `cargo-semver-checks` | Before the first published release of `messages/` |
+| 21 | TSan and ASan in a **Linux-only** CI job | Once there is real threading — TSan is the only tool that can find a DSP↔audio data race (§11.5) |
+| 22 | Miri over the pure-math code, in a nightly CI job | Once there is `unsafe` in the device/FFI layer to check (§11.5) |
+| 23 | `dylint` for a custom lint | Only if a rule can't be expressed otherwise — and note it isn't installable on 1.95 (§9.2) |
 
 ### 2.3 Skip or defer
 

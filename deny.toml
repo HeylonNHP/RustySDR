@@ -1,7 +1,7 @@
 # cargo-deny configuration — RustySDR
 #
 # RustySDR is licensed under GPL-3.0-only (see LICENSE, Cargo.toml `license` field).
-# This file makes that rule machine-checkable: `cargo deny check licenses` fails the
+# This file makes that rule machine-checkable: `cargo deny check` fails the
 # build if any dependency carries a license that is not GPLv3-compatible.
 #
 # Run it as part of the pre-commit gate (see CLAUDE.md §2).

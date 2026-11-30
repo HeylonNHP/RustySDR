@@ -1,0 +1,25 @@
+# lychee.toml — repo root
+#
+# Docs: https://lychee.cli.rs/
+# Example: https://github.com/lycheeverse/lychee/blob/master/lychee.example.toml
+#
+# The config file is auto-detected as `lychee.toml` in the working directory.
+
+no_progress = true
+
+# Validate "#anchor" fragments in local Markdown (GitHub-style slugs). This is
+# the only tool that covers the cross-file anchor links into ARCH_PLAN.md —
+# markdownlint's MD051 only checks fragments within the file being linted.
+include_fragments = "anchor-only"
+
+# Accepted HTTP status codes (default: 100..=103, 200..=299).
+accept = ["200..=299"]
+
+# Retry each failing request up to 3 times before declaring it dead.
+max_retries = 3
+
+# Paths whose links are never checked.
+exclude_path = [
+    "^\\.github/",
+    "^target/",
+]

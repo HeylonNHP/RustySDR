@@ -1,1 +1,6 @@
 /target
+
+# IDE directories. These are untracked, and `cargo package` includes untracked
+# files that are not gitignored -- so without this, the IDE config would be
+# published inside the crate.
+.idea/

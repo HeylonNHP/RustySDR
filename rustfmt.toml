@@ -1,0 +1,43 @@
+# rustfmt.toml — repo root
+#
+# Stable options only. rustfmt ignores nightly-only options with a warning
+# ("can't set `x`, unstable features are only available in nightly channel"), and
+# the gate runs on stable, so a nightly-only option here would be silently
+# ineffective.
+#
+# The options below are mostly rustfmt's defaults. They are listed explicitly so
+# the formatting policy is visible and pinned rather than inherited from whatever
+# rustfmt version happens to be installed.
+#
+# NOTE: rustfmt discovers this file by walking up from each source file, so a
+# single file at the repo root covers the whole workspace.
+#
+# Docs: https://rust-lang.github.io/rustfmt/
+
+edition = "2024"
+style_edition = "2024"
+
+max_width = 100
+tab_spaces = 4
+hard_tabs = false
+
+# "Native" matches the platform: CRLF on Windows, LF elsewhere. Combined with
+# .gitattributes' `* text=auto`, the index stays LF on every platform.
+newline_style = "Native"
+
+use_small_heuristics = "Default"
+merge_derives = true
+fn_params_layout = "Tall"
+
+chain_width = 60
+single_line_if_else_max_width = 50
+struct_lit_width = 18
+struct_variant_width = 35
+array_width = 60
+fn_call_width = 60
+attr_fn_like_width = 70
+
+match_block_trailing_comma = true
+reorder_imports = true
+reorder_modules = true
+remove_nested_parens = true

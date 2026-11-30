@@ -189,7 +189,8 @@ module blacklist.
 - Tested on a Nooelec NESDR SMArt v5 (R820T): 29 gain steps, about 2.047 MS/s at a requested
   2.048, and a clear error when another program holds the radio.
 - Retuning, gain changes and stopping from another thread while streaming work.
-- Not yet tested: unplugging the radio while it streams.
+- Unplugging the radio while it streams ends the stream with a clear error (library code -1), with
+  no hang or crash. The `cb transfer status: 5` lines at that point come from `librtlsdr`.
 - Windows provisioning is still to be worked out.
 
 ## Last MVP answers

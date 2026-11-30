@@ -23,6 +23,7 @@ designed and documented; implementation is in progress.
 | [`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md) | Proposed linters, quality gates, and repo hygiene (proposal; not yet applied) |
 | [`CONFIG_ARCH_DECISIONS.md`](./docs/CONFIG_ARCH_DECISIONS.md) | Settled decisions: config, presets, sessions, persistence |
 | [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) | Settled decisions: threading, buffering, VFOs, minimum spec, MVP scope |
+| [`HANDOFF.md`](./docs/HANDOFF.md) | Where the work is up to, and setup on a new machine |
 | [`MVP_PLAN.md`](./docs/MVP_PLAN.md) | Draft build order for the first working version |
 | [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 

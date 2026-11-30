@@ -1,0 +1,110 @@
+# Where we are up to
+
+Written 2026-12-01, for picking the work up on another PC. [MVP_PLAN.md](MVP_PLAN.md) has the full
+detail of each step; this file says what is done, what is next and what to set up. Update it, or
+delete it, as the work moves on.
+
+## State
+
+- Branch `master`. Step 2 is commit `69fe4a4`, which passed CI (lint, license, links, secret scan,
+  Rust 1.95, Linux and Windows tests).
+- **MVP steps 1 and 2 of 8 are done.**
+- The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
+  yet.
+
+| Crate | Has |
+|---|---|
+| `messages` | Checked value types, commands, events, state snapshot |
+| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources |
+| `settings` | Config loading, saving, migration (used by the program only) |
+| `ui` | Empty |
+| root (`src/`) | `main.rs`, and `probe.rs` for `--probe-radio` |
+
+## Setting up the other PC
+
+1. Install `rustup`. The compiler version comes from `rust-toolchain.toml` on first build.
+2. Install the RTL-SDR library: `rtl-sdr` on Arch; `librtlsdr-dev` (and `rtl-sdr` for its tools) on
+   Debian, Ubuntu or Raspberry Pi OS. On Windows, radio support is not set up: add
+   `--no-default-features` to cargo commands.
+3. Clone and check:
+
+```bash
+git clone https://github.com/HeylonNHP/RustySDR.git
+```
+
+```bash
+cargo test
+```
+
+4. With the radio plugged in:
+
+```bash
+cargo run --release -- --probe-radio 5
+```
+
+```bash
+cargo test -p engine --features rtlsdr -- --ignored --test-threads=1
+```
+
+"No permission" means the udev rules are missing; "in use" can mean the kernel's TV-tuner driver
+(`dvb_usb_rtl28xxu`) has claimed the radio and needs blacklisting.
+
+Later steps need more system packages: ALSA development files for step 5 (`alsa-lib` on Arch,
+`libasound2-dev` on Debian), and `slint`'s window system libraries for step 7.
+
+Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does not travel with it.
+
+## Remaining steps
+
+| Step | Build | Done when | Radio |
+|---|---|---|---|
+| **3. Fan-out** (next) | One ring buffer per consumer; capture copies into each and never blocks; add and remove consumers by message between blocks; count and log lost samples | A stalled consumer does not affect another; a consumer can be added and removed while samples flow | No |
+| 4. FM demodulation | Shift to the VFO offset, filter, decimate, discriminate, de-emphasis (off, 50, 75 µs); wide and narrow | Synthetic tones come back correctly in both modes, with a nonzero offset | No |
+| 5. Audio output | `rubato` resampling, a `cpal` callback that only copies, volume, mute, underrun count | A real station plays cleanly | Yes |
+| 6. Spectrum | Separate worker on a ring it may drop from; FFT at the configured frame rate | A test tone lands in the right bin; slowing this worker causes no underruns | No |
+| 7. GUI | 7a window and device picker; 7b tuning; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
+| 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
+
+**Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
+
+### Starting step 3
+
+- `SampleStream::run` hands the sink blocks of up to 32,768 complex samples on the capture thread.
+  The sink must not block or allocate.
+- The decided design is in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#fan-out): `ringbuf`
+  (`rtrb` is the alternative), a removed ring freed outside the capture path, and the spectrum ring
+  allowed to drop data.
+- The synthetic source (unpaced or real-time) is enough to test it.
+
+## Also outstanding
+
+**Config fixes** ([CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30),
+phases 2 to 4). None is urgent until presets or settings saving are used.
+
+- A preset named `../config` would overwrite or delete `config.toml`.
+- A file with no `[meta]` section is treated as the current version.
+- One invalid value stops the whole config loading; there are no range checks.
+- Saving drops comments and unknown keys and is not atomic. Step 7e needs this fixed.
+
+**Not yet tried**
+
+- Whether the two auto-gain switches have a visible effect on the signal.
+- Radio support on Windows.
+- Anything on the Raspberry Pi or the old laptop.
+
+## Things that will catch you out
+
+- Two build warnings are expected: `ui` does not use `messages` yet, and `package.homepage` in
+  `Cargo.toml` is redundant.
+- The lint rules reject two versions of one dependency. `tracing`'s `#[instrument]` is switched off
+  for that reason. Adding `slint` will probably force the rule to be relaxed.
+- [TOOLING_PLAN.md](TOOLING_PLAN.md) holds a copy of the CI workflow. Change both together.
+- Before calling a change done, run the gates in [CLAUDE.md](../CLAUDE.md) §2. `cargo deny`,
+  `typos` and `lychee` have only been run by CI.
+
+## How we have been working
+
+- Decisions are asked as short plain-English questions with a suggested answer, limited to what the
+  MVP needs, and the answers are recorded in `docs/`.
+- Work is committed and pushed when asked.
+- Notes Claude Code saved on the first PC do not travel; this file and `docs/` are the record.

@@ -13,6 +13,7 @@ Read the plan docs when a decision matters. They live in `docs/` at the repo roo
 - [`CONFIG_ARCH_DECISIONS.md`](./docs/CONFIG_ARCH_DECISIONS.md) — settled decisions: config, presets, sessions, persistence.
 - [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) — settled decisions: threading, buffering, VFOs, minimum spec, MVP scope.
 - [`MVP_PLAN.md`](./docs/MVP_PLAN.md) — draft build order for the first working version.
+- [`HANDOFF.md`](./docs/HANDOFF.md) — what is done, what is next, and setup on a new machine. Start here.
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says
 "decide X," this file says "until decided, do Y." When a plan doc has decided something, this file

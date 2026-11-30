@@ -44,7 +44,7 @@ Every step also passes the gates in `CLAUDE.md` §2.
 
 ### 2. Signal sources
 
-*Built 2026-11-30. Unplugging a streaming radio has not been tried.*
+*Built and tested on hardware 2026-11-30, including unplugging the radio while streaming.*
 
 - A `Radio` trait in `engine`.
 - A synthetic source (known FM tone) and a file source behind the same trait.

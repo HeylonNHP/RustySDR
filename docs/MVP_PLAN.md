@@ -23,7 +23,7 @@ audio output picker, multiple VFOs, the demodulation thread setting, bias tee.
 |---|---|---|
 | Minimum Rust version | Raised from 1.85 to 1.95, because `slint` 1.19.1 needs 1.95 and `rubato` 5.1.0 needs 1.87 (per crates.io). | Done. Not yet built with a 1.95 toolchain. |
 | Where config lives | Open in [ARCH_TODO.md §1](ARCH_TODO.md#1-configuration-presets-sessions-persistence). It is currently a library in the root package. | Shared config types in `messages`; file loading and saving in the binary. |
-| CI | The workflow fails before running any job, probably because of a step-level `permissions` block. | Fix it first, so each step below is actually checked. |
+| CI | A step-level `permissions` block, the likely cause of the workflow failing before any job ran, has been moved to the job. Not yet confirmed by a run. | Confirm it runs, and fix what it reports, so each step below is actually checked. |
 
 ## Steps
 

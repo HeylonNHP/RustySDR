@@ -121,3 +121,29 @@ fn off_screen_window_is_moved_onto_the_screen() {
     let fixed = geometry::validate_geometry(&lost, &[screen]);
     assert_eq!((fixed.x, fixed.y), (560, 240));
 }
+
+#[test]
+fn first_run_creates_a_missing_config_directory() {
+    let dir = scratch_dir("missing_dir").join("not").join("yet");
+    config::load_or_create(&dir).expect("create directory and default config");
+    assert!(dir.join("config.toml").exists());
+}
+
+#[test]
+fn absurd_window_size_on_a_left_hand_monitor_does_not_overflow() {
+    let screen = geometry::ScreenRect {
+        x: -3840,
+        y: -2160,
+        width: 1920,
+        height: 1080,
+    };
+    let huge = geometry::WindowGeometry {
+        x: -3000,
+        y: -2000,
+        width: u32::MAX,
+        height: u32::MAX,
+    };
+    let fixed = geometry::validate_geometry(&huge, &[screen]);
+    assert_eq!((fixed.x, fixed.y), (-3840, -2160));
+    assert_eq!((fixed.width, fixed.height), (1920, 1080));
+}

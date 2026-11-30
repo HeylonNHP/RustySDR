@@ -511,6 +511,8 @@ fn load_config_file(path: &Path) -> Result<Config, ConfigError> {
 pub fn save_config(config: &Config, config_dir: &Path) -> Result<(), ConfigError> {
     let path = config_dir.join("config.toml");
     let text = toml::to_string_pretty(config)?;
+    // On first run the directory does not exist yet.
+    std::fs::create_dir_all(config_dir)?;
     std::fs::write(path, text)?;
     Ok(())
 }

@@ -105,8 +105,8 @@ pub fn validate_geometry(geom: &WindowGeometry, screens: &[ScreenRect]) -> Windo
 fn clamp_to_screen(geom: &WindowGeometry, screen: Rect) -> WindowGeometry {
     let mut g = geom.clone();
     // Clamp position so the window is within the screen.
-    let max_x = screen.right() - to_i32(g.width);
-    let max_y = screen.bottom() - to_i32(g.height);
+    let max_x = screen.right().saturating_sub(to_i32(g.width));
+    let max_y = screen.bottom().saturating_sub(to_i32(g.height));
     if g.x < screen.left() {
         g.x = screen.left();
     } else if g.x > max_x {
@@ -125,8 +125,8 @@ fn clamp_to_screen(geom: &WindowGeometry, screen: Rect) -> WindowGeometry {
         g.height = screen.height() as u32;
     }
     // Re-clamp position after possible resize.
-    let max_x = screen.right() - to_i32(g.width);
-    let max_y = screen.bottom() - to_i32(g.height);
+    let max_x = screen.right().saturating_sub(to_i32(g.width));
+    let max_y = screen.bottom().saturating_sub(to_i32(g.height));
     g.x = g.x.max(screen.left()).min(max_x);
     g.y = g.y.max(screen.top()).min(max_y);
     g

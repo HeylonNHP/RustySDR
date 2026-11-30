@@ -7,12 +7,14 @@ and the gate commands in `CLAUDE.md` are unchanged as of this writing.
 should have, evaluated against *this* repo's constraints (GPL-3.0-only, real-time audio
 callback, CPU DSP hot path, Windows + Linux, low-end hardware).
 
-**Provenance:** every technical claim below was verified directly against the local
-Rust 1.95.0 toolchain (compile-and-observe), the primary cargo-deny 0.22.2 docs, the
-crates.io API, and the GitHub API. Subagent research batches were dispatched but
-produced no usable output (session teardown), so this document rests on direct
-verification rather than secondary summaries. Items marked **[UNVERIFIED]** were not
-independently confirmed and should be checked before adoption.
+**Provenance:** most technical claims below were verified directly against the
+local Rust 1.95.0 toolchain (compile-and-observe), the primary cargo-deny 0.22.2
+docs, the crates.io API, and the GitHub API. Two research subagents contributed
+the CI workflow (§13) and the custom-lint/allocation-testing sections (§9, §10,
+§11.5); their load-bearing claims — the sccache action name, the runner labels,
+`dylint`'s MSRV, Miri's Windows support, and the sanitizer target list — were
+re-verified independently before being accepted. Items marked **[UNVERIFIED]**
+were not independently confirmed and should be checked before adoption.
 
 ---
 
@@ -55,6 +57,9 @@ committed (correct — this is a binary).
 | 8 | `cargo deny check` (drop the `licenses` argument) | Activates three checks the repo already configures but never runs (§5) |
 | 9 | `.editorconfig` | Editors format consistently; must not fight the git norm (§6) |
 | 10 | `.github/dependabot.yml` for `cargo` + `github-actions` | Keeps deps and action versions current without a human |
+| 11 | A CI check that `engine` never gains a dependency edge on `ui` | Cargo permits a **dev-dependency** cycle, which is the one real hole in the crate-boundary rule (§9.1) |
+| 12 | `typos.toml` + a typos gate | Catches spelling errors in prose; 4 findings on this repo today, all one crate name (§14.1) |
+| 13 | `lychee.toml` + a lychee gate | The **only** tool that validates the cross-file `#anchor` links into `ARCH_PLAN.md` (§14.2) |
 
 ### 2.2 Add when the code exists
 
@@ -63,12 +68,13 @@ committed (correct — this is a binary).
 | 11 | `cargo-nextest` | Once there are >1 test; also lets a counting-allocator test run `--test-threads=1` |
 | 12 | `cargo-llvm-cov` | Once there is meaningful DSP code to cover |
 | 13 | `proptest` | When FFT / resampler / demod code lands (§11) |
-| 14 | A counting `GlobalAlloc` (or `dhat`) test asserting zero allocation in the audio callback | When the cpal callback exists (§10) |
+| 14 | `assert_no_alloc` (or `allocation_counter`) test asserting zero allocation in the audio callback | When the cpal callback exists (§10) |
 | 15 | `cargo-hack --feature-powerset` | When the `audio_output` Cargo feature is added |
 | 16 | `cargo-machete` / `cargo-shear` | Once the dependency set is non-trivial |
 | 17 | `cargo-semver-checks` | Before the first published release of `messages/` |
-| 18 | Miri + sanitizers on a nightly CI job | Once there is unsafe-free-but-concurrent code to check |
-| 19 | `dylint` for a custom lint | Only if a rule can't be expressed otherwise (§9) |
+| 18 | TSan and ASan in a **Linux-only** CI job | Once there is real threading — TSan is the only tool that can find a DSP↔audio data race (§11.5) |
+| 19 | Miri over the pure-math code, in a nightly CI job | Once there is `unsafe` in the device/FFI layer to check (§11.5) |
+| 20 | `dylint` for a custom lint | Only if a rule can't be expressed otherwise — and note it isn't installable on 1.95 (§9.2) |
 
 ### 2.3 Skip or defer
 
@@ -76,12 +82,22 @@ committed (correct — this is a binary).
 |---|---|
 | `eol=lf` in `.gitattributes` | Would flip the Windows worktree from CRLF to LF — churn the whole repo (§6) |
 | markdown auto-formatters (prettier, mdformat, markdownlint) | The hand-aligned ASCII tables and workspace tree in `CLAUDE.md` + `docs/` would be mangled. Use non-destructive checkers instead |
-| Miri on Windows | Not supported on Windows targets; Miri also cannot run FFI crates like cpal/ALSA |
+| Sanitizers (ASan/TSan) on Windows | No `*-windows-*` target is supported by `-Zsanitizer` at all — these are Linux/macOS-only, so they belong in a Linux CI job (§11) |
+| Miri over FFI code | Miri "has no access to most platform-specific APIs or FFI", so it cannot run `cpal`/ALSA/WASAPI at all — scope it to pure DSP math with `#[cfg_attr(miri, ignore)]` on device/audio tests |
 | `iai-callgrind` | Requires Valgrind → Linux only; no Windows |
 | `cargo-bloat` | Last release 0.12.1, 2024-05-10 — ~2.5 years stale |
 | `wsl`, `cargo-lint`, `cargo-lints` | Dead (2019 / 2020 / 2021). `wsl` is "Windows Subsystem for Linux", unrelated to linting |
 | `cargo-sort` | Alive (2.1.5, 2026-11-19) but `taplo` or manual ordering is enough for one manifest |
 | `cargo-unused-features` | Last release 2023-08-06 — 3 years stale |
+| `dylint` | Not installable here: 6.4.0's MSRV is **1.98** and this machine is on 1.95.0. Lint crates also need nightly + `rustc-dev` and are pinned to one nightly's internals (§9) |
+
+> **Correction to an earlier draft of this table:** Miri *does* support Windows.
+> Its README states "All Rust Tier 1 targets are supported by Miri" and "Windows is
+> supported less well" — from Windows it recommends
+> `--target x86_64-unknown-linux-gnu` for better platform coverage. Miri is also
+> very much alive (20 commits on 2026-11-29 alone). The real limits are
+> nightly-only and no-FFI, not the operating system. Miri is therefore *not* on
+> the skip list; it is a "later, Linux CI job" item (§2.2 #18).
 
 ---
 
@@ -439,11 +455,21 @@ so setting `lf` while the worktree is CRLF would cause churn on every save:
 
 ```ini
 # .editorconfig — repo root
+# Spec: https://editorconfig.org/
+#
+# NOTE: rustfmt does NOT read .editorconfig — this file is for editors only.
+# NOTE: end_of_line is deliberately NOT set globally. `.gitattributes`'s
+#   `* text=auto` already guarantees the index stays LF no matter what an
+#   editor writes (verified), so end_of_line only affects worktree aesthetics.
+#   Setting `lf` would churn every file on save in a Windows editor; setting
+#   `crlf` would force CRLF worktrees on Linux contributors. Omitting the key
+#   leaves each editor on its platform default, and git normalizes the index
+#   regardless.
+
 root = true
 
 [*]
 charset = utf-8
-end_of_line = crlf
 insert_final_newline = true
 trim_trailing_whitespace = true
 indent_style = space
@@ -453,14 +479,15 @@ indent_size = 4
 indent_size = 2
 
 [*.md]
+# Markdown uses two trailing spaces for a hard line break; trimming breaks it.
 trim_trailing_whitespace = false
-```
 
-`end_of_line = crlf` matches the current Windows worktree. **Caveat:** this will
-conflict with a Linux editor that has `core.autocrlf=false` — such a contributor
-would want `lf`. **[UNVERIFIED]** Whether to set `crlf`, `lf`, or omit the key is a
-team decision; omitting it lets each editor use its platform default, which is
-probably right for a project with no CI whitespace gate.
+[*.{bat,cmd}]
+end_of_line = crlf
+
+[*.sh]
+indent_size = 2
+```
 
 ---
 
@@ -519,63 +546,201 @@ unrelated).
 
 **But for this project's two candidate rules, neither needs a custom lint:**
 
-- *"engine must not depend on ui"* — already structurally impossible. `engine`'s
-  manifest simply won't list `ui` as a dependency, so Cargo refuses to compile it.
-  A lint here would be checking something the type system already guarantees.
+- *"engine must not depend on ui"* — already structurally impossible for normal
+  dependencies. `engine`'s manifest simply won't list `ui`, so Cargo refuses to
+  compile it. A lint here would be checking something the type system already
+  guarantees. **There is one real gap, though — see below.**
 - *"no allocation in the audio callback"* — a lint can only see **direct syntactic**
   uses (`Vec`, `String`, `Box`, `format!`). Allocation typically happens in
-  *callees*, so a lint would catch the easy cases and miss the real ones. Worse, it
-  gives false confidence about a rule that is safety-critical.
+  *callees* — `rubato`'s internal buffers, `fft.process(...)`, a `pop_into` that
+  reallocates — and a dylint lint operates on the HIR of a **single crate**, so it
+  cannot see into `rubato`/`ringbuf`/`realfft` at all. Worse, it gives false
+  confidence about a rule that is safety-critical.
 
-**Recommendation: skip `dylint` for now.** Use a unit test with a counting
-`GlobalAlloc` (§10), which measures the actual thing rather than guessing at it.
-Revisit `dylint` only if a rule emerges that is purely syntactic and not already
-enforced by the compiler or the dependency graph.
+### 9.1 The one real gap: a dev-dependency cycle
+
+Cargo forbids cycles between **normal** dependencies, so `engine → ui` cannot
+happen. But Cargo **permits a dev-dependency cycle**: `engine` may dev-depend on
+`ui` while `ui` normally depends on `engine`. Verified by building exactly that
+shape — it compiles, and `engine`'s integration test can call `ui`:
+
+```toml
+# engine/Cargo.toml — legal, and a hole in the crate-boundary rule
+[dev-dependencies]
+ui = { path = "../ui" }
+```
+
+That would let `engine/tests/` reach into `ui` types, which is exactly the
+coupling the architecture forbids. A HIR lint cannot catch it either — it cannot
+see the dependency graph. **The correct enforcement is a CI check on the
+dependency graph.** `cargo metadata` gives the precise answer, including the
+dependency kind:
+
+```bash
+# fail if `engine` ever gains an `ui` edge, normal or dev
+cargo metadata --format-version 1 --no-deps | python -c "
+import sys, json
+meta = json.load(sys.stdin)
+pkgs = {p['name']: p for p in meta['packages']}
+engine = pkgs.get('engine')
+if engine is None:
+    sys.exit(0)
+bad = [(d['name'], d['kind']) for d in engine['dependencies'] if d['name'] == 'ui']
+if bad:
+    print('engine must not depend on ui: ' + repr(bad))
+    sys.exit(1)
+"
+```
+
+Verified against a scratch workspace: this reports the violation for a
+dev-dependency edge and stays silent when there is none. `cargo tree` also works
+(`-e normal,dev` includes dev edges), but matching on its output requires a
+regex that could false-positive on a similarly-named package — `cargo metadata`
+compares package names exactly.
+
+This is the single highest-value tooling addition available today: it costs one
+shell step and it protects the project's hardest invariant.
+
+### 9.2 Why skip `dylint` anyway
+
+Beyond the fact that neither rule needs it (§9.1), `dylint` is a poor fit here:
+
+- **Not installable on this machine.** `dylint` 6.4.0's `rust-version` is
+  **1.98** (verified via the crates.io API); this machine is on 1.95.0. Lint
+  crates additionally need a **nightly** toolchain with `rustc-dev`, because they
+  link against `rustc_driver` and use `rustc_private` APIs.
+- **A permanent maintenance tax.** `clippy_utils` "provides no stability
+  guarantees for its APIs", and a lint crate is pinned to one nightly's
+  `rustc_lint` internals — it must be rebuilt whenever nightly moves.
+- **Wrong instrument.** The rule is a *runtime* property; a lint is syntactic.
+
+For reference, the real API is not `dylint::lint!` (which does not exist) but
+`dylint_linting::impl_late_lint!` / `declare_late_lint!` from the separate
+`dylint_linting` crate, implementing `LateLintPass` with `check_expr`/`check_fn`
+hooks. The lint crate needs `crate-type = ["cdylib", "rlib"]`, and
+`cargo dylint` (checking is the default; the only subcommands are `list`, `new`,
+`upgrade`) builds and dlopens it.
+
+**Recommendation: skip `dylint`.** Use a unit test with an allocation-counting
+or allocation-forbidding allocator (§10), which measures the actual thing rather
+than guessing at it. Revisit only if a rule emerges that is purely syntactic and
+not already enforced by the compiler or the dependency graph.
 
 ---
 
 ## 10. Asserting "no allocation in the audio callback"
 
 The project's hard rule (`CLAUDE.md` §14.3): the audio callback must not allocate, do
-DSP/SRC, or block. A lint can't verify this (§9). The practical mechanism is a
-counting allocator in a test:
+DSP/SRC, or block. A lint can't verify this (§9). Three mechanisms, in order of
+fit.
+
+### 10.1 `assert_no_alloc` — best fit for a hard rule
+
+[`assert_no_alloc`](https://docs.rs/assert_no_alloc/1.1.2/assert_no_alloc/)
+(v1.1.2, last published 2021-08-03) installs an allocator that **temporarily
+forbids allocations on the current thread**, and aborts or warns if something
+allocates anyway. Crucially, it scopes naturally to a function call, which is
+exactly the shape of the rule:
 
 ```rust
-// engine/src/audio/tests.rs (illustrative shape)
-use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use assert_no_alloc::*;
 
-static ALLOCS: AtomicUsize = AtomicUsize::new(0);
+// debug-only by default; `disable_release` controls the release behaviour
+#[global_allocator]
+static A: AllocDisabler = AllocDisabler;
+
+#[test]
+fn callback_does_not_allocate() {
+    let out = assert_no_alloc(|| audio::fill_audio_out(&mut buf));
+    // any allocation inside the callback would have aborted the test
+}
+```
+
+Caveats: it forbids allocation **on the current thread**, so the test must call
+the callback directly on the test thread — which is what you want anyway, since
+you can't run a real cpal stream in CI. It is a dev-dependency only, so it never
+enters the published crate's dependency graph. Last publish was 2021, but the
+crate is tiny and stable.
+
+### 10.2 `allocation_counter` — best if you want a number
+
+[`allocation_counter`](https://docs.rs/allocation_counter/latest/allocation_counter/)
+(v0.8.1, 2023-09-21) counts allocations and returns an `AllocationInfo` with
+`count_total`, `bytes_total`, `count_max`, etc. It installs the counting
+allocator for you (behind the `count-allocations` feature), so there is no
+hand-written `GlobalAlloc`:
+
+```rust
+let info = allocation_counter::measure(|| {
+    dsp::process_buffer(&mut buf);
+});
+assert_eq!(info.count_total, 0);
+```
+
+`opt_out(|| { ... })` excludes a nested region. Caveats: counting is
+**thread-local** — allocations on another thread are not counted, which is a
+footgun if the code under test spawns a thread. `#[global_allocator]` conflicts
+with `dhat` and `assert_no_alloc`, so pick one per test binary.
+
+### 10.3 A hand-rolled counting `GlobalAlloc` — no new dependency
+
+If you'd rather add no dependency at all, this is the shape (illustrative — the
+`realloc` arm matters, since a `Vec` growing in the callback is an allocation
+that `alloc` alone would miss):
+
+```rust
+// engine/tests/no_alloc.rs — its own integration-test file, so the
+// #[global_allocator] does not affect other tests
+use std::alloc::{GlobalAlloc, Layout, System};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+
+static COUNTING: AtomicBool = AtomicBool::new(false);
+static ALLOC_COUNT: AtomicU64 = AtomicU64::new(0);
 
 struct Counting;
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        ALLOCS.fetch_add(1, Ordering::Relaxed);
+        if COUNTING.load(Ordering::Relaxed) {
+            ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
+        }
         unsafe { System.alloc(layout) }
     }
     unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
         unsafe { System.dealloc(ptr, layout) }
     }
+    unsafe fn realloc(&self, ptr: *mut u8, layout: Layout, new_size: usize) -> *mut u8 {
+        if COUNTING.load(Ordering::Relaxed) {
+            ALLOC_COUNT.fetch_add(1, Ordering::Relaxed);
+        }
+        unsafe { System.realloc(ptr, layout, new_size) }
+    }
 }
 
 #[global_allocator]
-static A: Counting = Counting;
-
-#[test]
-fn callback_does_not_allocate() {
-    let before = ALLOCS.load(Ordering::Relaxed);
-    // render_one_buffer(&mut stream, &mut out);   // the callback body
-    let after = ALLOCS.load(Ordering::Relaxed);
-    assert_eq!(before, after, "audio callback allocated");
-}
+static GLOBAL: Counting = Counting;
 ```
 
-Notes: the counting allocator must be installed for the whole test binary, so run
-this test with `--test-threads=1` (or isolate it in its own integration test) to
-avoid attributing another test's allocations. `dhat` (v0.3.3, 2024-02) is the
-heavier-weight alternative — it gives a full allocation profile and has a
-`HeapStats` API — but the counting allocator is enough for an assertion.
+The counting path itself must not allocate — `fetch_add` doesn't.
+
+### 10.4 `dhat` — for profiling, not for asserting
+
+[`dhat`](https://docs.rs/dhat/latest/dhat/) (v0.3.3, 2024-02) gives a full
+allocation profile with a `HeapStats` API (`total_blocks`, `total_bytes`,
+`max_blocks`, …), so you can assert
+`dhat::assert_eq!(stats.total_blocks, 0)`. It is heavier than the above for a
+"zero allocations" assertion — its real value is finding *where* allocations
+happen when you suspect a leak. Caveats: only one profiler may run at a time, so
+it needs one heap test per integration-test file (or `--test-threads=1`), and
+`HeapStats::get()` panics if no profiler is running.
+
+### 10.5 The seam matters more than the tool
+
+Whatever mechanism you choose, the callback has to be **callable directly**. Give
+the cpal callback a named function it merely forwards to — e.g.
+`fn fill_audio_out(&self, out: &mut [f32])` — and keep the DSP stages as pure
+functions over pre-allocated `&mut [f32]` slices. A testable seam beats any
+lint, and it is what makes this rule checkable at all.
 
 This becomes relevant only once the cpal callback exists.
 
@@ -585,17 +750,70 @@ This becomes relevant only once the cpal callback exists.
 
 - **`cargo-nextest`** (0.9.152, 2026-11-13) — process-per-test, no doctests, faster,
   better failure output. Worth it once there is more than a handful of tests.
+  A bonus for this project: process-per-test means the global allocator used by
+  the allocation tests (§10) is naturally isolated per test, so
+  `--test-threads=1` is not needed. Windows is supported, though process creation
+  is slow there.
 - **`cargo-llvm-cov`** (0.9.2) — needs `llvm-tools-preview`. Combines with nextest via
-  `cargo llvm-cov nextest --release`.
-- **`proptest`** (1.12.0, 2026-10-10) — alive and maintained. The properties worth
-  testing once DSP code lands: FFT invertibility (forward → inverse → original),
-  resampler round-trip (SRC up then down returns the input within tolerance), and
-  demodulator invariance to input phase.
+  `cargo llvm-cov nextest --release`. Treat it as a **review aid** (an untested-code
+  map), not a quality gate: line coverage is a weak proxy for DSP correctness —
+  "the demodulator branch was executed" says nothing about whether it is *right*.
+- **`proptest`** (1.12.0, 2026-10-10) — alive and maintained. Dev-dependency only;
+  never in `engine`'s normal deps, or it drags `rand` into the shipped binary.
+  The properties worth testing once DSP code lands, in descending value:
+  1. **Fast FFT matches a naive O(n²) DFT reference.** This is the strongest
+     oracle — it catches window-application order, scaling, bin-ordering, and
+     DC/Nyquist placement bugs that a round-trip test would miss entirely.
+     Keep `cases` modest (32) since the naive DFT dominates runtime.
+  2. **FFT forward → inverse round-trip** (divide by N, since rustfft's inverse
+     is unscaled).
+  3. **Resampler round-trip** — SRC up then down returns the input within tolerance.
+  4. **Demodulator invariance** to input phase and absolute amplitude.
 - **`criterion`** (0.8.2) — for benchmarks. Note that shared CI runners are noisy;
   `iai-callgrind` gives deterministic instruction counts but is **Linux-only**
   (Valgrind), so it does not work on the Windows dev machine.
 - **`cargo-hack`** (0.6.46) — `--feature-powerset` testing matters once the
   `audio_output` feature exists.
+
+### 11.5 Sanitizers — the answer for the DSP/audio thread race
+
+This project has a DSP thread, an audio callback thread, and atomics/ring buffers
+between them. **ThreadSanitizer is the only tool that answers "is there a data
+race between the DSP thread and the audio thread?"** — which is the highest-value
+late addition for this architecture.
+
+```sh
+export RUSTFLAGS=-Zsanitizer=thread RUSTDOCFLAGS=-Zsanitizer=thread
+cargo run -Zbuild-std --target x86_64-unknown-linux-gnu
+```
+
+**Linux/macOS only** — `-Zsanitizer` supports no `*-windows-*` target at all, so
+this belongs in a Linux CI job (or a container/WSL2 runner), never on the Windows
+matrix. `-Zbuild-std` is strongly recommended: without an instrumented standard
+library, detection is unreliable. TSan also does not understand
+`std::sync::atomic::fence` or inline-asm synchronization, and uninstrumented
+code causes false positives.
+
+**AddressSanitizer** catches the buffer overruns that matter most here — in the
+FFT/window/SRC path, where rustfft and rubato write into pre-allocated buffers
+and a silent off-by-one corrupts audio rather than crashing:
+
+```sh
+export RUSTFLAGS=-Zsanitizer=address RUSTDOCFLAGS=-Zsanitizer=address
+cargo run -Zbuild-std --target x86_64-unknown-linux-gnu
+```
+
+Both require nightly. Rust's 2026 goal includes stabilizing MemorySanitizer and
+ThreadSanitizer support, with ASan/LSan "close to being stabilized" — re-check
+in a year, since ASan may reach stable.
+
+**Miri** is a different tool: it interprets the program and finds UB (out-of-bounds,
+use-after-free, uninitialized reads, invalid `unreachable_unchecked`, aliasing
+violations). It requires nightly, and because "Miri runs the program as a
+platform-independent interpreter", it **cannot run `cpal`/ALSA/WASAPI at all** —
+scope it to pure DSP math and mark device/audio tests
+`#[cfg_attr(miri, ignore)]`. It does support Windows (see the correction in
+§2.3), but a Linux CI job is the better home for it.
 
 ---
 
@@ -713,12 +931,48 @@ jobs:
           cache-on-failure: "true"
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The crate boundary is enforced by the dependency graph, but Cargo
+      # permits a dev-dependency cycle -- so `engine` could legally dev-depend
+      # on `ui`. Check the graph explicitly (see §9.1).
+      - name: Check engine does not depend on ui
+        shell: bash
+        run: |
+          cargo metadata --format-version 1 --no-deps | python -c "
+          import sys, json
+          meta = json.load(sys.stdin)
+          pkgs = {p['name']: p for p in meta['packages']}
+          engine = pkgs.get('engine')
+          if engine is None:
+              sys.exit(0)
+          bad = [(d['name'], d['kind']) for d in engine['dependencies']
+                 if d['name'] == 'ui']
+          if bad:
+              print('::error::engine must not depend on ui: ' + repr(bad))
+              sys.exit(1)
+          "
+      # Install the tools first: cargo-deny and typos come from
+      # taiki-e/install-action (note the name is `typos`; `typos-cli` is an
+      # alias). lychee is NOT in that action's tool list -- it ships as a
+      # GitHub release binary, installed below.
       - uses: taiki-e/install-action@v2.90.11
         with:
-          tool: cargo-deny
+          tool: cargo-deny,typos
+      - name: Install lychee
+        shell: bash
+        run: |
+          LYCHEE_VERSION=0.24.2
+          curl -sSL "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/lychee-x86_64-unknown-linux-gnu.tar.gz" \
+            | tar -xz -C /usr/local/bin lychee
+          lychee --version
       - run: cargo fetch --locked
       # No argument => licenses + bans + advisories + sources all run.
       - run: cargo deny check
+      - name: Spell check the docs
+        run: typos CLAUDE.md README.md docs/ src/ Cargo.toml deny.toml
+      # --offline keeps this to local files; --include-fragments validates the
+      # cross-file #anchor links into ARCH_PLAN.md.
+      - name: Check documentation links
+        run: lychee --offline --no-progress --include-fragments "CLAUDE.md" "README.md" "docs/*.md"
 
   test:
     name: test / build (${{ matrix.os }})
@@ -784,7 +1038,206 @@ Notes on the design:
 
 ---
 
-## 14. Reconciliation with `CLAUDE.md`
+## 14. Document linting — typos and lychee
+
+The docs *are* the specification here, so they deserve the same treatment as the
+code. Two non-destructive checkers, both verified by running them against this
+repo.
+
+### 14.1 `typos-cli` — adopt now
+
+[`typos-cli`](https://github.com/crate-ci/typos) 1.52.2 (crate-ci). Install with
+`cargo install typos-cli --locked`.
+
+**Verified result on this repo: exactly 4 findings, all the same false positive**
+— `relm` inside `relm4` (a real GTK crate name) in `docs/GUI_PLAN.md` at lines
+640, 683, 719, and 1670. **Zero** findings on `cpal`, `ringbuf`, `rubato`,
+`realfft`, `SoapySDR`, `rtl-sdr`, `HackRF`, or `xrun`. Exit code is **2** when
+findings exist, **0** when clean.
+
+Note that typos is *correction-based* (~185k known typo→correction mappings), not
+dictionary-based: a word it has never seen flagged as a typo is silently
+accepted. That is why `crate`, `cpal`, and `xrun` pass, and why the only noise
+here is an identifier that gets **split** into fragments.
+
+The config schema has exactly three top-level keys (`files`, `default`, `type`).
+**Top-level `[extend-words]` is rejected** — everything goes under `[default]`:
+
+```toml
+# typos.toml — repo root
+# Docs: https://github.com/crate-ci/typos/blob/master/docs/reference.md
+
+[default]
+locale = "en"
+
+# `relm4` is a Rust GUI crate name; typos splits it to "relm" and flags it.
+# Docs: https://github.com/relm4/relm
+extend-words = { relm = "relm" }
+
+[files]
+# Never spell-check vendored or generated trees.
+extend-exclude = ["target/", "**/node_modules/"]
+```
+
+**Verified: this config takes the repo from 4 findings (exit 2) to 0 (exit 0).**
+
+Command for CI — scope by passing paths, because **there is no `--type` filter**
+(`--type-list` only *enumerates* the available types):
+
+```bash
+typos CLAUDE.md README.md docs/ src/ Cargo.toml deny.toml
+```
+
+`target/` is skipped automatically (typos respects `.gitignore`). **Do not** use
+`--write-changes`/`-w` in CI — it rewrites files.
+
+### 14.2 `lychee` — adopt now
+
+[`lychee`](https://github.com/lycheeverse/lychee) 0.24.2. Install with
+`cargo install lychee --locked`.
+
+**Verified result on this repo: 439 links, 51 OK, 0 errors, exit 0** — run with
+`--offline --no-progress --include-fragments`.
+
+The decisive property: **lychee validates `#anchor` fragments, including
+cross-file ones.** Verified directly — a synthetic file with one valid and one
+invalid anchor produced "Cannot find fragment" and exit 2. This matters because
+`docs/AUDIO_PLAN.md` links into `docs/ARCH_PLAN.md` headings, and markdownlint's
+MD051 only validates fragments *within* the file being checked, so **lychee is
+the only tool that covers those cross-file anchors.**
+
+```bash
+# Fast local gate (no network) — this is the one to put in the blocking lane:
+lychee --offline --no-progress --include-fragments "CLAUDE.md" "README.md" "docs/*.md"
+
+# Full check including external links (187 URLs) — run on a schedule, not every
+# push; external checks are flaky (429s) and should not block a PR:
+lychee --no-progress --cache --max-retries 3 "CLAUDE.md" "README.md" "docs/*.md"
+```
+
+`--offline` is how external checks are excluded — there is no
+`--exclude-all-external`. There is also no `--include-path`; use `--exclude-path`
+(regex on filesystem paths) and `--include` (regex on URLs).
+
+```toml
+# lychee.toml — repo root
+# Docs: https://lychee.cli.rs/  Example: https://github.com/lycheeverse/lychee/blob/master/lychee.example.toml
+
+no_progress = true
+
+# Validate "#anchor" fragments in local Markdown (GitHub-style slugs).
+include_fragments = "anchor-only"
+
+# Accepted HTTP status codes (default: 100..=103, 200..=299).
+accept = ["200..=299"]
+
+# Retry each failing request up to 3 times before declaring it dead.
+max_retries = 3
+
+# Paths whose links are never checked.
+exclude_path = [
+    "^\\.github/",
+    "^target/",
+]
+```
+
+Exit codes: `0` = success, `1` = missing inputs/runtime failure, **2** = at least
+one link failed, `3` = config error.
+
+**Install gotcha:** `taiki-e/install-action` knows `typos` (with `typos-cli` as an
+alias) but does **not** know `lychee` — it is absent from that action's `TOOLS.md`
+(verified). lychee ships prebuilt binaries on its GitHub releases, so the workflow
+installs it from the release tarball. The other names in this plan that the action
+*does* support, verified against its `TOOLS.md`: `cargo-deny`, `cargo-nextest`,
+`cargo-llvm-cov`, `cargo-hack`, `cargo-semver-checks`, `cargo-machete`,
+`cargo-about`, `cargo-vet` — all Linux/macOS/Windows.
+
+### 14.3 markdownlint — skip, with data
+
+The default ruleset produces **2649 issues** on this repo, dominated by
+MD013 (line length, 1989), MD060 (table-column-style, 340 — it fires on the
+hand-aligned ASCII tables), and MD034 (bare URLs, 210). With a curated
+`default: false` allowlist, exactly **one** real defect remains (a single stray
+trailing space in `docs/ARCH_PLAN.md`).
+
+That is a very expensive way to find one trailing space, and it duplicates
+nothing that typos and lychee don't do better. **Skip** — this confirms the §2.3
+decision rather than contradicting it. The `default: false` allowlist form
+(`MD009`, `MD012`, `MD022`, `MD041`, `MD047`, `MD051`, `MD052`, `MD053`) is the
+only viable configuration if you ever want it, and it must be check-only —
+`--fix` would reformat the aligned tables.
+
+### 14.4 `taplo` — skip
+
+`taplo-cli` 0.10.0 was last released 2025-05-23 (~18 months). Its default
+formatting (2-space indent, 80 columns, `align_comments = true`) conflicts with
+Rust convention, and its config can only set options globally, not per-rule. With
+one manifest and zero dependencies there is nothing to format. Revisit when the
+workspace has multiple crates with real dependency lists.
+
+### 14.5 Dependabot — adopt now
+
+`cargo` and `github-actions` are both valid `package-ecosystem` values. Grouping
+minor/patch updates into one PR is the standard practice and materially reduces
+noise once the dependency set grows — with ten crates you'd otherwise get ten
+PRs a week. It costs nothing today (zero dependencies) and starts mattering when
+slint/cpal/rubato land.
+
+```yaml
+# .github/dependabot.yml
+version: 2
+
+updates:
+  - package-ecosystem: "cargo"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    # Keep the version requirement permissive; widen only when needed.
+    versioning-strategy: "increase-if-necessary"
+    groups:
+      rust-minor-and-patch:
+        applies-to: "version-updates"
+        update-types:
+          - "minor"
+          - "patch"
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "rust"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+    groups:
+      actions:
+        applies-to: "version-updates"
+        patterns:
+          - "*"
+    labels:
+      - "dependencies"
+      - "github-actions"
+```
+
+### 14.6 gitleaks — adopt later
+
+gitleaks is a Go binary (not a crates.io crate); use
+`gitleaks/gitleaks-action@v3.0.0` in CI. It needs **no** configuration for a Rust
+repo — the built-in default rules apply, and the ruleset is language-agnostic, so
+Rust is no more exposed than any other language. The realistic false positive is
+the `generic-api-key` rule firing on a credential-shaped hex or Base64 literal in
+a test fixture; suppress those with a `gitleaks:allow` comment on the line.
+
+Add it when the CI workflow lands — there is nothing to leak in the repo today.
+
+---
+
+## 15. Reconciliation with `CLAUDE.md`
 
 The new gates **amend** `CLAUDE.md` §2 ("What 'done' means"), which currently lists
 four gates. Proposed amended text:
@@ -808,7 +1261,7 @@ dependency to the binary. The tooling crates (`nextest`, `llvm-cov`, `proptest`,
 
 ---
 
-## 15. Tool version reference
+## 16. Tool version reference
 
 All from the crates.io API on 2026-11-30 (latest version / last publish):
 
@@ -823,7 +1276,11 @@ All from the crates.io API on 2026-11-30 (latest version / last publish):
 | `cargo-semver-checks` | 0.51.0 | 2026-10-03 | API breakage |
 | `cargo-public-api` | 0.52.0 | 2026-05-25 | API snapshots |
 | `cargo-modules` | 0.28.0 | 2026-10-18 | intra-crate modules — not this project's need |
-| `dylint` | 6.4.0 | 2026-11-10 | Trail of Bits; custom lints |
+| `dylint` | 6.4.0 | 2026-11-10 | Trail of Bits; custom lints. **MSRV 1.98** — not installable on 1.95 |
+| `assert_no_alloc` | 1.1.2 | 2021-08-03 | forbids allocation on a thread — best fit for the hot-path rule |
+| `allocation_counter` | 0.8.1 | 2023-09-21 | counts allocations; returns counts and bytes |
+| `typos-cli` | 1.52.2 | 2026-11-11 | typo checking — 4 findings here, all `relm4` |
+| `lychee` | 0.24.2 | 2026-05-01 | link + anchor checking — the only tool that covers cross-file anchors |
 | `proptest` | 1.12.0 | 2026-10-10 | |
 | `insta` | 1.49.0 | 2026-10-03 | snapshot testing |
 | `criterion` | 0.8.2 | 2026-02-04 | |
@@ -847,7 +1304,7 @@ crates — they ship as GitHub release binaries.
 
 ---
 
-## 16. Sources
+## 17. Sources
 
 - cargo-deny licenses config — https://embarkstudios.github.io/cargo-deny/checks/licenses/cfg.html
 - cargo-deny bans config — https://embarkstudios.github.io/cargo-deny/checks/bans/cfg.html
@@ -863,6 +1320,21 @@ crates — they ship as GitHub release binaries.
 - Clippy lint list (1.95) — https://rust-lang.github.io/rust-clippy/rust-1.95.0/index.html
 - crates.io API — https://crates.io/api/v1/crates/<name>
 - dylint — https://github.com/trailofbits/dylint
+- dylint_linting (the actual lint API) — https://docs.rs/dylint_linting/latest/dylint_linting/
+- assert_no_alloc — https://docs.rs/assert_no_alloc/1.1.2/assert_no_alloc/
+- allocation_counter — https://docs.rs/allocation_counter/latest/allocation_counter/
+- Miri (Windows support, FFI limits) — https://github.com/rust-lang/miri
+- rustc dev guide — sanitizers — https://rustc-dev-guide.rust-lang.org/sanitizers.html
+- Rust unstable book — sanitizer flags — https://doc.rust-lang.org/beta/unstable-book/compiler-flags/sanitizer.html
+- nextest — why process-per-test — https://nexte.st/docs/design/why-process-per-test/
+- typos reference (config schema, CLI flags) — https://github.com/crate-ci/typos/blob/master/docs/reference.md
+- typos design (correction-based, identifier splitting) — https://github.com/crate-ci/typos/blob/master/docs/design.md
+- lychee README (flags, exit codes) — https://github.com/lycheeverse/lychee
+- lychee anchors recipe (fragment validation) — https://lychee.cli.rs/recipes/anchors/
+- editorconfig spec — https://editorconfig.org/
+- gitattributes (`text`, `text=auto`, `eol`, `binary`) — https://git-scm.com/docs/gitattributes
+- Dependabot config options — https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file
+- gitleaks — https://github.com/gitleaks/gitleaks
 - cargo-nextest — https://github.com/nextest-rs/nextest
 - cargo-llvm-cov — https://github.com/taiki-e/cargo-llvm-cov
 - cargo-hack — https://github.com/taiki-e/cargo-hack

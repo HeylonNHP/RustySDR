@@ -121,12 +121,6 @@ Measure processor use, and find a frame rate each machine can sustain. Radio: ye
 Do an early build on the Pi and the laptop after step 5, so a performance problem shows up before
 the GUI is built around it.
 
-## Known config problems to clear along the way
-
-- A config from a newer version has its version number overwritten.
-- First load runs migration twice.
-- `--config-dir` is not read.
-
 ## Deferred past the MVP
 
 The full NDJSON logging and runtime verbosity setup in [LOGGING_PLAN.md](LOGGING_PLAN.md)

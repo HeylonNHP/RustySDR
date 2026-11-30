@@ -26,6 +26,11 @@ designed and documented; implementation is in progress.
 | [`MVP_PLAN.md`](./docs/MVP_PLAN.md) | Draft build order for the first working version |
 | [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 
+## Configuration
+
+Settings are read from `config.toml` in the platform's config directory, which is created on first
+run. To use another directory, pass `--config-dir <path>` or set `RUSTYSDR_CONFIG_DIR`.
+
 ## License
 
 RustySDR is licensed under the **GNU General Public License, version 3 only**

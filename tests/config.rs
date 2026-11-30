@@ -147,3 +147,37 @@ fn absurd_window_size_on_a_left_hand_monitor_does_not_overflow() {
     assert_eq!((fixed.x, fixed.y), (-3840, -2160));
     assert_eq!((fixed.width, fixed.height), (1920, 1080));
 }
+
+#[test]
+fn a_newer_config_version_is_not_overwritten() {
+    let dir = scratch_dir("newer_version");
+    std::fs::write(dir.join("config.toml"), "[meta]\nversion = 99\n").expect("write config");
+    let loaded = config::load_or_create(&dir).expect("load newer config");
+    assert_eq!(loaded.meta.version, 99);
+    config::save_config(&loaded, &dir).expect("save");
+    assert_eq!(config::load_config(&dir).expect("reload").meta.version, 99);
+}
+
+#[test]
+fn an_older_config_version_is_brought_up_to_date() {
+    let dir = scratch_dir("older_version");
+    std::fs::write(dir.join("config.toml"), "[meta]\nversion = 0\n").expect("write config");
+    let loaded = config::load_config(&dir).expect("load older config");
+    assert_eq!(loaded.meta.version, config::version::CURRENT_VERSION);
+}
+
+/// Run the program and check it reads the directory named on the command line.
+#[test]
+fn config_dir_option_is_used() {
+    let dir = scratch_dir("cli_override").join("chosen");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_RustySDR"))
+        .arg("--config-dir")
+        .arg(&dir)
+        // The option must win over the environment variable.
+        .env("RUSTYSDR_CONFIG_DIR", dir.with_file_name("from_env"))
+        .output()
+        .expect("run the program");
+    assert!(out.status.success(), "program failed: {out:?}");
+    assert!(dir.join("config.toml").exists());
+    assert!(!dir.with_file_name("from_env").exists());
+}

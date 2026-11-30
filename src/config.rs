@@ -481,9 +481,7 @@ pub fn config_dir(cli_override: Option<&Path>) -> PathBuf {
 pub fn load_or_create(config_dir: &Path) -> Result<Config, ConfigError> {
     let path = config_dir.join("config.toml");
     if path.exists() {
-        let mut conf = load_config_file(&path)?;
-        version::migrate(&mut conf);
-        Ok(conf)
+        load_config_file(&path)
     } else {
         let conf = Config::default();
         save_config(&conf, config_dir)?;

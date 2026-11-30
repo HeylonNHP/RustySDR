@@ -9,7 +9,11 @@ pub const CURRENT_VERSION: u32 = 1;
 ///   2 => migrate_v1_to_v2(config),
 ///   3 => migrate_v2_to_v3(config),
 ///   ...
+/// A config from a newer version is left alone, including its version number.
 pub fn migrate(config: &mut super::Config) {
+    if config.meta.version >= CURRENT_VERSION {
+        return;
+    }
     let mut v = config.meta.version;
     while v < CURRENT_VERSION {
         v += 1;

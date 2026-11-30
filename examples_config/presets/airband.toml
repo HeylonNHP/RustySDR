@@ -1,3 +1,4 @@
 # Preset — airband quick-load
 # One file per preset. Format: { freq, mode, bandwidth, gain, filter, squelch }.
+# gain is optional: it applies to the whole device.
 preset = { freq = 121500000, mode = "am", bandwidth = 9600, gain = 10.0, filter = 9600, squelch = -50.0 }

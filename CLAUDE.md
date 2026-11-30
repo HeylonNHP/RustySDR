@@ -10,6 +10,8 @@ Read the plan docs when a decision matters. They live in `docs/` at the repo roo
 - [`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md) — tracing stack, NDJSON schema, per-subsystem levels, hot-path rules.
 - [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md) — audio subsystem spec (cpal + ringbuf + rubato + cpal threading model + gating).
 - [`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md) — proposed linters, gates, and repo hygiene (proposal; not yet applied).
+- [`CONFIG_ARCH_DECISIONS.md`](./docs/CONFIG_ARCH_DECISIONS.md) — settled decisions: config, presets, sessions, persistence.
+- [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) — settled decisions: threading, buffering, VFOs, minimum spec, MVP scope.
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says
 "decide X," this file says "until decided, do Y." When a plan doc has decided something, this file
@@ -22,8 +24,10 @@ treats it as settled and tells you how to implement it.
 **RustySDR** is a software-defined radio (SDR) receiver in Rust with a GUI. It captures IQ samples
 from an SDR device, runs a CPU DSP pipeline (FFT → spectrum/waterfall + demodulation), and renders
 the result in a cross-platform GUI. It targets **Windows + Linux (Wayland/X11)** and is explicitly
-designed to run on **low-end/old hardware**: Intel HD 2000/3000 (Sandy/Ivy Bridge, ~2011, OpenGL
-3.1/3.3, no Vulkan, no DX12) and Raspberry Pi 4/5 (vc4/v3d Mesa, GLES 2.0/3.0, Vulkan 1.2 on Pi 5).
+designed to run on **low-end/old hardware**. The minimum spec is a Raspberry Pi 4 (vc4/v3d Mesa,
+GLES 2.0/3.0) and a 2010 first-generation Core i laptop (Arrandale, e.g. i5-520M, Ironlake graphics:
+SSE4.2 but no AVX, no Vulkan, no DX12). Newer hardware, including Intel HD 2000/3000 and Pi 5, is
+also targeted. See `docs/DSP_ARCH_DECISIONS.md`.
 
 **Architecture (settled in `docs/ARCH_PLAN.md`):** single-process, RustIQ-style Cargo workspace with clean
 crate boundaries. The flow is:
@@ -78,8 +82,8 @@ is enforced at compile time by the workspace manifest, not by convention.
   (non-blocking rolling) + reload::Layer (runtime verbosity) + miette + tracing-error** is the
   intended stack, not yet in `Cargo.toml`. NDJSON with stable field names, `trace_id` across all
   threads, structured errors. See §10 for the rules you must follow once the stack is committed.
-- `docs/ARCH_PLAN.md` — the architecture decisions above. §12 lists open questions (DSP thread count,
-  device scope, FFT placement, fan-out implementation, recorder scope, digital modes, slint widget
+- `docs/ARCH_PLAN.md` — the architecture decisions above. §12 lists the questions (decided: DSP
+  threading, FFT placement, fan-out; open: device scope, recorder scope, digital modes, slint widget
   richness, config format, remote/web). See §13 here.
 - `docs/AUDIO_PLAN.md` — the audio spec that expands `docs/ARCH_PLAN.md` §8: cpal + ringbuf::HeapRb<f32> +
   rubato SRC (DSP thread, not audio callback) + hound for WAV debug output + gating (Cargo feature
@@ -446,8 +450,8 @@ constructor arguments to avoid hidden initialization order.
 This project's constraints (old hardware, LLM-debuggable logs, single-process RustIQ-style workspace)
 are specific and real. But don't build for a future that isn't committed yet:
 
-- Don't build a full DSP graph/tee before the fan-out is committed (start with shared ring buffers per
-  `docs/ARCH_PLAN.md` §6, split later only if profiling shows it's needed).
+- Don't build a full DSP graph/tee: the fan-out is one ring buffer per consumer
+  (`docs/ARCH_PLAN.md` §6).
 - Don't add plugin loading before contributors need it (it's noted as a future possibility, not a goal).
 - Don't build digital mode decoders before they're in scope (leave a hook, not an implementation).
 - Don't add config persistence before the config format/location is decided (see §13).
@@ -730,9 +734,11 @@ Per `docs/GUI_PLAN.md` §6:
 | Scenario | Backend |
 |---|---|
 | Baseline / guaranteed to run (old Intel, Pi, headless) | **software** — `renderer-software` feature, `SLINT_BACKEND=software` |
+| Linux 2010 Core i (Ironlake) | **software**; femtovg untested, deferred |
 | Linux old Intel (Sandy/Ivy Bridge) | **femtovg** (GLES 2.0) via Mesa, fallback software — `SLINT_BACKEND=femtovg` |
 | Raspberry Pi 4/5 | **femtovg** (GLES 2.0) via vc4/v3d — `renderer-femtovg`, `SLINT_BACKEND=femtovg` |
 | Raspberry Pi 2/3/Zero | **software** (femtovg may be heavy for Cortex-A7/A5) |
+| Windows 2010 Core i (Ironlake) | **software** (no Windows 10 Intel graphics driver found) |
 | Windows old Intel (HD 2000/3000) | **software** as baseline (femtovg unverified on old-Intel-Windows — treat as untested until you test it) |
 | Modern desktop | femtovg (GLES 2.0) |
 | Headless / CI / offscreen | slint software (framebuffer model) |
@@ -817,19 +823,20 @@ for DSP fails on Intel HD 2000/3000 and is uncertain on Pi 4/5. CPU FFT via `rea
 `docs/ARCH_PLAN.md` but not yet in `Cargo.toml`. Per `CLAUDE.md` §8, the same discipline applies to DSP deps
 as to GUI deps.
 
-### 7.2 One DSP thread to start; split later only if profiling shows it's needed
+### 7.2 Separate demodulation and spectrum workers
 
-Per `docs/ARCH_PLAN.md` §2 and §12.1: start with one DSP thread (IQ→FFT→demod chained). Split into two
-(IQ→FFT thread feeding a demod thread) only if profiling shows it's needed. The decision depends on
-actual bandwidth targets, which aren't set yet. Don't preemptively split — one thread is simpler and
-easier to reason about for an LLM debugging a hang or underrun.
+Per `docs/DSP_ARCH_DECISIONS.md`: device capture, one demodulation worker and a separate spectrum
+worker, so a slow FFT can't delay audio. Later, a disk writer for recording. The roles are fixed, not
+scaled by core count. A setting for the number of demodulation workers (default 1) comes with multiple
+VFOs. Audio and recording take priority over the display; any lost samples are counted and logged.
 
 ### 7.3 Ring buffers between stages — lock-free, non-blocking
 
 Per `docs/ARCH_PLAN.md` §6 and `docs/AUDIO_PLAN.md` §8.3:
 
-- **Device → DSP ring buffer:** fixed size, lock-free if possible (`ringbuf::HeapRb` or similar), so
-  the device callback/polling thread never blocks on the DSP thread and vice-versa.
+- **Device → consumer ring buffers:** one fixed-size single-producer, single-consumer ring per
+  consumer (`ringbuf::HeapRb` or similar). Capture copies each block into every ring and never blocks.
+  The spectrum ring may drop data. Consumers are added and removed between blocks, by message.
 - **DSP → audio ring buffer:** fixed size (`ringbuf::HeapRb<f32>`), DSP thread pushes, audio callback
   pops. Size tuned per target (larger on Pi / old Intel HD, smaller on modern desktop).
 - **DSP → GUI event channel:** `flume` channel, typed events. The GUI reads snapshots/events, never
@@ -1129,7 +1136,7 @@ matter — the LLM reads them when reconstructing what happened.
 ### 11.2 README
 
 The README should explain: what the app is, what hardware it supports (Windows + Linux Wayland/X11;
-old Intel HD 2000/3000; Raspberry Pi 4/5; modern desktop), how to build (`cargo build`, `cargo run`,
+2010 first-generation Core i and newer, including Intel HD 2000/3000; Raspberry Pi 4/5; modern desktop), how to build (`cargo build`, `cargo run`,
 `cargo build --release`), and where the plan docs are (`docs/GUI_PLAN.md`, `docs/LOGGING_PLAN.md`, `docs/ARCH_PLAN.md`,
 `docs/AUDIO_PLAN.md`, `CLAUDE.md`). Keep it current.
 
@@ -1188,7 +1195,8 @@ on a Raspberry Pi with an older glibc.
 
 ### 12.2 Target hardware smoke tests
 
-On target hardware (Pi 4/5, old Intel HD 2000/3000), run release builds and basic smoke tests:
+On target hardware (the minimum spec: Pi 4 and a 2010 first-generation Core i; also Pi 5 and Intel HD
+2000/3000), run release builds and basic smoke tests:
 
 - Start the app.
 - Tune to a frequency.
@@ -1199,16 +1207,16 @@ On target hardware (Pi 4/5, old Intel HD 2000/3000), run release builds and basi
 
 These are manual or automated smoke tests on real hardware — not CI. CI has no real hardware. But a
 release that fails on the target hardware is a release that shouldn't ship. Don't ship a release that
-fails on the target hardware (old Intel HD, Pi).
+fails on the target hardware (2010 Core i, old Intel HD, Pi).
 
 ### 12.3 Releases
 
 - **Version in `Cargo.toml`** (`version = "X.Y.Z"`). Bump it for each release.
 - **Changelog** — note what changed, what hardware was tested on, and any known issues.
 - **Build for Windows + Linux** — both targets are first-class. Test on both where possible.
-- **Test on target hardware where possible** — old Intel HD, Pi 4/5. If you can't test on a target,
+- **Test on target hardware where possible** — 2010 first-generation Core i, old Intel HD, Pi 4/5. If you can't test on a target,
   at least smoke-test the relevant backend (software renderer for old Intel/Pi; femtovg for Pi 4/5).
-- **Don't ship a release that fails on the target hardware.** If old Intel HD or Pi can't run it, the
+- **Don't ship a release that fails on the target hardware.** If the 2010 Core i, old Intel HD or Pi can't run it, the
   release isn't ready for those targets.
 
 ---
@@ -1236,11 +1244,9 @@ if any.
 
 ### 13.2 Number of DSP threads
 
-**Status: open.** One DSP thread (IQ→FFT→demod chained) vs two (IQ→FFT thread feeding a demod thread).
-Per `docs/ARCH_PLAN.md` §12.1 and §2: start with one; split only if profiling shows it's needed. Depends on
-actual bandwidth targets, which aren't set yet.
-
-- **Leaning:** one thread to start. The split is a later optimization, not a design constraint.
+**Status: decided.** Fixed roles: capture, one demodulation worker, a separate spectrum worker, and
+later a recorder disk writer. A user setting for the number of demodulation workers (default 1) comes
+with multiple VFOs. See `docs/DSP_ARCH_DECISIONS.md`.
 
 ### 13.3 Initial device support scope
 
@@ -1255,21 +1261,20 @@ implementation if feasible alongside the RTL-SDR path, but must not block the RT
 
 ### 13.4 Spectrum/waterfall FFT placement
 
-**Status: open.** Separate consumer of the IQ stream vs part of the main DSP chain. The pattern from the
-research is a separate consumer (nrsc5-studio, SDRoxide), per `docs/ARCH_PLAN.md` §4.4 and §6. Decide the
-update rate (30 Hz? adaptive?) and whether it shares the FFT planner with the demod pipeline.
+**Status: placement and rate decided** (`docs/DSP_ARCH_DECISIONS.md`): a separate consumer on its own
+worker, user-adjustable rate, default 30. Sharing the FFT planner is still open. The original question:
+separate consumer of the IQ stream vs part of the main DSP chain. The pattern from the
+research is a separate consumer (nrsc5-studio, SDRoxide), per `docs/ARCH_PLAN.md` §4.4 and §6. Still to
+decide: whether it shares the FFT planner with the demod pipeline.
 
-- **Leaning:** separate consumer of the IQ stream, at its own update rate (30 Hz initial guess), sharing
+- **Leaning (planner only):** share
   the FFT planner with the demod pipeline if the FFT size is the same.
 
 ### 13.5 Fan-out implementation
 
-**Status: open.** Shared ring buffer + per-consumer consumers (start) vs a full DSP graph with multiple
-sinks/tee (later). Per `docs/ARCH_PLAN.md` §6 and §12.4: start with a shared ring buffer + per-consumer
-samplerate-aware consumers; move to a full graph/tee if the bandwidth or number of simultaneous consumers
-grows. Decision deferred until the actual load is known.
-
-- **Leaning:** shared ring buffer now; full graph later only if needed.
+**Status: decided.** One single-producer, single-consumer ring buffer per consumer; capture copies each
+block into every ring. A single shared ring can't serve several readers with `ringbuf`. See
+`docs/DSP_ARCH_DECISIONS.md` and `docs/ARCH_PLAN.md` §6.
 
 ### 13.6 Recorder scope
 
@@ -1391,8 +1396,8 @@ constructor argument, or sent over the channel.
 
 ### 14.7 Over-engineering / YAGNI violations
 
-Don't build for a future that isn't committed yet: don't build a full DSP graph/tee before the fan-out is
-committed; don't add plugin loading before contributors need it; don't build digital mode decoders before
+Don't build for a future that isn't committed yet: don't build a full DSP graph/tee (the fan-out is one ring
+per consumer); don't add plugin loading before contributors need it; don't build digital mode decoders before
 they're in scope; don't add config persistence before the config format/location is decided; don't add GUI
 deps before the framework + backend config is committed; don't add DSP deps before the DSP stack is
 committed. The architecture leaves room (typed channel, `Radio` trait, fan-out point) — use that, don't
@@ -1431,5 +1436,7 @@ let the engine decide the recovery.
 
 *Companion to [`ARCH_PLAN.md`](./docs/ARCH_PLAN.md), [`GUI_PLAN.md`](./docs/GUI_PLAN.md),
 [`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md), [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md), and
-[`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md). This file is the
+[`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md), plus the decision records
+[`CONFIG_ARCH_DECISIONS.md`](./docs/CONFIG_ARCH_DECISIONS.md) and
+[`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md). This file is the
 coding-conventions and workflow layer on top of those.*

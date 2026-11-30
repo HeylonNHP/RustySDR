@@ -5,8 +5,9 @@ A software-defined radio (SDR) receiver written in Rust, with a cross-platform G
 RustySDR captures IQ samples from an SDR device, runs a CPU DSP pipeline (FFT →
 spectrum/waterfall + demodulation), and renders the result in a GUI. It targets **Windows and
 Linux (Wayland/X11)** and is explicitly designed to run on **low-end and old hardware**:
-Intel HD 2000/3000 (Sandy/Ivy Bridge, ~2011, OpenGL 3.1/3.3, no Vulkan, no DX12) and
-Raspberry Pi 4/5 (vc4/v3d Mesa, GLES 2.0/3.0, Vulkan 1.2 on Pi 5).
+2010 first-generation Core i laptops (Arrandale, Ironlake graphics: SSE4.2 but no AVX, no
+Vulkan, no DX12) and newer, including Intel HD 2000/3000, and Raspberry Pi 4/5 (vc4/v3d Mesa,
+GLES 2.0/3.0, Vulkan 1.2 on Pi 5).
 
 ## Status
 
@@ -20,6 +21,8 @@ designed and documented; implementation is in progress.
 | [`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |
 | [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md) | Audio subsystem: cpal + ringbuf + rubato, threading model, gating |
 | [`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md) | Proposed linters, quality gates, and repo hygiene (proposal; not yet applied) |
+| [`CONFIG_ARCH_DECISIONS.md`](./docs/CONFIG_ARCH_DECISIONS.md) | Settled decisions: config, presets, sessions, persistence |
+| [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) | Settled decisions: threading, buffering, VFOs, minimum spec, MVP scope |
 | [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 
 ## License

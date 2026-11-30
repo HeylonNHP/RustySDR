@@ -44,8 +44,15 @@ section restates it from the GUI perspective and spells out what each tier can a
 
 ### 2.1 Old Intel HD Graphics 2000/3000 (Sandy Bridge / Ivy Bridge, ~2011)
 
-These are the project's primary "old hardware" desktop targets. They are integrated GPUs built into
-1st/2nd-generation Core i3/i5/i7 and some Pentium/Celeron chips.
+**Minimum spec (2026-11-30):** the oldest desktop target is now a 2010 first-generation Core i laptop
+(Arrandale, e.g. i5-520M, Ironlake graphics), and newer, including the chips below. Ironlake is
+reported to offer OpenGL 2.1 / GLES 2.0 under Mesa (not verified), no Windows 10 Intel driver was
+found, and the processor has SSE4.2 but no AVX. See [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md#hardware-floor).
+The comparison and performance tables in this document were assessed against HD 2000/3000. The
+software renderer remains the baseline; GPU rendering on Ironlake is untested and deferred.
+
+HD 2000/3000 are integrated GPUs built into 2nd-generation (Sandy Bridge)
+Core i3/i5/i7 and some Pentium/Celeron chips.
 
 | Capability | Sandy Bridge (HD 2000/2000/3000) | Ivy Bridge (HD 2500/3000/4000) |
 |---|---|---|
@@ -120,7 +127,7 @@ The framework choice is constrained by the union of all three tiers:
 
 | Requirement | Why it constrains the choice |
 |---|---|
-| **Must run on old Intel HD 2000/3000** | No Vulkan, no DX12, GL 3.1/3.3 max and unreliable on Windows. wgpu (DX12/Vulkan/GL 3.3 default) fails or is marginal. A framework with a genuine CPU software renderer, or one whose GPU path is GLES 2.0, wins. |
+| **Must run on 2010 Core i (Ironlake) and newer, incl. HD 2000/3000** | No Vulkan, no DX12, GL 3.1/3.3 max and unreliable on Windows. wgpu (DX12/Vulkan/GL 3.3 default) fails or is marginal. A framework with a genuine CPU software renderer, or one whose GPU path is GLES 2.0, wins. |
 | **Must run on Pi 4/5** | wgpu hard-fails (limit mismatches). A framework whose GPU path is GLES 2.0 via Mesa vc4/v3d, or that has a genuine CPU fallback, wins. |
 | **Should run on Pi 3 / older Pi** | Weaker CPU; software renderer or lightweight GLES. A framework with a proven low-resource CPU path wins. |
 | **Graceful software fallback** | On old Intel Windows (where femtovg may be unverified) and on older Pi, the app should still render — via a CPU software renderer. A framework that *has* a real software fallback wins. A framework that only has a `noop` fallback or "works on glow if you enable it" loses. |
@@ -902,6 +909,7 @@ for the waterfall, which is the most graphically intensive part.
 **femtovg on OpenGL ES 2.0 is the low-GPU-barrier path:**
 - **Modern desktop:** femtovg via GLES 2.0 (or the `renderer-femtovg-wgpu` path for Metal/Vulkan/DX12
   if desired). GPU handles the rendering; the waterfall is smooth.
+- **Linux 2010 Core i (Ironlake):** software renderer; femtovg untested, deferred.
 - **Linux old Intel (Sandy/Ivy Bridge):** femtovg via Mesa GLES. The Mesa `i915` gallium driver
   provides GLES 2.0 on Sandy/Ivy Bridge — this is the plausible fast GPU path on Linux old Intel. The
   bar is meaningfully lower than wgpu's GL 3.3 requirement.
@@ -918,6 +926,8 @@ via the Intel driver — which *should* satisfy femtovg's GLES 2.0 requirements 
 is a subset of desktop GL 3.1/3.3), but the actual path on Windows (ANGLE? direct OpenGL? EGL?) and
 the Intel driver's reliability are not confirmed in the public research. No GitHub issue or test report
 was found confirming femtovg works on old-Intel-Windows.
+
+On 2010 Core i (Ironlake) no Windows 10 Intel driver was found, so plan on the software renderer.
 
 **Plan:**
 - Treat the software renderer as the baseline for the waterfall on old-Intel-Windows.

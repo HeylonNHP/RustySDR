@@ -355,7 +355,7 @@ On the Pi, the DSP chain (FFT, demodulation) is the constraint, not audio output
 - **Use a larger ring buffer on Pi.** 4096 frames (~85 ms at 48 kHz) or more. This absorbs DSP stalls when the Pi's CPU is busy with the FFT/demod chain.
 - **Use the Power-of-two buffer sizes.** ALSA and cpal prefer power-of-two buffer sizes; they align with ALSA's period/buffer semantics.
 - **Priority boosting may help.** The `realtime-dbus` feature (rtkit via D-Bus) can boost the DSP thread's priority on Linux, reducing the chance that the GUI or other processes starve the DSP thread. [cpal github](https://github.com/RustAudio/cpal) This requires `CAP_SYS_NICE` / root / `rtprio` limit configuration. Document it as an optional setup for Pi users who experience xruns.
-- **Consider splitting the DSP thread if profiling shows it's needed.** The ARCH_PLAN.md §12 open question about one vs. two DSP threads is relevant here: on a Pi 4, one DSP thread may be enough; on a Pi 4 with a wide bandwidth and a complex demodulator, two threads (IQ→FFT and demod) may be needed to keep the audio pipeline fed. Start with one and profile.
+- **Keep demodulation and spectrum on separate workers.** Decided in [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md#threading), so a slow FFT can't starve the audio pipeline. Whether one demodulation worker is enough on a Pi 4 still needs measuring.
 
 #### Pi audio latency — what to expect
 

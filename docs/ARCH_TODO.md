@@ -8,11 +8,15 @@ Authoritative RustySDR docs:
 - `docs/AUDIO_PLAN.md` — cpal + ringbuf + rubato, threading model, gating
 - `docs/LOGGING_PLAN.md` — tracing stack, NDJSON schema, per-subsystem levels, hot-path rules
 - `docs/TOOLING_PLAN.md` — process/docs conventions
+- [`docs/CONFIG_ARCH_DECISIONS.md`](CONFIG_ARCH_DECISIONS.md) — settled decisions on config, presets, sessions, persistence (answers much of §1)
+- [`docs/DSP_ARCH_DECISIONS.md`](DSP_ARCH_DECISIONS.md) — DSP threading, buffering, multi-VFO intent and MVP scope
 - `claude.md` — coding conventions, build/test/lint gate, dependency policy, anti-patterns
 
 ---
 
 ## 1. Configuration, presets, sessions, persistence
+
+Decisions so far: [CONFIG_ARCH_DECISIONS.md](CONFIG_ARCH_DECISIONS.md).
 
 Reference: SDRangel has a full presets/config system (device sets, channel setups, feature configs, user prefs, window/workspace geometry, saved at exit and reloaded at start; `--scratch` bypasses) [73] [82]. SDR++ has `config.json` (root dir + per-module paths + module list) [16]. SDR++ CE built a "Discrete Recording System" where filenames embed frequency/timestamp/mode/sequence with min-duration filtering and per-day counter [23] [13]. HDSDR has `Save HDSDR Settings F10` + Options menu (F7) with RF-front-end frequency options, calibration, recording/scheduler, DDE options [50]. PowerSDR has its own keyboard-shortcut reference [54].
 
@@ -28,6 +32,8 @@ Related open item: `arch_plan.md §12` item on "config format" [4].
 ---
 
 ## 2. Keyboard shortcuts and input model
+
+Decided: keyboard use follows the ordinary desktop-form (WinForms-like) style — the user can navigate between controls and type with the keyboard. This does not by itself settle app-specific shortcuts or spectrum/waterfall tuning.
 
 Reference: HDSDR documents a full shortcut taxonomy across functional groups: Main, GUI, Mode, Frequency, Audio, DSP, CW, DigiMode, ExtIO, Wave file, Lab — e.g. F2 start/stop, F10 save settings, Ctrl+A AM / Ctrl+F FM / Ctrl+L LSB / Ctrl+U USB, AGC (G), squelch (Ctrl+Shift+PageUp/PageDown), noise blanker (B=RF, I=IF), noise reduction (R), AFC (F), notch (N) [50]. PowerSDR has its own keyboard-shortcut reference [54]. SDR++ has an open GitHub discussion explicitly requesting keyboard shortcuts for VFO, squelch, gain, macro-button control [49]; community module DB includes controller/USB-button modules [93]. CubicSDR tuning model: drag on spectrum/waterfall, tuning bar, snap values, '[' / ']' nudge, per-modem focus, D/M/E keys on modems [39].
 
@@ -56,6 +62,8 @@ Reference: SDR++ supports both native RTL-SDR module and SoapySDR, advertises "w
 ---
 
 ## 4. DSP pipeline model — inline vs per-channel plugin, static vs dynamic
+
+Decisions so far: [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md).
 
 Reference: CubicSDR uses static factory-registration for modems — all compiled in and registered at startup, no dynamic plugin discovery for modems; analog (FM, NBFM, AM, CW, LSB, USB, DSB) and digital (BPSK, DPSK, FSK, GMSK, OOK, PSK, QAM, QPSK, SQAM, ST) conditionally compiled under `ENABLE_DIGITAL_LAB` [35]. CubicSDR source layout: `sdr/` (SoapySDR wrapper), `demod/`, `audio/` (RtAudio + recording), `visual/` (OpenGL canvas), `modules/modem/`, `process/` (FFT + visual data), `rig/` (hamlib CAT), `forms/`, `panel/` [32]. SDRangel: one wideband device stream → N channel plugins, each digitally tunes to offset, filters, decimates, demodulates/modulates; RX and TX channel plugins coexist; MIMO channels separate; Qt/OpenGL with plugin manager loading device + channel + feature plugins [80] [77] [71]. Gqrx: GNU-Radio-flowgraph-based with "Receiver proxy" controlling application-specific receivers: narrow-band (`nbrx`) for AM/FM/SSB and wide-band FM (`wfmrx`); DSP blocks in `dsp/`, receivers in `receivers/`, Qt GUI talks to SDR only via receiver proxy [102] [104] [106] [108].
 

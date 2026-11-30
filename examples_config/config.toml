@@ -141,6 +141,7 @@ bookmarks_file = "bookmarks.toml"
 # ---------------------------------------------------------------------------
 # Presets live in presets/<name>.toml (one file per named preset).
 # Each preset: { freq, mode, bandwidth, gain, filter, squelch }.
+# gain is optional: it applies to the whole device.
 # This section is just the "where" note; the presets themselves are not here.
 
 presets_dir = "presets"

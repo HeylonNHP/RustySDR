@@ -14,14 +14,14 @@ crate workspace (RustIQ‑style engine/UI/messages split), CPU DSP with `realfft
 for SRC, `cpal` + `ringbuf` for audio, `tracing`‑structured logging with a typed message channel
 between engine and GUI. **Not yet in `Cargo.toml` or any code.** The primary driver is the same as
 every other plan doc here: the app must be LLM‑debuggable, portable across the project's target
-hardware (old Intel HD 2000/3000, Raspberry Pi 4/5, modern desktop), and efficient on weak silicon.
+hardware (2010 first-generation Core i and newer, Raspberry Pi 4/5, modern desktop), and efficient on weak silicon.
 
 ---
 
 ## 1. Goal and guiding principles
 
-- **Portability first.** The app must run on old Intel HD 2000/3000 (OpenGL 3.1, no Vulkan, no
-  DX12), Raspberry Pi 4/5 (V3D, wgpu hard‑failures), and modern desktop. Architecture must not
+- **Portability first.** The app must run on 2010 first-generation Core i laptops (Ironlake
+  graphics, no AVX) and newer, including Intel HD 2000/3000 (no Vulkan, no DX12), Raspberry Pi 4/5 (V3D, wgpu hard‑failures), and modern desktop. Architecture must not
   depend on a feature that fails on any target unless it has a graceful, tested fallback.
 - **CPU DSP, GPU render.** The prior DSP+GPU compute research concluded that GPU compute for DSP
   fails entirely on Intel HD 2000/3000 and is uncertain on Pi 4/5 (wgpu `max_inter_stage_shader_variables`
@@ -52,11 +52,10 @@ hardware (old Intel HD 2000/3000, Raspberry Pi 4/5, modern desktop), and efficie
 **Single process.** One OS process contains:
 
 - **Main/GUI thread** — owns the GUI (slint), runs the event loop, renders. Lifetime: the app's life.
-- **DSP engine thread(s)** — owns the IQ capture + DSP pipeline. Runs at normal priority (or boosted
-  if needed). Produces demodulated audio and spectrum/waterfall data. May be one thread (IQ→FFT→demod
-  chained) or two (IQ→FFT thread feeding a demod thread) depending on bandwidth and target hardware.
-  Decision deferred until the actual bandwidth targets are known; start with one DSP thread and split
-  only if profiling shows it's needed.
+- **Device capture** — copies each block of IQ samples into one ring buffer per consumer. Never blocks.
+- **Demodulation worker** — one to start. Produces demodulated audio.
+- **Spectrum worker** — separate, so a slow FFT can't delay audio. Its ring may drop data.
+  A recorder disk writer comes later. See [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md).
 - **Audio callback thread** — owned by `cpal`; calls the user's `data_fn`. Strictly pop‑from‑ring‑buffer‑and‑copy.
   Not a user‑created thread; `cpal` manages it.
 
@@ -146,7 +145,7 @@ is the basis for every choice here.
 
 | Concern | Choice | Why |
 |---|---|---|
-| Spectrum FFT | Separate consumer of the IQ stream (or part of the main chain if bandwidth is modest) | Runs at its own update rate (e.g. 30 Hz) independent of the demodulator. Matches what nrsc5‑studio and SDRoxide do: a tap on the same I/Q stream that feeds the decoder, so "what you see is what the demod sees." [nrsc5‑studio](https://github.com/ferrellsl/nrsc5-studio-dockable), [SDRoxide](https://github.com/dividebysandwich/sdroxide) |
+| Spectrum FFT | Separate consumer of the IQ stream, on its own worker | Runs at its own update rate (user-adjustable, default 30 Hz) independent of the demodulator. Matches what nrsc5‑studio and SDRoxide do: a tap on the same I/Q stream that feeds the decoder, so "what you see is what the demod sees." [nrsc5‑studio](https://github.com/ferrellsl/nrsc5-studio-dockable), [SDRoxide](https://github.com/dividebysandwich/sdroxide) |
 | Waterfall | Circular buffer of FFT frames (rows) → GUI render as scrolling spectrogram | Scrolling history of spectrum rows. The GUI renders the latest row + history. Double‑buffered: DSP writes the new row while the GUI reads the previous one. |
 | Render upload | CPU‑produced spectrum bins / waterfall rows → GPU texture for rendering (GUI framework's GPU backend, or software fallback) | Matches SDRoxide (wgpu panadapter) and CubicSDR (OpenGL). GPU for render, CPU for DSP. On weak hardware, the GUI framework falls back to software (per `GUI_PLAN.md`). |
 
@@ -192,18 +191,16 @@ The I/Q stream from the device feeds a fan‑out point where multiple consumers 
 | **Recorder (optional)** | Writes IQ or demodulated audio to file (WAV/RAW/SigMF) | Continuous; optional. Uses `hound` for WAV if needed. |
 | **Audio output subsystem** | Consumes demodulated audio via ring buffer → cpal stream → device | See §8. |
 
-**How fan‑out is implemented.** The device stream feeds a **shared ring buffer / queue** that each
-consumer pulls from at its own rate, OR the DSP graph has **multiple sinks** (like RustIQ's
-`SpectrumSink` + `AudioSink`, or GNU Radio's multiple output ports / tee). Start with a shared ring
-buffer + per‑consumer samplerate‑aware consumers; move to a full graph/tee if the bandwidth or number
-of simultaneous consumers grows. The pattern to adopt from the research: "one sample stream → multiple
-consumers via a fan‑out point where each consumer runs at its own rate" (SDR++, sdrangel, RustIQ,
-nrsc5‑studio, SDRoxide all do variants of this).
+**How fan‑out is implemented.** One single‑producer, single‑consumer ring buffer per consumer; capture
+copies each block into every ring. A single shared ring can't serve several readers with `ringbuf`, and
+one buffer with many readers would let the slowest reader hold up the writer. Consumers are added and
+removed between blocks, by message, without stopping the stream. See
+[DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md#fan-out).
 
 **Buffering between stages.**
 
-- **Device → DSP ring buffer:** fixed size, lock‑free if possible (`ringbuf::HeapRb` or similar), so
-  the device callback / polling thread never blocks on the DSP thread and vice‑versa.
+- **Device → consumer ring buffers:** one per consumer, fixed size, lock‑free if possible
+  (`ringbuf::HeapRb` or similar), so the device callback / polling thread never blocks on a consumer.
 - **DSP → audio ring buffer:** fixed size (`ringbuf::HeapRb<f32>`), DSP thread pushes, audio callback
   pops. Size tuned per target (larger on Pi / old Intel HD, smaller on modern desktop).
 - **DSP → GUI event channel:** `flume` channel, typed events (spectrum data, waterfall rows, state
@@ -375,8 +372,8 @@ setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, E
 3. **Device layer** = `Radio` trait + native drivers for RTL‑SDR / HackRF + SoapySDR as a catch‑all
    (SDRoxide model), not SoapySDR‑only and not thread‑per‑block.
 4. **Fan‑out** = one IQ stream → spectrum FFT sink, waterfall sink (circular buffer of FFT rows),
-   demodulator(s), optional recorder, audio output subsystem — each at its own rate, via shared ring
-   buffers + a typed event channel to the GUI.
+   demodulator(s), optional recorder, audio output subsystem — each at its own rate, via one ring
+   buffer per consumer + a typed event channel to the GUI.
 5. **GUI consumes data** via typed events over a `flume` channel (spectrum data, waterfall rows, state,
    status) + polled/updated atomics for simple metadata (buffer fill, xrun count). GUI never blocks on
    DSP. Control flows back via typed commands over the same channel.
@@ -390,16 +387,13 @@ setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, E
 
 ## 12. Open questions (resolve before implementing)
 
-1. **Number of DSP threads.** One DSP thread (IQ→FFT→demod chained) vs two (IQ→FFT thread feeding a
-   demod thread). Start with one; split only if profiling shows it's needed. Depends on actual bandwidth
-   targets, which are not yet decided.
+1. **Number of DSP threads.** *Decided:* a demodulation worker and a separate spectrum worker. A setting
+   for the number of demodulation workers (default 1) comes with multiple VFOs. See
+   [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md#threading).
 2. **Initial device support scope (final).** RTL‑SDR is the primary focus — it is the only hardware currently owned, so the RTL‑SDR native driver is the concrete first target and the thing the build must support. HackRF and SoapySDR are recorded as secondary/future targets and should be considered for implementation if feasible alongside the RTL‑SDR path, but must not block the RTL‑SDR‑first build. Guiding principle: don't overfit the app to one kit of hardware — the `Radio` trait, device enumeration, stream model, and driver plumbing are designed so that adding another SDR (Airspy, SDRplay, LimeSDR, PlutoSDR, etc., via a new native driver or a SoapySDR backend) is a straightforward addition, not a rewrite. 
-3. **Spectrum/waterfall FFT placement.** Separate consumer of the IQ stream vs part of the main DSP
-   chain. Separate consumer is the pattern (nrsc5‑studio, SDRoxide); decide the update rate (30 Hz?
-   adaptive?) and whether it shares the FFT planner with the demod pipeline.
-4. **Fan‑out implementation.** Shared ring buffer + per‑consumer consumers (start) vs a full DSP graph
-   with multiple sinks / tee (later, if bandwidth or simultaneous consumers grow). Decision deferred until
-   the actual load is known.
+3. **Spectrum/waterfall FFT placement.** *Decided:* a separate consumer on its own worker; update rate
+   user‑adjustable, default 30 Hz. *Still open:* whether it shares the FFT planner with the demod pipeline.
+4. **Fan‑out implementation.** *Decided:* one ring buffer per consumer (§6).
 5. **Recorder scope.** IQ recording (RAW / SigMF) + demodulated audio recording (WAV) — both optional.
    Decide file formats, naming, trigger (manual / time / event), and whether it's a first‑class feature or
    a debug path.
@@ -479,6 +473,9 @@ Device layer (Radio trait, engine/):
   │  all impl a common Radio trait
   └──────────────────────────────┘
 ```
+
+The diagram is conceptual. The spectrum and demodulator paths are separate consumers, each with its own
+ring buffer and worker (§2, §6), not stages in series.
 
 ---
 

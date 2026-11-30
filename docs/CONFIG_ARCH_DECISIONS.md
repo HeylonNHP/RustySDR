@@ -2,6 +2,8 @@
 
 Durable record of the architecture decisions for config/persistence. These are settled; implementation should follow them.
 
+Open questions list: [ARCH_TODO.md §1](ARCH_TODO.md#1-configuration-presets-sessions-persistence).
+
 ## 1. Storage location & file architecture
 
 **Decision 1 — Where does config live on each platform?**
@@ -103,6 +105,8 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 
 **Decision 9 — What does a preset/bookmark carry?** Frequency + demod mode + bandwidth + gain + filter + squelch (a full tuning preset).
 
+*Amended 2026-11-30:* a preset describes one VFO and is applied to the active VFO. Gain belongs to the device and so affects every VFO; it is therefore optional in a preset.
+
 **Decision 6 (sub-answer) — Where are presets stored?** Separate files (one per preset), e.g. `presets/<name>.toml`. Each preset is independently named and loaded by name.
 
 - Presets are opt-in / created-on-demand; the app doesn't need a preset to function.
@@ -110,7 +114,7 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 
 ### Bookmarks
 
-**Decision 11 — Bookmarks:** Single user-owned bookmark list (Gqrx's `bookmarks.csv` model — simple, works for a single-user desktop app).
+**Decision 11 — Bookmarks:** Single user-owned bookmark list (Gqrx's `bookmarks.csv` model — simple, works for a single-user desktop app). A bookmark is recalled into the active VFO (see Decision 20).
 
 - Stored as a separate file: `bookmarks.toml` (TOML, consistent with the main config) — or `.json` if preferred. TOML recommended for consistency.
 - Editable in-app (live-editable — see §8).
@@ -133,6 +137,7 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 **Decision 13 — Remote control (if exposed, TCP/rigctl-style):** Remote control changes runtime state only; the config file holds the settings; the user must explicitly save to config.
 
 - A remote-control frequency change (e.g. `F <freq>`) takes effect immediately but does **not** write to `config.toml`.
+- Remote control is single-user. Commands act on the active VFO unless one is named.
 - Config changes require an explicit "save current state as config/preset" operation (GUI button, or a future remote-command affordance).
 - This matches Gqrx: remote control (`F`) sets frequency immediately but doesn't write `default.conf`; the config and the live state are separate.
 
@@ -145,7 +150,13 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 
 ## 11. Multi-device / server (out of scope for now)
 
-**Decision 20 — Device model:** Keep it simple — one device, one active profile at a time (no slices).
+**Decision 20 — Device model** *(amended 2026-11-30; previously "one device, one active profile, no slices")*: one device and one active profile at a time. The MVP has one VFO. Several VFOs come later, all inside that device's captured bandwidth.
+
+- **Device settings** (center frequency, sample rate, gain, PPM) are kept apart from **VFO settings** (frequency, mode, bandwidth, squelch, volume).
+- Each VFO has an ID from the start, and one VFO is the active one.
+- Which VFOs exist is live state and is not saved (Decision 7).
+- Still open: what happens when a VFO is tuned outside the captured bandwidth.
+- Details: [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#multiple-vfos).
 
 **Decision 22 — Server / user admin:** No server for now.
 
@@ -169,7 +180,7 @@ $RUSTYSDR_CONFIG_DIR/
 - `config.toml` holds: device config, sample rate, gain defaults, band plan selection (by name → `bandplans/<name>.toml`), FFT size, theme, demod defaults, recording config (folder, template, min-duration), window geometry (persisted, validated), `[meta] version`.
 - `bookmarks.toml` holds the user's bookmark list (frequency + name + optional metadata).
 - `bandplans/<name>.toml` holds one band plan (frequency ranges, ideally with source attribution in comments since TOML supports comments).
-- `presets/<name>.toml` holds one named tuning preset (frequency + demod mode + bandwidth + gain + filter + squelch).
+- `presets/<name>.toml` holds one named tuning preset (frequency + demod mode + bandwidth + optional gain + filter + squelch).
 
 ## 13. Concrete `config.toml` skeleton (embodies the decisions)
 
@@ -400,7 +411,7 @@ port = 7356
 
 - Exact TOML shape of a bookmark entry (just `{ freq, name }` or `{ freq, name, mode, bandwidth, gain, filter, squelch }`?). Decision 9 says a *preset* carries the full tuning set; a *bookmark* might carry just frequency + name, with the option to attach tuning. Decide which.
 - Exact TOML shape of a band plan entry (frequency ranges + labels + source attribution in comments). Decide the fields.
-- Exact TOML shape of a preset entry — matches Decision 9: `{ freq, mode, bandwidth, gain, filter, squelch }`.
+- Exact TOML shape of a preset entry — matches Decision 9: `{ freq, mode, bandwidth, gain, filter, squelch }`, with `gain` optional.
 - Whether preset files are one-per-file (`presets/<name>.toml`) or a single `presets.toml` with named entries. Decision says "separate files" — I've gone with one-per-file, but a single file is also defensible. Pick one.
 - Whether the app auto-creates a default `config.toml` on first launch (Gqrx model — yes, from the device dialog) or starts with built-in defaults until the user saves. Recommend: auto-create on first launch from the device-selection dialog.
 - Whether `config.toml` should be created fresh if missing (regenerate defaults) — yes, like SDR++/Gqrx.

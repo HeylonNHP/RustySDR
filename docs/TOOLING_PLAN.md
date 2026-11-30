@@ -951,7 +951,10 @@ jobs:
       # both be requested explicitly.
       - uses: dtolnay/rust-toolchain@v1
         with:
-          toolchain: stable
+          # Must match rust-toolchain.toml (1.95.0), or CI runs a different
+          # compiler than local builds and `cargo fmt --check` could fail
+          # only in CI.
+          toolchain: 1.95.0
           components: rustfmt, clippy
       # One Cargo workspace => one cache entry. Members share the root target/,
       # and rust-cache hashes the root Cargo.lock for the dep-graph half of the
@@ -1019,7 +1022,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@v1
         with:
-          toolchain: stable
+          # Must match rust-toolchain.toml (1.95.0), or CI runs a different
+          # compiler than local builds and `cargo fmt --check` could fail
+          # only in CI.
+          toolchain: 1.95.0
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: |
@@ -1043,11 +1049,19 @@ jobs:
       - uses: gitleaks/gitleaks-action@v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "true"
           # Only required for Organization accounts, not personal ones.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+        permissions:
+          contents: read
+          pull-requests: write
 ```
 
 Notes on the design:
+
+- **The CI toolchain is pinned to `1.95.0`**, matching `rust-toolchain.toml`. Using
+  `stable` there would run a different compiler than local builds, and rustfmt output
+  genuinely differs between versions -- so `cargo fmt --check` could fail only in CI.
 
 - The `lint` job gates `test` via `needs:`, so a formatting or lint failure fails
   fast before the slower OS matrix. `fail-fast: false` keeps one OS from hiding

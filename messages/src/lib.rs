@@ -1,0 +1,14 @@
+//! Types shared between the engine and the user interface.
+//!
+//! The user interface sends [`Command`]s down and the engine sends [`Event`]s up. Every value is a
+//! checked type, so neither side handles raw numbers or strings. Nothing here reads or writes files.
+
+mod domain;
+mod protocol;
+
+pub use domain::{
+    DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, VfoId, Volume,
+};
+pub use protocol::{
+    Command, DeviceInfo, DeviceSettings, Event, StateSnapshot, VfoSettings, VfoState,
+};

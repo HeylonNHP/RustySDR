@@ -19,11 +19,9 @@ audio output picker, multiple VFOs, the demodulation thread setting, bias tee.
 
 ## Before step 1
 
-| Item | Detail | Suggestion |
-|---|---|---|
-| Minimum Rust version | Raised from 1.85 to 1.95, because `slint` 1.19.1 needs 1.95 and `rubato` 5.1.0 needs 1.87 (per crates.io). | Done. Not yet built with a 1.95 toolchain. |
-| Where config lives | Currently a library in the root package. | Proposed: a `settings` crate used only by the binary. See [CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-proposed-where-the-config-code-lives-2026-11-30-not-yet-approved). |
-| CI | A step-level `permissions` block, the likely cause of the workflow failing before any job ran, has been moved to the job. Not yet confirmed by a run. | Confirm it runs, and fix what it reports, so each step below is actually checked. |
+All settled: the minimum Rust version is 1.95, config lives in a `settings` crate
+([CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30)),
+and CI passes on GitHub.
 
 ## Steps
 
@@ -34,7 +32,9 @@ Every step also passes the gates in `CLAUDE.md` §2.
 
 ### 1. Workspace and protocol
 
-- Create the `messages`, `engine` and `ui` crates; move lint settings to `[workspace.lints]`.
+*Built 2026-11-30.*
+
+- Create the `messages`, `engine`, `ui` and `settings` crates; move lint settings to `[workspace.lints]`.
 - In `messages`: `Frequency`, `SampleRate`, `Gain`, `DemodMode` (wide FM, narrow FM), `DeEmphasis`,
   `VfoId`, `Command`, `Event`, state snapshot.
 - Device settings and VFO settings are separate types, with one active VFO.

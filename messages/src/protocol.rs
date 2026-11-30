@@ -1,0 +1,126 @@
+//! What crosses between the user interface and the engine.
+
+use crate::domain::{
+    DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, VfoId, Volume,
+};
+
+/// Settings of the radio itself, shared by every VFO.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeviceSettings {
+    pub center: Frequency,
+    pub sample_rate: SampleRate,
+    pub gain: Gain,
+    pub tuner_agc: bool,
+    pub rtl_agc: bool,
+}
+
+/// Settings of one VFO.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VfoSettings {
+    pub frequency: Frequency,
+    pub mode: DemodMode,
+    pub de_emphasis: DeEmphasis,
+    pub volume: Volume,
+    pub muted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct VfoState {
+    pub id: VfoId,
+    pub settings: VfoSettings,
+}
+
+/// The engine's current state, as the user interface sees it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct StateSnapshot {
+    pub running: bool,
+    pub device: DeviceSettings,
+    pub vfos: Vec<VfoState>,
+    pub active_vfo: VfoId,
+    pub frame_rate: FrameRate,
+}
+
+impl StateSnapshot {
+    pub fn active(&self) -> Option<&VfoState> {
+        self.vfos.iter().find(|vfo| vfo.id == self.active_vfo)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeviceInfo {
+    pub id: DeviceId,
+    pub name: String,
+}
+
+/// Sent from the user interface to the engine.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Command {
+    SelectDevice(DeviceId),
+    Start,
+    Stop,
+    SetCenterFrequency(Frequency),
+    SetSampleRate(SampleRate),
+    SetGain(Gain),
+    SetTunerAgc(bool),
+    SetRtlAgc(bool),
+    SetVfoFrequency { vfo: VfoId, frequency: Frequency },
+    SetMode { vfo: VfoId, mode: DemodMode },
+    SetDeEmphasis { vfo: VfoId, de_emphasis: DeEmphasis },
+    SetVolume { vfo: VfoId, volume: Volume },
+    SetMuted { vfo: VfoId, muted: bool },
+    SetFrameRate(FrameRate),
+}
+
+/// Sent from the engine to the user interface.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Event {
+    DevicesFound(Vec<DeviceInfo>),
+    /// The gain steps the opened radio supports.
+    GainSteps(Vec<Gain>),
+    State(StateSnapshot),
+    /// Power in decibels for each frequency bin of one display frame.
+    Spectrum(Vec<f32>),
+    /// Totals since start.
+    Losses {
+        samples_lost: u64,
+        audio_underruns: u64,
+    },
+    /// A problem to show the user, in plain words.
+    Error(String),
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn active_vfo_is_found_by_id() {
+        let frequency = Frequency::from_hz(100_100_000).unwrap();
+        let vfo = |id| VfoState {
+            id: VfoId(id),
+            settings: VfoSettings {
+                frequency,
+                mode: DemodMode::FmWide,
+                de_emphasis: DeEmphasis::Us50,
+                volume: Volume::new(0.8).unwrap(),
+                muted: false,
+            },
+        };
+        let mut state = StateSnapshot {
+            running: false,
+            device: DeviceSettings {
+                center: frequency,
+                sample_rate: SampleRate::from_hz(2_048_000).unwrap(),
+                gain: Gain::default(),
+                tuner_agc: false,
+                rtl_agc: false,
+            },
+            vfos: vec![vfo(0), vfo(1)],
+            active_vfo: VfoId(1),
+            frame_rate: FrameRate::new(30).unwrap(),
+        };
+        assert_eq!(state.active().map(|v| v.id), Some(VfoId(1)));
+        state.active_vfo = VfoId(7);
+        assert!(state.active().is_none());
+    }
+}

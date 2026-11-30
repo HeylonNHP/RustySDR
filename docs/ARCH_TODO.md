@@ -25,7 +25,7 @@ Reference: SDRangel has a full presets/config system (device sets, channel setup
 - [ ] Where does config live? App data dir? Portable file next to binary? Cross-platform path conventions?
 - [ ] Schema, versioning, migration story for config/presets.
 - [ ] Does window/panel layout get persisted as part of sessions (SDRangel does [73])?
-- [ ] Where does this fit in the arch: new `config/` crate? Part of `messages/`? Owned in CLI or a settings crate?
+- [ ] Where does this fit in the arch: new `config/` crate? Part of `messages/`? Owned in CLI or a settings crate? (Decided: a `settings` crate, see [CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30).)
 
 Related open item: `arch_plan.md §12` item on "config format" [4].
 

@@ -406,9 +406,10 @@ port = 7356
 
 *These decisions are settled. File: `docs/CONFIG_ARCH_DECISIONS.md`. Next: implement the config loader + `config.toml`/`bookmarks.toml`/`bandplans/<name>.toml`/`presets/<name>.toml` layout, with version check + migration hook + geometry validation on restore, and a "save current state as preset/config" affordance.*
 
-## 16. Proposed: where the config code lives (2026-11-30, not yet approved)
+## 16. Where the config code lives (decided 2026-11-30)
 
-**A separate `settings` library crate that only the binary depends on.**
+**A separate `settings` library crate that only the binary depends on.** Phase 1 is done; phases 2 to
+4 are not.
 
 ```
 RustySDR (binary) ──> settings ──> messages

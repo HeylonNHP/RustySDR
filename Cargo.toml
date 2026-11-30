@@ -1,33 +1,48 @@
-[package]
-name = "RustySDR"
-version = "0.1.0"
+[workspace]
+members = ["messages", "engine", "ui", "settings"]
+# Plain `cargo test` and friends cover every crate, not only the root.
+default-members = [".", "messages", "engine", "ui", "settings"]
+
+[workspace.package]
 edition = "2024"
 rust-version = "1.95.0"
 license = "GPL-3.0-only"
-description = "Software-defined radio receiver with a cross-platform GUI, built to run on low-end hardware"
 repository = "https://github.com/HeylonNHP/RustySDR"
+
+[workspace.dependencies]
+messages = { path = "messages" }
+settings = { path = "settings" }
+
+[package]
+name = "RustySDR"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Software-defined radio receiver with a cross-platform GUI, built to run on low-end hardware"
+repository.workspace = true
 homepage = "https://github.com/HeylonNHP/RustySDR"
 readme = "README.md"
 keywords = ["sdr", "radio", "dsp", "rtl-sdr", "gui"]
 categories = ["multimedia::audio", "science"]
 
-# The package name is not snake_case, so the library target is named explicitly.
-[lib]
-name = "rustysdr"
-
 [dependencies]
-serde = { version = "1.0", features = ["derive"] }
-toml = "0.8"
+anyhow = "1.0"
 clap = { version = "4.0", features = ["derive"] }
+settings.workspace = true
+# No default features: `#[instrument]` is not used yet, and it would pull in a second `syn`.
+tracing = { version = "0.1", default-features = false, features = ["std"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
 
-# Lint policy. These are package-level today; when the workspace crates
-# (messages/, engine/, ui/) land, move this table to [workspace.lints] and give
-# each member `[lints] workspace = true` so the policy stays consistent across
-# the workspace. See docs/TOOLING_PLAN.md section 4.
+[lints]
+workspace = true
+
+# Lint policy for every crate; each one opts in with `[lints] workspace = true`.
+# See docs/TOOLING_PLAN.md section 4.
 #
 # A specific lint name beats a lint group, so the `allow` entries below win over
 # the `pedantic` group -- they do not need `priority` to take effect.
-[lints.rust]
+[workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
 missing_debug_implementations = "warn"
 unreachable_pub = "warn"
@@ -37,11 +52,11 @@ trivial_numeric_casts = "warn"
 elided_lifetimes_in_paths = "warn"
 rust_2018_idioms = { level = "warn", priority = -1 }
 
-[lints.rustdoc]
+[workspace.lints.rustdoc]
 broken_intra_doc_links = "deny"
 private_intra_doc_links = "warn"
 
-[lints.clippy]
+[workspace.lints.clippy]
 correctness = { level = "deny", priority = -1 }
 suspicious = { level = "warn", priority = -1 }
 style = { level = "warn", priority = -1 }

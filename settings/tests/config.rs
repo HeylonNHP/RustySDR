@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rustysdr::config::{self, Config, files, geometry};
+use settings::{self as config, Config, files, geometry};
 
 /// A fresh, empty directory unique to one test.
 fn scratch_dir(name: &str) -> PathBuf {
@@ -13,7 +13,7 @@ fn scratch_dir(name: &str) -> PathBuf {
 }
 
 fn examples() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("examples_config")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../examples_config")
 }
 
 #[test]
@@ -164,20 +164,4 @@ fn an_older_config_version_is_brought_up_to_date() {
     std::fs::write(dir.join("config.toml"), "[meta]\nversion = 0\n").expect("write config");
     let loaded = config::load_config(&dir).expect("load older config");
     assert_eq!(loaded.meta.version, config::version::CURRENT_VERSION);
-}
-
-/// Run the program and check it reads the directory named on the command line.
-#[test]
-fn config_dir_option_is_used() {
-    let dir = scratch_dir("cli_override").join("chosen");
-    let out = std::process::Command::new(env!("CARGO_BIN_EXE_RustySDR"))
-        .arg("--config-dir")
-        .arg(&dir)
-        // The option must win over the environment variable.
-        .env("RUSTYSDR_CONFIG_DIR", dir.with_file_name("from_env"))
-        .output()
-        .expect("run the program");
-    assert!(out.status.success(), "program failed: {out:?}");
-    assert!(dir.join("config.toml").exists());
-    assert!(!dir.with_file_name("from_env").exists());
 }

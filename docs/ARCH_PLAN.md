@@ -93,8 +93,10 @@ RustySDR/
 │   └── Cargo.toml                    # DSP engine: device, FFT, demod, audio output, scheduler
 ├── ui/
 │   └── Cargo.toml                    # GUI: slint app, message channel consumer, log verbosity toggle
+├── settings/
+│   └── Cargo.toml                    # config files: loading, saving, migration (binary only)
 └── src/
-    └── main.rs                       # binary: wires engine + ui + logging subscriber + message channel
+    └── main.rs                       # binary: wires settings + engine + ui + logging + message channel
 ```
 
 **What goes where:**
@@ -104,6 +106,7 @@ RustySDR/
 | Shared types (commands, events, state, domain types like `Frequency`, `SampleRate`, `DemodMode`, `Gain`, `DeviceId`, etc.) | `messages/` | The contract between engine and UI. Both depend on it; neither depends on the other. Stable field names here feed the logging schema (e.g. `frequency_hz` as a typed value, not a free‑text string). |
 | DSP pipeline, device layer, audio output, scheduler | `engine/` | The real‑time work. Depends on `messages` for events it emits. Owns the device trait, FFT plans, demodulators, ring buffer, SRC, audio stream. |
 | GUI (slint app), message channel consumer, verbosity toggle, log viewer UI (optional) | `ui/` | Depends on `messages` for commands and events. Owns the slint UI and the `reload::Layer` handle for runtime verbosity. |
+| Config files | `settings/` | Only the binary depends on it; `engine/` and `ui/` receive typed values. See [CONFIG_ARCH_DECISIONS.md](./CONFIG_ARCH_DECISIONS.md) §16. |
 | Binary wiring | `src/main.rs` | Initializes the logging subscriber (per `LOGGING_PLAN.md`), creates the message channel, starts the engine and UI, runs. |
 
 On a future split (engine as a separate process), `messages/` becomes the shared library and the

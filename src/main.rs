@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
+use anyhow::{Context, Result};
 use clap::Parser;
-use rustysdr::config;
 
 /// Software-defined radio receiver.
 #[derive(Debug, Parser)]
@@ -13,10 +13,21 @@ struct Cli {
     config_dir: Option<PathBuf>,
 }
 
-fn main() -> Result<(), config::ConfigError> {
+fn main() -> Result<()> {
     let cli = Cli::parse();
-    let dir = config::config_dir(cli.config_dir.as_deref());
-    config::load_or_create(&dir)?;
-    println!("Config loaded from {}", dir.display());
+    // Logs go to stderr. The structured file logging in LOGGING_PLAN.md comes later.
+    tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .init();
+
+    let dir = settings::config_dir(cli.config_dir.as_deref());
+    settings::load_or_create(&dir)
+        .with_context(|| format!("loading the config in {}", dir.display()))?;
+    tracing::info!(
+        event = "startup",
+        version = env!("CARGO_PKG_VERSION"),
+        config_dir = %dir.display(),
+        "config loaded"
+    );
     Ok(())
 }

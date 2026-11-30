@@ -153,7 +153,7 @@ currently `channel = "1.100.1"` — and let CI enforce the policy. Bump the pin
 deliberately, in a commit, so the change is visible in the history.
 
 **MSRV:** `rust-version = "1.95.0"`, raised from 1.85.0 on 2026-11-30 because the planned `slint`
-1.19.1 needs 1.95 (see [MVP_PLAN.md](./MVP_PLAN.md)). Not yet verified with a 1.95.0 toolchain.
+1.19.1 needs 1.95 (see [MVP_PLAN.md](./MVP_PLAN.md)). CI's `msrv` job passes on it.
 
 > **The MSRV and the pinned toolchain are deliberately different.** `rust-version`
 > is the oldest compiler the code must build on; `rust-toolchain.toml` is the one we
@@ -981,20 +981,26 @@ jobs:
       # The crate boundary is enforced by the dependency graph, but Cargo permits
       # a dev-dependency cycle -- so `engine` could legally dev-depend on `ui`.
       # Check the graph explicitly. See docs/TOOLING_PLAN.md section 9.1.
-      - name: Check engine does not depend on ui
+      - name: Check crate boundaries
         shell: bash
         run: |
           cargo metadata --format-version 1 --no-deps | python3 -c "
           import sys, json
           meta = json.load(sys.stdin)
           pkgs = {p['name']: p for p in meta['packages']}
-          engine = pkgs.get('engine')
-          if engine is None:
-              sys.exit(0)
-          bad = [(d['name'], d['kind']) for d in engine['dependencies']
-                 if d['name'] == 'ui']
+          internal = {'messages', 'engine', 'ui', 'settings', 'RustySDR'}
+          forbidden = {
+              'messages': internal,
+              'engine': {'ui', 'settings', 'RustySDR'},
+              'ui': {'engine', 'settings', 'RustySDR'},
+              'settings': {'engine', 'ui', 'RustySDR'},
+          }
+          bad = [(name, d['name'], d['kind'])
+                 for name, banned in forbidden.items()
+                 for d in pkgs[name]['dependencies']
+                 if d['name'] in banned]
           if bad:
-              print('::error::engine must not depend on ui: ' + repr(bad))
+              print('::error::crate boundary broken: ' + repr(bad))
               sys.exit(1)
           "
 
@@ -1021,7 +1027,7 @@ jobs:
       - run: cargo deny check
 
       - name: Spell check the docs
-        run: typos CLAUDE.md README.md docs/ src/ Cargo.toml deny.toml
+        run: typos CLAUDE.md README.md docs/ src/ tests/ messages/ engine/ ui/ settings/ Cargo.toml deny.toml
 
       # --offline keeps this to local files; --include-fragments validates the
       # cross-file #anchor links into ARCH_PLAN.md.
@@ -1198,7 +1204,7 @@ Command for CI — scope by passing paths, because **there is no `--type` filter
 (`--type-list` only *enumerates* the available types):
 
 ```bash
-typos CLAUDE.md README.md docs/ src/ Cargo.toml deny.toml
+typos CLAUDE.md README.md docs/ src/ tests/ messages/ engine/ ui/ settings/ Cargo.toml deny.toml
 ```
 
 `target/` is skipped automatically (typos respects `.gitignore`). **Do not** use

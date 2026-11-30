@@ -67,13 +67,17 @@ RustySDR/
 │   └── Cargo.toml
 ├── ui/                            # slint GUI + message channel consumer + log verbosity toggle
 │   └── Cargo.toml
+├── settings/                      # config files: loading, saving, migration (used by the binary only)
+│   └── Cargo.toml
+├── tests/                         # tests that run the program itself
 └── src/
-    └── main.rs                    # binary: wires engine + ui + logging subscriber + channel
+    └── main.rs                    # binary: wires settings + engine + ui + logging + channel
 ```
 
-**The enforcement rule:** `messages/`, `engine/`, and `ui/` are separate crates in the workspace.
-`engine` and `ui` both depend on `messages`. `engine` and `ui` **never depend on each other.** This
-is enforced at compile time by the workspace manifest, not by convention.
+**The enforcement rule:** `messages/`, `engine/`, `ui/` and `settings/` are separate crates in the
+workspace. `engine` and `ui` both depend on `messages`. `engine` and `ui` **never depend on each
+other**, and neither depends on `settings`; only the binary does. The workspace manifests declare this
+and CI checks it.
 
 **The other plan docs and what they own:**
 - `docs/GUI_PLAN.md` — GUI framework is **slint (1.19.x), decided.** Software renderer as the guaranteed
@@ -90,8 +94,10 @@ is enforced at compile time by the workspace manifest, not by convention.
   rubato SRC (DSP thread, not audio callback) + hound for WAV debug output + gating (Cargo feature
   `audio_output` + demod-mode gate).
 
-**Current implementation state:** the workspace layout and plan docs exist. The DSP/audio/GUI/logging
-crates and deps are *not yet in `Cargo.toml` or any code.* The scaffold in `src/main.rs` is minimal.
+**Current implementation state:** the crates exist. `settings` loads and saves the config, `messages`
+has the domain and protocol types, and the binary parses `--config-dir`, loads the config and logs
+startup. `engine` and `ui` are empty. The DSP, device, audio and GUI dependencies are not added yet.
+See `docs/MVP_PLAN.md` for the build order.
 Grow incrementally; don't rip out working code without reason.
 
 ---
@@ -577,11 +583,17 @@ crate; neither depends on the other.
   it's the typed view of engine state.
 - **Domain types** — `Frequency`, `SampleRate`, `Gain`, `DemodMode`, `DeviceId`, `VfoId`,
   `ChannelConfig`, `FilterParams`, `Bandwidth`, `SsbSide`, etc. Defined once, used everywhere.
-- **Config types** — `AppConfig`, `DeviceConfig`, `DemodConfig`, `AudioConfig`, etc., if they cross
-  the boundary or are serialized/shared.
+- Not config file types: the file format lives in `settings/`. `messages/` has the checked values
+  the rest of the app uses, with no serde or TOML.
 
 **What does NOT belong here:** DSP logic, device drivers, audio code, GUI code, logging instrumentation.
 `messages/` is types only.
+
+### 5.1a `settings/` — configuration files
+
+The file format and key spellings, loading, saving, migration and choice of config directory. Only the
+binary depends on it. `engine/` and `ui/` receive typed values and never read or write files. See
+`docs/CONFIG_ARCH_DECISIONS.md` §16.
 
 ### 5.2 `engine/` — DSP + device + audio + scheduler
 

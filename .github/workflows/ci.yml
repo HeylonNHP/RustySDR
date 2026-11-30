@@ -53,20 +53,26 @@ jobs:
       # The crate boundary is enforced by the dependency graph, but Cargo permits
       # a dev-dependency cycle -- so `engine` could legally dev-depend on `ui`.
       # Check the graph explicitly. See docs/TOOLING_PLAN.md section 9.1.
-      - name: Check engine does not depend on ui
+      - name: Check crate boundaries
         shell: bash
         run: |
           cargo metadata --format-version 1 --no-deps | python3 -c "
           import sys, json
           meta = json.load(sys.stdin)
           pkgs = {p['name']: p for p in meta['packages']}
-          engine = pkgs.get('engine')
-          if engine is None:
-              sys.exit(0)
-          bad = [(d['name'], d['kind']) for d in engine['dependencies']
-                 if d['name'] == 'ui']
+          internal = {'messages', 'engine', 'ui', 'settings', 'RustySDR'}
+          forbidden = {
+              'messages': internal,
+              'engine': {'ui', 'settings', 'RustySDR'},
+              'ui': {'engine', 'settings', 'RustySDR'},
+              'settings': {'engine', 'ui', 'RustySDR'},
+          }
+          bad = [(name, d['name'], d['kind'])
+                 for name, banned in forbidden.items()
+                 for d in pkgs[name]['dependencies']
+                 if d['name'] in banned]
           if bad:
-              print('::error::engine must not depend on ui: ' + repr(bad))
+              print('::error::crate boundary broken: ' + repr(bad))
               sys.exit(1)
           "
 
@@ -93,7 +99,7 @@ jobs:
       - run: cargo deny check
 
       - name: Spell check the docs
-        run: typos CLAUDE.md README.md docs/ src/ Cargo.toml deny.toml
+        run: typos CLAUDE.md README.md docs/ src/ tests/ messages/ engine/ ui/ settings/ Cargo.toml deny.toml
 
       # --offline keeps this to local files; --include-fragments validates the
       # cross-file #anchor links into ARCH_PLAN.md.

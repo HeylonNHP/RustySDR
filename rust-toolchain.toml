@@ -10,9 +10,12 @@
 # added to a machine: with `channel = "stable"` rustup syncs the channel and
 # reinstalls the toolchain, which is a slow and fragile operation.
 #
-# The version matches `rust-version` in Cargo.toml (the MSRV floor). Bump both
-# together.
-channel = "1.95.0"
+# This is the compiler the project is developed and tested against. It is
+# deliberately ahead of `rust-version` in Cargo.toml (the MSRV, 1.85.0):
+# the MSRV is the oldest compiler the code must build on, while this is the
+# one we actually use. A newer toolchain may add lints that the MSRV build
+# does not, so CI runs both.
+channel = "1.100.1"
 
 # Installed with --profile minimal, so every component needed must be listed.
 # These are the components the CI gates use.

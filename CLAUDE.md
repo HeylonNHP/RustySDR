@@ -178,7 +178,7 @@ rationale for each one — read it before changing any of them.
 
 | File | What it controls |
 |---|---|
-| `rust-toolchain.toml` | The pinned compiler version and the components (rustfmt, clippy). Pinned to `1.95.0`, matching `rust-version` in `Cargo.toml` — bump both together. |
+| `rust-toolchain.toml` | The pinned compiler version and the components (rustfmt, clippy). Pinned to `1.100.1` — deliberately ahead of the `1.85.0` MSRV in `Cargo.toml`, which CI checks separately. |
 | `Cargo.toml` `[lints.*]` | The lint policy: `rust`, `rustdoc`, and `clippy` groups, plus the explicit `allow` list for noisy pedantic lints. Package-level today; moves to `[workspace.lints]` when the crates land. |
 | `rustfmt.toml` | Formatting. Stable options only — a nightly-only option is silently ignored by the stable gate. |
 | `clippy.toml` | Clippy thresholds (`msrv`, complexity, size limits) and `disallowed-methods`. Clippy rejects unknown keys, so this file is validated on every run. |
@@ -1170,6 +1170,11 @@ the other's result:
 1. `cargo test --workspace --all-targets` — fail on any test failure.
 2. `cargo test --workspace --doc` — `--all-targets` skips doctests.
 3. `cargo build --workspace --release` — optimized compile check.
+
+**`msrv` (ubuntu-latest)** — `cargo build --workspace --all-targets` with the
+`rust-version` toolchain (1.85.0). The pinned toolchain is deliberately newer, so this is
+the only thing that catches a change that breaks the MSRV — e.g. using an API stabilized
+after it. Keep this version in step with the `rust-version` field in `Cargo.toml`.
 
 **`secrets` (ubuntu-latest)** — `gitleaks` over the full history.
 

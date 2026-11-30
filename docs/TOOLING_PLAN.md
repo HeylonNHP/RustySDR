@@ -21,7 +21,7 @@ were not independently confirmed and should be checked before adoption.
 
 Both are recorded here because the reasoning matters more than the change:
 
-1. **`rust-toolchain.toml` pins `1.95.0` and does not request `llvm-tools-preview`**,
+1. **`rust-toolchain.toml` pins an exact version and does not request `llvm-tools-preview`**,
    where §3 originally recommended `channel = "stable"` with all three components.
    Adding the file with `stable` and `llvm-tools-preview` caused rustup to attempt a
    toolchain reinstall, which failed on this machine and left the `stable` toolchain
@@ -31,7 +31,7 @@ Both are recorded here because the reasoning matters more than the change:
 
    - **Pin the exact version.** `channel = "stable"` makes every machine potentially
      pick up a new compiler — and makes rustup sync the channel on first use. Pinning
-     `1.95.0` (matching `rust-version`) keeps CI and local builds identical, and
+     the exact version (currently `1.100.1`) keeps CI and local builds identical, and
      rustup reuses an existing install instead of reinstalling.
    - **Never request a component a contributor might not have.** `llvm-tools-preview`
      is only needed by `cargo-llvm-cov`, which is not in the current gate set. It is
@@ -57,7 +57,7 @@ Both are recorded here because the reasoning matters more than the change:
 | `cargo build --release` | ✅ passes |
 | `cargo deny check licenses` | ⚠️ **not installed on this machine**; runs only 1 of 4 configured checks (§5) |
 
-Toolchain present: rustc/cargo 1.95.0 stable (edition 2024 native). Components installed:
+Toolchain present: rustc/cargo 1.100.1 stable (edition 2024 native). Components installed:
 `clippy`, `rustfmt`, `rust-src`, `rust-docs`. **Not** installed: `llvm-tools-preview`,
 `miri`. rustup toolchains: `stable-msvc` (default), `stable-gnu`, `1.85.0-msvc`,
 `1.88.0-msvc`. Node 22.22.3, Python 3.14.4, uv 0.11.21 available; no pipx.
@@ -121,7 +121,7 @@ diverged from this plan" note at the top.
 | `wsl`, `cargo-lint`, `cargo-lints` | Dead (2019 / 2020 / 2021). `wsl` is "Windows Subsystem for Linux", unrelated to linting |
 | `cargo-sort` | Alive (2.1.5, 2026-11-19) but `taplo` or manual ordering is enough for one manifest |
 | `cargo-unused-features` | Last release 2023-08-06 — 3 years stale |
-| `dylint` | Not installable here: 6.4.0's MSRV is **1.98** and this machine is on 1.95.0. Lint crates also need nightly + `rustc-dev` and are pinned to one nightly's internals (§9) |
+| `dylint` | Not installable here: 6.4.0's MSRV is **1.98** and this machine is on 1.100.1. Lint crates also need nightly + `rustc-dev` and are pinned to one nightly's internals (§9) |
 
 > **Correction to an earlier draft of this table:** Miri *does* support Windows.
 > Its README states "All Rust Tier 1 targets are supported by Miri" and "Windows is
@@ -146,19 +146,27 @@ it costs nothing if that tool is never installed.
 
 **Pin a version or track `stable`?** Tracking `stable` means new lint warnings appear
 spontaneously on a contributor's machine — which is exactly what CI should catch, not
-what a local build should surprise you with. Pinning an exact version (`channel =
-"1.95.0"`) is reproducible but ages. **Recommendation: track `stable`, let CI be the
-enforcer.** If CI noise becomes a problem, pin then.
+what a local build should surprise you with. It also means rustup syncs the channel
+on first use, which is a slow and fragile operation (see the note at the top of this
+document for what that cost here). **Recommendation: pin an exact version** —
+currently `channel = "1.100.1"` — and let CI enforce the policy. Bump the pin
+deliberately, in a commit, so the change is visible in the history.
 
 **MSRV:** `rust-version = "1.85.0"` — the edition-2024 floor. Verified: `cargo +1.85.0
-build` and `cargo +1.88.0 build` both succeed on this repo.
+build`, `cargo +1.85.0 build --all-targets`, and `cargo +1.85.0 clippy --all-targets
+-- -D warnings` all succeed on this repo.
+
+> **The MSRV and the pinned toolchain are deliberately different.** `rust-version`
+> is the oldest compiler the code must build on; `rust-toolchain.toml` is the one we
+> actually develop against. Keeping them apart means you can use a modern compiler
+> without accidentally depending on a feature newer than the MSRV — and CI's `msrv`
+> job is what catches that, since nothing else would.
 
 > **What `rust-version` does and does not do.** It guides Cargo's *dependency
 > resolution* (Cargo will prefer dependency versions that still support 1.85.0) and
 > is what `cargo-msrv` reports against. It does **not** stop a contributor from
-> building with 1.95, and it does not make CI test against 1.85 — for that you need
-> a separate CI job that installs the 1.85.0 toolchain. So `rust-version` is a
-> promise about *dependencies*, not enforcement of the toolchain.
+> building with a newer compiler on their own — for that, CI's `msrv` job installs
+> the 1.85.0 toolchain explicitly.
 
 ---
 
@@ -638,7 +646,7 @@ shell step and it protects the project's hardest invariant.
 Beyond the fact that neither rule needs it (§9.1), `dylint` is a poor fit here:
 
 - **Not installable on this machine.** `dylint` 6.4.0's `rust-version` is
-  **1.98** (verified via the crates.io API); this machine is on 1.95.0. Lint
+  **1.98** (verified via the crates.io API); this machine is on 1.100.1. Lint
   crates additionally need a **nightly** toolchain with `rustc-dev`, because they
   link against `rustc_driver` and use `rustc_private` APIs.
 - **A permanent maintenance tax.** `clippy_utils` "provides no stability
@@ -951,10 +959,10 @@ jobs:
       # both be requested explicitly.
       - uses: dtolnay/rust-toolchain@v1
         with:
-          # Must match rust-toolchain.toml (1.95.0), or CI runs a different
+          # Must match rust-toolchain.toml (1.100.1), or CI runs a different
           # compiler than local builds and `cargo fmt --check` could fail
           # only in CI.
-          toolchain: 1.95.0
+          toolchain: 1.100.1
           components: rustfmt, clippy
       # One Cargo workspace => one cache entry. Members share the root target/,
       # and rust-cache hashes the root Cargo.lock for the dep-graph half of the
@@ -1022,10 +1030,10 @@ jobs:
       - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@v1
         with:
-          # Must match rust-toolchain.toml (1.95.0), or CI runs a different
+          # Must match rust-toolchain.toml (1.100.1), or CI runs a different
           # compiler than local builds and `cargo fmt --check` could fail
           # only in CI.
-          toolchain: 1.95.0
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: |
@@ -1037,6 +1045,31 @@ jobs:
       # --all-targets skips doctests.
       - run: cargo test --workspace --doc
       - run: cargo build --workspace --release
+
+  msrv:
+    name: MSRV build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      # `rust-version` in Cargo.toml is the MSRV: the oldest compiler the code
+      # must build on. The pinned toolchain (1.100.1) is deliberately newer, so
+      # without this job nothing would catch a change that breaks the MSRV --
+      # e.g. using an API stabilized after it. Keep this version in step with
+      # the `rust-version` field in Cargo.toml.
+      - uses: dtolnay/rust-toolchain@v1
+        with:
+          toolchain: 1.85.0
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2.9.3
+        with:
+          workspaces: |
+            . -> target
+          cache-on-failure: "true"
+
+      - run: cargo build --workspace --all-targets
 
   secrets:
     name: gitleaks
@@ -1059,9 +1092,12 @@ jobs:
 
 Notes on the design:
 
-- **The CI toolchain is pinned to `1.95.0`**, matching `rust-toolchain.toml`. Using
+- **The CI toolchain is pinned to `1.100.1`**, matching `rust-toolchain.toml`. Using
   `stable` there would run a different compiler than local builds, and rustfmt output
   genuinely differs between versions -- so `cargo fmt --check` could fail only in CI.
+
+- **The `msrv` job builds with the `rust-version` toolchain** (1.85.0), separately from
+  the pinned 1.100.1. Without it, nothing would catch a change that breaks the MSRV.
 
 - The `lint` job gates `test` via `needs:`, so a formatting or lint failure fails
   fast before the slower OS matrix. `fail-fast: false` keeps one OS from hiding
@@ -1363,7 +1399,7 @@ crates — they ship as GitHub release binaries.
 - Cargo registry index — https://doc.rust-lang.org/cargo/reference/registry-index.html
 - Cargo config reference (protocol/sparse) — https://doc.rust-lang.org/cargo/reference/config.html
 - Rust API Guidelines — https://rust-lang.github.io/api-guidelines/
-- Clippy lint list (1.95) — https://rust-lang.github.io/rust-clippy/rust-1.95.0/index.html
+- Clippy lint list (1.100) — https://rust-lang.github.io/rust-clippy/rust-1.100.1/index.html
 - crates.io API — https://crates.io/api/v1/crates/<name>
 - dylint — https://github.com/trailofbits/dylint
 - dylint_linting (the actual lint API) — https://docs.rs/dylint_linting/latest/dylint_linting/

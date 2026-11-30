@@ -16,6 +16,7 @@ designed and documented; implementation is in progress.
 
 | Document | Contents |
 |---|---|
+| [`PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md) | Product scope, supported-platform intent, first-run path, and proposed acceptance criteria |
 | [`ARCH_PLAN.md`](./docs/ARCH_PLAN.md) | Architecture, crate boundaries, DSP pipeline, device layer, fan-out, audio |
 | [`GUI_PLAN.md`](./docs/GUI_PLAN.md) | GUI framework (slint), backends, waterfall feasibility, licensing decision |
 | [`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |

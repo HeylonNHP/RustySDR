@@ -1,7 +1,7 @@
 # DSP pipeline, threading, buffering and MVP scope — decisions
 
 Durable record of the answers to the DSP architecture questions (2026-11-30). Numbering follows the
-questions as asked. Related: [ARCH_TODO.md §4](ARCH_TODO.md#4-dsp-pipeline-model--inline-vs-per-channel-plugin-static-vs-dynamic).
+questions as asked. Build order: [MVP_PLAN.md](MVP_PLAN.md). Related: [ARCH_TODO.md §4](ARCH_TODO.md#4-dsp-pipeline-model--inline-vs-per-channel-plugin-static-vs-dynamic).
 
 ## MVP scope (alpha or pre-alpha)
 
@@ -23,7 +23,7 @@ Anything below tagged **Later** must be allowed for in the architecture but is n
 | 2 | Weakest machine that must run smoothly? | Raspberry Pi 4, and a 2010 first-generation Core i laptop (for example i5-520M). Anything slower is probably unreasonable. | These are the machines to measure on. See "Hardware floor" below. | MVP |
 | 3 | Two frequencies at once? | Multiple VFOs are wanted and must be considered in the architecture. One VFO for the MVP. | A VFO's demodulator chain is an instance, not a singleton. Commands and events can say which VFO they mean. | MVP: one. Several: **Later** |
 | 4 | What matters most when the computer can't keep up? | Sound and recording above all else. | The display degrades first. Neither audio nor recording may be made to wait for the display. A slow disk must not stall audio. | Audio: MVP. Recording: **Later** |
-| 5 | How lively is the waterfall? | User-adjustable for weak machines. Default 30 fps. Saved as a config setting. | Confirms the existing `fft_rate = 30` key as user-adjustable and persisted. No second key is needed. | See open question D |
+| 5 | How lively is the waterfall? | User-adjustable for weak machines. Default 30 fps. Saved as a config setting. | Confirms the existing `fft_rate = 30` key as user-adjustable and persisted. No second key is needed. | MVP: set in the settings panel (H) |
 | 6 | One processing thread or several? | If several threads help low-end multi-core devices, that should be the goal. | The pipeline stages must be able to run on separate threads. | Design: MVP |
 | 7 | When to split? | Let the user choose in the UI settings panel, default 1. Later: whichever is best. | See "Threading" below. | Setting: **Later** |
 | 8 | How does each consumer get its own copy? | "Research what other SDR programs do." | **Confirmed:** one sample ring per consumer, as recommended from research; capture copies each block into every ring. See "Fan-out" below. | MVP |
@@ -159,15 +159,39 @@ Reconciled 2026-11-30. The "Said" column records what each document said before.
 | `ARCH_PLAN.md` §12.3, `CLAUDE.md` §13.4 | Spectrum placement and rate open | Separate consumer; adjustable, default 30 |
 | `CLAUDE.md` §1, `GUI_PLAN.md` §6 | Oldest Intel target is Sandy/Ivy Bridge (HD 2000/3000) | Floor is older: 2010 Arrandale |
 
-## Open questions for the MVP
+## MVP feature decisions
 
-| | Question | Suggested answer |
-|---|---|---|
-| A | Broadcast (wide) FM, narrow FM, or both? | Wide first, then narrow. Narrow FM wants squelch. |
-| B | De-emphasis default: 50 µs or 75 µs? | A setting; default by where you live. |
-| C | Stereo or RDS in the MVP? | No. |
-| D | Spectrum and waterfall in the MVP? Click-to-tune? | Spectrum and waterfall yes, click-to-tune later. |
-| E | Gain controls and other device settings? | Manual slider over the tuner's steps, automatic toggle, frequency (PPM) correction. Bias tee later. |
-| F | RTL-SDR driver: C `librtlsdr` binding or pure Rust? | C binding as the more proven. Check each crate's license: `deny.toml` allows GPL-2.0-or-later but not MPL-2.0. |
-| G | Use the first RTL-SDR found, or show a picker? | Use the only one; show a picker if there are several. |
-| H | Settings panel for threads and frame rate in the MVP? | No, config file first. |
+| | Question | Answer | What it means |
+|---|---|---|---|
+| A | Broadcast FM, narrow FM, or both? | Both. | Wide and narrow FM demodulators. |
+| B | De-emphasis? | User-configurable. | The existing `de_emphasis` key; also exposed to the user. |
+| C | Stereo or RDS? | Not yet. | Mono audio, no RDS. |
+| D | Spectrum and waterfall? Click-to-tune? | Both displays. Click-to-tune later. The user must be able to tune now by adjusting the center frequency, or where the VFO sits on the spectrum/waterfall. | Show the VFO's position on both displays. Center frequency and VFO frequency are both adjustable. |
+| E | Gain and other device settings? | Gain slider and automatic gain checkboxes. Something like SDR++'s IQ correction may be needed; to be seen. | Read as tuner AGC and RTL AGC checkboxes. IQ correction is not in scope yet. |
+| F | Which RTL-SDR driver? | Use the installed one if possible. | Link to the system `librtlsdr` through a binding. See "RTL-SDR driver". |
+| G | Single radio: use automatically? | Yes. | Picker only when several are found. |
+| I | How does tuning work? | Typed frequency, and up/down steps with a selectable step size. The mouse scroll wheel should also step. | Keyboard and scroll wheel both drive the same step. |
+| J | Audio controls? | Volume and mute, system default output. Keep it basic. | No output device picker in the MVP. |
+
+## RTL-SDR driver
+
+Use the system's `librtlsdr` rather than implementing a driver. Checked on the development machine
+(2026-11-30): `rtl-sdr` 2.0.3 is installed with its header, pkg-config file, udev rules and kernel
+module blacklist.
+
+- License: the library's source headers say GPL version 2 or any later version, which works with
+  this project's GPL-3.0-only. The Arch package metadata says `GPL-2.0-only`; the headers differ.
+- Candidate bindings: `rtlsdr_sys` (low level) and `rtlsdr_mt` (a wrapper on it), both declared
+  `GPL-2.0+`, last updated 2018 and 2022. Neither has been built against 2.0.3 yet, and
+  `cargo deny` has not checked them.
+- `rtlsdr_sys` finds the library with pkg-config. Windows provisioning is still to be worked out.
+
+## Last MVP answers
+
+| | Question | Answer | What it means |
+|---|---|---|---|
+| H | Settings panel for the frame rate? | Add one. | The MVP has a settings panel where the frame rate can be changed. It is saved to the config (`fft_rate`). |
+| K | Squelch for narrow FM? | Not yet. | Narrow FM plays continuously, including noise between transmissions. |
+| L | Frequency (PPM) correction? | Not needed yet. | No control in the MVP. It remains a device setting when added. |
+
+No MVP questions are open.

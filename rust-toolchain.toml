@@ -12,7 +12,7 @@
 # machine drifting to whatever the channel happened to be.
 #
 # This is the compiler the project is developed and tested against. It is
-# deliberately ahead of `rust-version` in Cargo.toml (the MSRV, 1.85.0):
+# deliberately ahead of `rust-version` in Cargo.toml (the MSRV, 1.95.0):
 # the MSRV is the oldest compiler the code must build on, while this is the
 # one we actually use. A newer toolchain may add lints that the MSRV build
 # does not, so CI runs both.

@@ -12,6 +12,7 @@ Read the plan docs when a decision matters. They live in `docs/` at the repo roo
 - [`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md) — proposed linters, gates, and repo hygiene (proposal; not yet applied).
 - [`CONFIG_ARCH_DECISIONS.md`](./docs/CONFIG_ARCH_DECISIONS.md) — settled decisions: config, presets, sessions, persistence.
 - [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) — settled decisions: threading, buffering, VFOs, minimum spec, MVP scope.
+- [`MVP_PLAN.md`](./docs/MVP_PLAN.md) — draft build order for the first working version.
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says
 "decide X," this file says "until decided, do Y." When a plan doc has decided something, this file
@@ -182,7 +183,7 @@ rationale for each one — read it before changing any of them.
 
 | File | What it controls |
 |---|---|
-| `rust-toolchain.toml` | The pinned compiler version and the components (rustfmt, clippy). Pinned to `1.100.1` — deliberately ahead of the `1.85.0` MSRV in `Cargo.toml`, which CI checks separately. |
+| `rust-toolchain.toml` | The pinned compiler version and the components (rustfmt, clippy). Pinned to `1.100.1` — deliberately ahead of the `1.95.0` MSRV in `Cargo.toml`, which CI checks separately. |
 | `Cargo.toml` `[lints.*]` | The lint policy: `rust`, `rustdoc`, and `clippy` groups, plus the explicit `allow` list for noisy pedantic lints. Package-level today; moves to `[workspace.lints]` when the crates land. |
 | `rustfmt.toml` | Formatting. Stable options only — a nightly-only option is silently ignored by the stable gate. |
 | `clippy.toml` | Clippy thresholds (`msrv`, complexity, size limits) and `disallowed-methods`. Clippy rejects unknown keys, so this file is validated on every run. |
@@ -1179,7 +1180,7 @@ the other's result:
 3. `cargo build --workspace --release` — optimized compile check.
 
 **`msrv` (ubuntu-latest)** — `cargo build --workspace --all-targets` with the
-`rust-version` toolchain (1.85.0). The pinned toolchain is deliberately newer, so this is
+`rust-version` toolchain (1.95.0). The pinned toolchain is deliberately newer, so this is
 the only thing that catches a change that breaks the MSRV — e.g. using an API stabilized
 after it. Keep this version in step with the `rust-version` field in `Cargo.toml`.
 

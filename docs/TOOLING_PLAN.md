@@ -80,7 +80,7 @@ diverged from this plan" note at the top.
 | # | Item | Why |
 |---|---|---|
 | 1 | `rust-toolchain.toml` pinning the channel + components | Reproducible toolchain for every contributor and CI job |
-| 2 | `rust-version = "1.85.0"` in `Cargo.toml` | Edition-2024 floor; verified 1.85.0 and 1.88.0 both build this repo |
+| 2 | `rust-version = "1.95.0"` in `Cargo.toml` | Needed by `slint` 1.19.1; was 1.85.0, the edition-2024 floor |
 | 3 | `[workspace.lints]` with a modest, verified lint set | Makes the lint policy declarative and consistent across crates |
 | 4 | Stable-only `rustfmt.toml` | Pins formatting so `cargo fmt --check` is meaningful |
 | 5 | `.gitattributes` with `* text=auto` | Locks in the existing CRLF-worktree/LF-index norm; stops CRLF blobs entering the index (§6) |
@@ -152,9 +152,8 @@ document for what that cost here). **Recommendation: pin an exact version** —
 currently `channel = "1.100.1"` — and let CI enforce the policy. Bump the pin
 deliberately, in a commit, so the change is visible in the history.
 
-**MSRV:** `rust-version = "1.85.0"` — the edition-2024 floor. Verified: `cargo +1.85.0
-build`, `cargo +1.85.0 build --all-targets`, and `cargo +1.85.0 clippy --all-targets
--- -D warnings` all succeed on this repo.
+**MSRV:** `rust-version = "1.95.0"`, raised from 1.85.0 on 2026-11-30 because the planned `slint`
+1.19.1 needs 1.95 (see [MVP_PLAN.md](./MVP_PLAN.md)). Not yet verified with a 1.95.0 toolchain.
 
 > **The MSRV and the pinned toolchain are deliberately different.** `rust-version`
 > is the oldest compiler the code must build on; `rust-toolchain.toml` is the one we
@@ -163,10 +162,10 @@ build`, `cargo +1.85.0 build --all-targets`, and `cargo +1.85.0 clippy --all-tar
 > job is what catches that, since nothing else would.
 
 > **What `rust-version` does and does not do.** It guides Cargo's *dependency
-> resolution* (Cargo will prefer dependency versions that still support 1.85.0) and
+> resolution* (Cargo will prefer dependency versions that still support 1.95.0) and
 > is what `cargo-msrv` reports against. It does **not** stop a contributor from
 > building with a newer compiler on their own — for that, CI's `msrv` job installs
-> the 1.85.0 toolchain explicitly.
+> the 1.95.0 toolchain explicitly.
 
 ---
 
@@ -284,7 +283,7 @@ setting for this project:
 
 ```toml
 # clippy.toml — workspace root
-msrv = "1.85.0"
+msrv = "1.95.0"
 cognitive-complexity-threshold = 30
 too-many-lines-threshold = 150
 too-many-arguments-threshold = 8
@@ -1077,7 +1076,7 @@ jobs:
       # the `rust-version` field in Cargo.toml.
       - uses: dtolnay/rust-toolchain@v1
         with:
-          toolchain: 1.85.0
+          toolchain: 1.95.0
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@v2.9.3
@@ -1090,7 +1089,7 @@ jobs:
 
       # The lint gate runs on the pinned toolchain (1.100.1), which may accept
       # code the MSRV rejects -- a newer compiler can suggest an API that does
-      # not exist in 1.85.0. Running the lint gate here too catches that.
+      # not exist in 1.95.0. Running the lint gate here too catches that.
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
@@ -1123,10 +1122,10 @@ Notes on the design:
   `stable` there would run a different compiler than local builds, and rustfmt output
   genuinely differs between versions -- so `cargo fmt --check` could fail only in CI.
 
-- **The `msrv` job builds with the `rust-version` toolchain** (1.85.0), separately from
+- **The `msrv` job builds with the `rust-version` toolchain** (1.95.0), separately from
   the pinned 1.100.1. Without it, nothing would catch a change that breaks the MSRV.
   It runs the lint gate too, not just the build: a newer compiler can suggest an
-  API that does not exist in 1.85.0, which only the MSRV build would reject.
+  API that does not exist in 1.95.0, which only the MSRV build would reject.
   (Verified: rustfmt 1.85.0 and 1.100.1 produce identical output on this repo,
   so the `fmt --check` step is safe on both.)
 

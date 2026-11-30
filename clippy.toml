@@ -7,8 +7,8 @@
 # Docs: https://rust-lang.github.io/rust-clippy/configuration.html
 
 # The MSRV promised in Cargo.toml's `rust-version`. Clippy uses this to decide
-# which lints are applicable (e.g. whether a suggested API exists in 1.85).
-msrv = "1.85.0"
+# which lints are applicable (e.g. whether a suggested API exists in 1.95).
+msrv = "1.95.0"
 
 # Complexity thresholds. The defaults are low enough that legitimate DSP code
 # (a demodulator with several branches, a windowing function) trips them.

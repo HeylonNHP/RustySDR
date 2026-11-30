@@ -2,7 +2,7 @@
 name = "RustySDR"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85.0"
+rust-version = "1.95.0"
 license = "GPL-3.0-only"
 description = "Software-defined radio receiver with a cross-platform GUI, built to run on low-end hardware"
 repository = "https://github.com/HeylonNHP/RustySDR"

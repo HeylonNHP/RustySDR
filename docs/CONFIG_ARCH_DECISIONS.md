@@ -405,3 +405,82 @@ port = 7356
 ---
 
 *These decisions are settled. File: `docs/CONFIG_ARCH_DECISIONS.md`. Next: implement the config loader + `config.toml`/`bookmarks.toml`/`bandplans/<name>.toml`/`presets/<name>.toml` layout, with version check + migration hook + geometry validation on restore, and a "save current state as preset/config" affordance.*
+
+## 16. Proposed: where the config code lives (2026-11-30, not yet approved)
+
+**A separate `settings` library crate that only the binary depends on.**
+
+```
+RustySDR (binary) ──> settings ──> messages
+        ├───────────> engine ────> messages
+        └───────────> ui ────────> messages
+```
+
+| Crate | Holds | Never holds |
+|---|---|---|
+| `messages` | Typed values (`Frequency`, `SampleRate`, `Gain`, `DemodMode`, `DeEmphasis`, `VfoId`, window geometry), `Command`, `Event` | serde, TOML, file access |
+| `settings` | File format and key spellings, loading, saving, migration, directory choice | engine or GUI code |
+| `engine`, `ui` | The typed settings each one needs at runtime | file access, a dependency on `settings` |
+| binary | Loads, converts, wires the parts together, writes saves | radio, DSP or GUI logic |
+
+`engine` and `ui` keep their existing rule of never depending on each other.
+
+### Practices
+
+- **Convert once, at the edge.** Only `settings` sees strings such as `"fm_w"`. Everything else gets
+  checked types. Device settings and VFO settings are separate types.
+- **A bad value costs one field.** It is replaced by the default with a warning, and is not written
+  back. A file that cannot be parsed gives all defaults and is not overwritten.
+- **Save one setting, not the file.** Edit the one key with `toml_edit` (0.22, already locked through
+  `toml`), keeping comments and unknown keys, then replace the file atomically. A newer-version file
+  is not written to.
+- **Migrate the document before typing it**, so renamed keys are still there.
+- **Pass inputs in.** Directory choice takes the command line, environment and platform as arguments,
+  so it can be tested without changing the process environment.
+- **Named errors** with `thiserror`, carrying the path. Warnings are data, logged by the binary.
+
+### Saving from the settings panel
+
+1. `ui` sends a `Command` so the frame rate changes at once.
+2. `ui` also sends a save request, naming the setting and not the TOML key, on a channel the binary
+   passed in.
+3. A thread in the binary receives it and asks `settings` to write that key.
+4. A failure is logged and shown to the user.
+
+### Phases
+
+Each keeps the build and tests passing.
+
+1. **Workspace and move.** Add the crates and move the config code into `settings` with no behaviour
+   change. The `--config-dir` test moves to the root's `tests/`. Set `publish = false` on members,
+   inherit `rust-version`, license and lints, and extend the CI dependency check and spelling paths.
+2. **Correctness fixes**, each with a test: reject preset names that leave the presets folder; treat
+   a missing `[meta]` as version 1; treat an empty `RUSTYSDR_CONFIG_DIR` as unset; do not let one bad
+   value stop startup.
+3. **Typed values**, added as each MVP step first needs them. A test must still prove every key in
+   the example config is read.
+4. **Saving** (MVP step 7e): the `toml_edit` store for frame rate and window geometry, document
+   migration, and a first run that writes the commented example. Window geometry checking moves to
+   `ui`.
+
+### Alternatives not chosen
+
+| Alternative | Why not |
+|---|---|
+| Config types in `messages`, file access in the binary | Puts the file format into the protocol. Integration tests cannot import binary code, so it would need a library anyway. |
+| Keep the library in the root package | The closest alternative. Once the root depends on `engine` and `ui`, testing config would also build the GUI, audio and radio libraries. |
+| Each crate reads its own settings | Saving and migration need the whole file. |
+
+The cost is one more crate with one user, and conversion code between file values and typed values.
+
+### Defects noticed during this review
+
+Found by reading, not run. Phase 2 and 4 cover the first group.
+
+- Preset names are not checked: `../config` would overwrite or delete `config.toml`.
+- A file with no `[meta]` is treated as the current version, so it would never be migrated.
+- One invalid value stops the whole load; there are no range checks (`fft_rate = 0` is accepted).
+- Saving drops comments and unknown keys and is not atomic.
+
+Also noted, not yet scheduled: one bad preset or band plan aborts the whole list; a partial
+`geometry` table fails the load; bookmark saving has the same problems as config saving.

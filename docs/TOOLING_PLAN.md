@@ -1097,6 +1097,10 @@ jobs:
     name: gitleaks
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Permissions can be set per job, not per step.
+    permissions:
+      contents: read
+      pull-requests: write
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -1111,9 +1115,6 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: "true"
           # Only required for Organization accounts, not personal ones.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
-        permissions:
-          contents: read
-          pull-requests: write
 ```
 
 Notes on the design:

@@ -32,9 +32,14 @@ pub struct ScreenRect {
 }
 
 impl ScreenRect {
-    pub fn rect(&self) -> Rect {
-        Rect::new(self.x, self.y, self.width as i32, self.height as i32)
+    fn rect(self) -> Rect {
+        Rect::new(self.x, self.y, to_i32(self.width), to_i32(self.height))
     }
+}
+
+/// Convert a size to a signed coordinate, saturating rather than wrapping.
+fn to_i32(value: u32) -> i32 {
+    i32::try_from(value).unwrap_or(i32::MAX)
 }
 
 /// A rectangle (manual, to avoid an extra dependency).
@@ -50,16 +55,30 @@ impl Rect {
     fn new(x: i32, y: i32, w: i32, h: i32) -> Self {
         Self { x, y, w, h }
     }
-    fn left(&self) -> i32 { self.x }
-    fn right(&self) -> i32 { self.x + self.w }
-    fn top(&self) -> i32 { self.y }
-    fn bottom(&self) -> i32 { self.y + self.h }
-    fn intersects(&self, other: &Rect) -> bool {
-        self.left() < other.right() && self.right() > other.left()
-            && self.top() < other.bottom() && self.bottom() > other.top()
+    fn left(self) -> i32 {
+        self.x
     }
-    fn width(&self) -> i32 { self.w }
-    fn height(&self) -> i32 { self.h }
+    fn right(self) -> i32 {
+        self.x.saturating_add(self.w)
+    }
+    fn top(self) -> i32 {
+        self.y
+    }
+    fn bottom(self) -> i32 {
+        self.y.saturating_add(self.h)
+    }
+    fn intersects(self, other: Rect) -> bool {
+        self.left() < other.right()
+            && self.right() > other.left()
+            && self.top() < other.bottom()
+            && self.bottom() > other.top()
+    }
+    fn width(self) -> i32 {
+        self.w
+    }
+    fn height(self) -> i32 {
+        self.h
+    }
 }
 
 /// Validate and (if needed) correct window geometry against the available screens.
@@ -73,21 +92,21 @@ pub fn validate_geometry(geom: &WindowGeometry, screens: &[ScreenRect]) -> Windo
     if screens.is_empty() {
         return geom.clone();
     }
-    let geom_rect = Rect::new(geom.x, geom.y, geom.width as i32, geom.height as i32);
+    let geom_rect = Rect::new(geom.x, geom.y, to_i32(geom.width), to_i32(geom.height));
     for screen in screens {
-        if geom_rect.intersects(&screen.rect()) {
-            return clamp_to_screen(geom, &screen.rect());
+        if geom_rect.intersects(screen.rect()) {
+            return clamp_to_screen(geom, screen.rect());
         }
     }
     // Not on any screen — center on the first screen.
-    center_on_screen(geom, &screens[0].rect())
+    center_on_screen(geom, screens[0].rect())
 }
 
-fn clamp_to_screen(geom: &WindowGeometry, screen: &Rect) -> WindowGeometry {
+fn clamp_to_screen(geom: &WindowGeometry, screen: Rect) -> WindowGeometry {
     let mut g = geom.clone();
     // Clamp position so the window is within the screen.
-    let max_x = screen.right() - g.width as i32;
-    let max_y = screen.bottom() - g.height as i32;
+    let max_x = screen.right() - to_i32(g.width);
+    let max_y = screen.bottom() - to_i32(g.height);
     if g.x < screen.left() {
         g.x = screen.left();
     } else if g.x > max_x {
@@ -99,31 +118,26 @@ fn clamp_to_screen(geom: &WindowGeometry, screen: &Rect) -> WindowGeometry {
         g.y = max_y;
     }
     // If the window is larger than the screen, shrink it.
-    if g.width as i32 > screen.width() {
+    if to_i32(g.width) > screen.width() {
         g.width = screen.width() as u32;
     }
-    if g.height as i32 > screen.height() {
+    if to_i32(g.height) > screen.height() {
         g.height = screen.height() as u32;
     }
     // Re-clamp position after possible resize.
-    let max_x = screen.right() - g.width as i32;
-    let max_y = screen.bottom() - g.height as i32;
+    let max_x = screen.right() - to_i32(g.width);
+    let max_y = screen.bottom() - to_i32(g.height);
     g.x = g.x.max(screen.left()).min(max_x);
     g.y = g.y.max(screen.top()).min(max_y);
     g
 }
 
-fn center_on_screen(geom: &WindowGeometry, screen: &Rect) -> WindowGeometry {
+fn center_on_screen(geom: &WindowGeometry, screen: Rect) -> WindowGeometry {
     let cx = screen.left() + (screen.right() - screen.left()) / 2;
     let cy = screen.top() + (screen.bottom() - screen.top()) / 2;
     let mut g = geom.clone();
-    g.x = cx - (g.width as i32 / 2);
-    g.y = cy - (g.height as i32 / 2);
+    g.x = cx - (to_i32(g.width) / 2);
+    g.y = cy - (to_i32(g.height) / 2);
     // Clamp to screen (in case centering puts it off one edge — unlikely but safe).
     clamp_to_screen(&g, screen)
-}
-
-impl Rect {
-    fn width(&self) -> i32 { self.w }
-    fn height(&self) -> i32 { self.h }
 }

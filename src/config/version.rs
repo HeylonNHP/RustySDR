@@ -9,20 +9,20 @@ pub const CURRENT_VERSION: u32 = 1;
 ///   2 => migrate_v1_to_v2(config),
 ///   3 => migrate_v2_to_v3(config),
 ///   ...
-pub fn migrate(config: &mut crate::Config) {
+pub fn migrate(config: &mut super::Config) {
     let mut v = config.meta.version;
     while v < CURRENT_VERSION {
         v += 1;
-        match v {
-            2 => migrate_v1_to_v2(config),
-            _ => {} // future migrations go here
+        // Future migrations are added here, one per version.
+        if v == 2 {
+            migrate_v1_to_v2(config);
         }
     }
     config.meta.version = CURRENT_VERSION;
 }
 
 /// v1 -> v2: example migration (no-op for now; placeholder for when we change keys).
-fn migrate_v1_to_v2(config: &mut crate::Config) {
+fn migrate_v1_to_v2(_config: &mut super::Config) {
     // Example: rename a key, set a new default, etc.
     // No-op for now.
 }

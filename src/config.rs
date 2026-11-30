@@ -11,7 +11,7 @@
 //!   Windows: %APPDATA%\RustySDR\
 //!   macOS:   ~/Library/Application Support/RustySDR/
 //!
-//! Format: TOML, schema-less (tolerate unknown keys), versioned ([meta] version),
+//! Format: TOML, schema-less (tolerate unknown keys), versioned (`[meta] version`),
 //!         with migration code per version transition.
 //!
 //! Session state (live freq/demod/gain/filter/squelch/pipeline) is NOT persisted at exit.
@@ -45,7 +45,7 @@ impl std::fmt::Display for ConfigError {
             ConfigError::TomlSer(e) => write!(f, "TOML serialize error: {e}"),
             ConfigError::OldVersion { found, current } => {
                 write!(f, "config version {found} is too old (current: {current})")
-            }
+            },
             ConfigError::NotFound(p) => write!(f, "config file not found: {p}"),
         }
     }
@@ -56,6 +56,12 @@ impl std::error::Error for ConfigError {}
 impl From<std::io::Error> for ConfigError {
     fn from(e: std::io::Error) -> Self {
         ConfigError::Io(e)
+    }
+}
+
+impl From<toml::ser::Error> for ConfigError {
+    fn from(e: toml::ser::Error) -> Self {
+        ConfigError::TomlSer(e)
     }
 }
 
@@ -117,11 +123,11 @@ pub struct DeviceConfig {
     #[serde(default = "sample_rate_default")]
     pub sample_rate: f64,
     /// Default device-side gain (dB). Live gain is session state.
-    #[serde(default = "device_gain_dB_default")]
-    pub device_gain_dB: f64,
+    #[serde(rename = "device_gain_dB", default = "device_gain_db_default")]
+    pub device_gain_db: f64,
     /// Default channel/DSP-side gain (dB). Live gain is session state.
-    #[serde(default = "channel_gain_dB_default")]
-    pub channel_gain_dB: f64,
+    #[serde(rename = "channel_gain_dB", default = "channel_gain_db_default")]
+    pub channel_gain_db: f64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,10 +146,10 @@ fn default_device_type_default() -> String {
 fn sample_rate_default() -> f64 {
     2_048_000.0
 }
-fn device_gain_dB_default() -> f64 {
+fn device_gain_db_default() -> f64 {
     20.0
 }
-fn channel_gain_dB_default() -> f64 {
+fn channel_gain_db_default() -> f64 {
     0.0
 }
 
@@ -153,8 +159,8 @@ impl Default for DeviceConfig {
             devices: vec![],
             default_device_type: default_device_type_default(),
             sample_rate: sample_rate_default(),
-            device_gain_dB: device_gain_dB_default(),
-            channel_gain_dB: channel_gain_dB_default(),
+            device_gain_db: device_gain_db_default(),
+            channel_gain_db: channel_gain_db_default(),
         }
     }
 }
@@ -182,15 +188,33 @@ pub struct SpectrumConfig {
     pub zoom_model: String,
 }
 
-fn spectrum_fft_size_default() -> u32 { 2048 }
-fn spectrum_fft_rate_default() -> u32 { 30 }
-fn spectrum_fft_window_default() -> String { "hann".into() }
-fn spectrum_fft_height_default() -> u32 { 256 }
-fn spectrum_peak_hold_default() -> u32 { 3 }
-fn spectrum_spectrum_averaging_default() -> u32 { 5 }
-fn spectrum_waterfall_history_default() -> u32 { 200 }
-fn spectrum_color_map_default() -> String { "default".into() }
-fn spectrum_zoom_model_default() -> String { "dynamic_fft".into() }
+fn spectrum_fft_size_default() -> u32 {
+    2048
+}
+fn spectrum_fft_rate_default() -> u32 {
+    30
+}
+fn spectrum_fft_window_default() -> String {
+    "hann".into()
+}
+fn spectrum_fft_height_default() -> u32 {
+    256
+}
+fn spectrum_peak_hold_default() -> u32 {
+    3
+}
+fn spectrum_spectrum_averaging_default() -> u32 {
+    5
+}
+fn spectrum_waterfall_history_default() -> u32 {
+    200
+}
+fn spectrum_color_map_default() -> String {
+    "default".into()
+}
+fn spectrum_zoom_model_default() -> String {
+    "dynamic_fft".into()
+}
 
 impl Default for SpectrumConfig {
     fn default() -> Self {
@@ -230,12 +254,24 @@ pub struct DemodConfig {
     pub audio_output: String,
 }
 
-fn demod_default_mode_default() -> String { "fm_w".into() }
-fn demod_default_bandwidth_default() -> f64 { 200_000.0 }
-fn demod_default_squelch_default() -> f64 { -60.0 }
-fn demod_de_emphasis_default() -> String { "50us".into() }
-fn demod_default_volume_default() -> f64 { 0.8 }
-fn demod_default_audio_output_default() -> String { "default".into() }
+fn demod_default_mode_default() -> String {
+    "fm_w".into()
+}
+fn demod_default_bandwidth_default() -> f64 {
+    200_000.0
+}
+fn demod_default_squelch_default() -> f64 {
+    -60.0
+}
+fn demod_de_emphasis_default() -> String {
+    "50us".into()
+}
+fn demod_default_volume_default() -> f64 {
+    0.8
+}
+fn demod_default_audio_output_default() -> String {
+    "default".into()
+}
 
 impl Default for DemodConfig {
     fn default() -> Self {
@@ -268,10 +304,18 @@ pub struct RecordingConfig {
     pub seq_width: u32,
 }
 
-fn recording_folder_default() -> String { "recordings".into() }
-fn recording_template_default() -> String { "{date}_{time}_{freq}_{mode}_{seq}".into() }
-fn recording_min_duration_default() -> f64 { 2.0 }
-fn recording_seq_width_default() -> u32 { 3 }
+fn recording_folder_default() -> String {
+    "recordings".into()
+}
+fn recording_template_default() -> String {
+    "{date}_{time}_{freq}_{mode}_{seq}".into()
+}
+fn recording_min_duration_default() -> f64 {
+    2.0
+}
+fn recording_seq_width_default() -> u32 {
+    3
+}
 
 impl Default for RecordingConfig {
     fn default() -> Self {
@@ -305,13 +349,27 @@ pub struct UiConfig {
     pub panel_layout: String,
 }
 
-fn ui_theme_default() -> String { "dark".into() }
-fn ui_show_menu_default() -> bool { true }
-fn ui_show_waterfall_default() -> bool { true }
-fn ui_fullscreen_default() -> bool { false }
-fn ui_maximized_default() -> bool { false }
-fn ui_geometry_default() -> geometry::WindowGeometry { geometry::WindowGeometry::default() }
-fn ui_panel_layout_default() -> String { "default".into() }
+fn ui_theme_default() -> String {
+    "dark".into()
+}
+fn ui_show_menu_default() -> bool {
+    true
+}
+fn ui_show_waterfall_default() -> bool {
+    true
+}
+fn ui_fullscreen_default() -> bool {
+    false
+}
+fn ui_maximized_default() -> bool {
+    false
+}
+fn ui_geometry_default() -> geometry::WindowGeometry {
+    geometry::WindowGeometry::default()
+}
+fn ui_panel_layout_default() -> String {
+    "default".into()
+}
 
 impl Default for UiConfig {
     fn default() -> Self {
@@ -336,8 +394,12 @@ pub struct RemoteControlConfig {
     pub port: u16,
 }
 
-fn remote_control_enabled_default() -> bool { false }
-fn remote_control_port_default() -> u16 { 7356 }
+fn remote_control_enabled_default() -> bool {
+    false
+}
+fn remote_control_port_default() -> u16 {
+    7356
+}
 
 impl Default for RemoteControlConfig {
     fn default() -> Self {
@@ -351,7 +413,9 @@ impl Default for RemoteControlConfig {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            meta: Meta { version: version::CURRENT_VERSION },
+            meta: Meta {
+                version: version::CURRENT_VERSION,
+            },
             device: DeviceConfig::default(),
             spectrum: SpectrumConfig::default(),
             demod: DemodConfig::default(),
@@ -364,8 +428,12 @@ impl Default for Config {
     }
 }
 
-fn bookmarks_file_default() -> String { "bookmarks.toml".into() }
-fn presets_dir_default() -> String { "presets".into() }
+fn bookmarks_file_default() -> String {
+    "bookmarks.toml".into()
+}
+fn presets_dir_default() -> String {
+    "presets".into()
+}
 
 // ---- public API ----
 
@@ -399,7 +467,7 @@ pub fn config_dir(cli_override: Option<&Path>) -> PathBuf {
 pub fn load_or_create(config_dir: &Path) -> Result<Config, ConfigError> {
     let path = config_dir.join("config.toml");
     if path.exists() {
-    let mut conf = load_config_file(&path)?;
+        let mut conf = load_config_file(&path)?;
         version::migrate(&mut conf);
         Ok(conf)
     } else {

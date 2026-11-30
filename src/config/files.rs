@@ -1,12 +1,12 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use super::ConfigError;
+use super::{Config, ConfigError};
 
 // ---- bookmarks ----
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct BookmarksFile {
     #[serde(default)]
     pub bookmarks: Vec<Bookmark>,
@@ -29,14 +29,8 @@ pub struct Bookmark {
     pub squelch: Option<f64>,
 }
 
-impl Default for BookmarksFile {
-    fn default() -> Self {
-        Self { bookmarks: vec![] }
-    }
-}
-
 /// Load bookmarks. Returns an empty list if the file doesn't exist.
-pub fn load_bookmarks(dir: &Path, cfg: &crate::Config) -> Result<BookmarksFile, ConfigError> {
+pub fn load_bookmarks(dir: &Path, cfg: &Config) -> Result<BookmarksFile, ConfigError> {
     let path = dir.join(&cfg.bookmarks_file);
     if !path.exists() {
         return Ok(BookmarksFile::default());
@@ -47,7 +41,11 @@ pub fn load_bookmarks(dir: &Path, cfg: &crate::Config) -> Result<BookmarksFile, 
 }
 
 /// Save bookmarks.
-pub fn save_bookmarks(dir: &Path, cfg: &crate::Config, bookmarks: &BookmarksFile) -> Result<(), ConfigError> {
+pub fn save_bookmarks(
+    dir: &Path,
+    cfg: &Config,
+    bookmarks: &BookmarksFile,
+) -> Result<(), ConfigError> {
     let path = dir.join(&cfg.bookmarks_file);
     let text = toml::to_string_pretty(bookmarks)?;
     std::fs::write(path, text)?;
@@ -67,8 +65,8 @@ pub struct BandPlanFile {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BandPlanRange {
     pub label: String,
-    pub center: f64,  // Hz
-    pub span: f64,    // Hz
+    pub center: f64, // Hz
+    pub span: f64,   // Hz
 }
 
 /// Load band plans from bandplans/ (one file per plan).
@@ -108,13 +106,15 @@ pub struct Preset {
     pub freq: f64,
     pub mode: String,
     pub bandwidth: f64,
-    pub gain: f64,
+    /// Device-wide, so optional: it would affect every VFO.
+    #[serde(default)]
+    pub gain: Option<f64>,
     pub filter: f64,
     pub squelch: f64,
 }
 
 /// Load presets from presets/ (one file per preset).
-pub fn load_presets(dir: &Path, cfg: &crate::Config) -> Result<Vec<PresetFile>, ConfigError> {
+pub fn load_presets(dir: &Path, cfg: &Config) -> Result<Vec<PresetFile>, ConfigError> {
     let pdir = dir.join(&cfg.presets_dir);
     if !pdir.exists() {
         return Ok(vec![]);
@@ -136,20 +136,28 @@ pub fn load_presets(dir: &Path, cfg: &crate::Config) -> Result<Vec<PresetFile>, 
 }
 
 /// Save a single preset to its own file.
-pub fn save_preset(dir: &Path, cfg: &crate::Config, name: &str, preset: &Preset) -> Result<(), ConfigError> {
+pub fn save_preset(
+    dir: &Path,
+    cfg: &Config,
+    name: &str,
+    preset: &Preset,
+) -> Result<(), ConfigError> {
     let pdir = dir.join(&cfg.presets_dir);
     std::fs::create_dir_all(&pdir)?;
-    let path = pdir.join(format!("{}.toml", name));
-    let pf = PresetFile { name: name.to_string(), preset: preset.clone() };
+    let path = pdir.join(format!("{name}.toml"));
+    let pf = PresetFile {
+        name: name.to_string(),
+        preset: preset.clone(),
+    };
     let text = toml::to_string_pretty(&pf)?;
     std::fs::write(path, text)?;
     Ok(())
 }
 
 /// Delete a preset file.
-pub fn delete_preset(dir: &Path, cfg: &crate::Config, name: &str) -> Result<(), ConfigError> {
+pub fn delete_preset(dir: &Path, cfg: &Config, name: &str) -> Result<(), ConfigError> {
     let pdir = dir.join(&cfg.presets_dir);
-    let path = pdir.join(format!("{}.toml", name));
+    let path = pdir.join(format!("{name}.toml"));
     if path.exists() {
         std::fs::remove_file(path)?;
     }

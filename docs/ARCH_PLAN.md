@@ -4,15 +4,18 @@ This document exclusively tracks the application architecture: process topology,
 layout, the DSP pipeline, the device layer, how the sample stream fans out to multiple consumers,
 how the GUI consumes data, the audio output subsystem, state/config ownership, and where the
 other plan docs fit. It is a sibling of [`GUI_PLAN.md`](./GUI_PLAN.md), [`LOGGING_PLAN.md`](./LOGGING_PLAN.md),
-and complements [`CLAUDE.md`](./../CLAUDE.md). None of these decisions are implemented in code yet —
-they are decisions to resolve and then implement.
+and complements [`CLAUDE.md`](./../CLAUDE.md). Some of these decisions are now implemented in code —
+see [`HANDOFF.md`](./HANDOFF.md) for the current state — but the document still tracks the target
+architecture rather than the code as it stands.
 
 **Status:** research complete across three sub‑agents (DSP+GPU compute feasibility, real‑time audio
 in Rust, and open‑SDR architecture patterns from SDR++, SDRoxide, GNU Radio, CubicSDR, sdrangel,
 RustIQ, gui_sdr_gps_sim, nrsc5‑studio, sdrtop). **Architecture decided** — single‑process, modular
 crate workspace (RustIQ‑style engine/UI/messages split), CPU DSP with `realfft`/`rustfft` + `rubato`
 for SRC, `cpal` + `ringbuf` for audio, `tracing`‑structured logging with a typed message channel
-between engine and GUI. **Not yet in `Cargo.toml` or any code.** The primary driver is the same as
+between engine and GUI. **Being implemented in stages** — the workspace, the config layer, the
+protocol types and the signal sources exist; the DSP pipeline, audio output and GUI do not yet.
+The primary driver is the same as
 every other plan doc here: the app must be LLM‑debuggable, portable across the project's target
 hardware (2010 first-generation Core i and newer, Raspberry Pi 4/5, modern desktop), and efficient on weak silicon.
 

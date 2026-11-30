@@ -86,8 +86,10 @@ and CI checks it.
   License path is **decided: GPLv3** (see §13.1).
 - `docs/LOGGING_PLAN.md` — **tracing + tracing-subscriber (JSON, flattened) + tracing-appender
   (non-blocking rolling) + reload::Layer (runtime verbosity) + miette + tracing-error** is the
-  intended stack, not yet in `Cargo.toml`. NDJSON with stable field names, `trace_id` across all
-  threads, structured errors. See §10 for the rules you must follow once the stack is committed.
+  intended stack. `tracing` and `tracing-subscriber` are in `Cargo.toml` and the binary has a
+  basic stderr subscriber; the rest is not committed yet. NDJSON with stable field names,
+  `trace_id` across all threads, structured errors. See §10 for the rules you must follow once
+  the stack is committed.
 - `docs/ARCH_PLAN.md` — the architecture decisions above. §12 lists the questions (decided: DSP
   threading, FFT placement, fan-out; open: device scope, recorder scope, digital modes, slint widget
   richness, config format, remote/web). See §13 here.
@@ -907,8 +909,10 @@ realfft/rustfft + rubato for DSP, cpal + ringbuf + rubato for audio, tracing sta
 a dep that contradicts or duplicates those needs a reason.
 
 Per `docs/ARCH_PLAN.md` §14 / `CLAUDE.md` general principle: **don't add a dep before the decision it
-depends on is committed.** The DSP/audio/logging crates are decided in the plan docs but not yet in
+depends on is committed.** The DSP/audio crates are decided in the plan docs but not yet in
 `Cargo.toml`. Add them once the plan docs are committed as the source of truth, not before.
+(`tracing` and `tracing-subscriber` are the logging deps that are already in; see
+`docs/LOGGING_PLAN.md` for what is still outstanding.)
 
 ### 8.2 For new deps: check before adding
 
@@ -1327,13 +1331,17 @@ may affect the GUI framework decision (fall back in `docs/GUI_PLAN.md`'s decisio
 
 ### 13.9 Config file format and location
 
-**Status: open.** Per `docs/ARCH_PLAN.md` §12.8: TOML vs JSON, path on Windows/Linux, what's persisted
-(device, frequency, gain, mode, sample rate, window layout, log verbosity preference).
+**Status: decided** (`docs/CONFIG_ARCH_DECISIONS.md` §1–§3, §12, §16). TOML, one monolithic
+`config.toml` for the main config, with presets, bookmarks and band plans as separate files. The
+config directory is OS-conformant by default — Linux `~/.config/RustySDR/` (XDG), Windows
+`%APPDATA%\RustySDR\`, macOS `~/Library/Application Support/RustySDR/` — and can be overridden with
+`--config-dir <path>` or `RUSTYSDR_CONFIG_DIR` for a portable directory. The code lives in the
+`settings` crate, which only the binary depends on; `engine` and `ui` never touch files.
 
-- **Leaning:** TOML for human-editable config (it's the Rust-native choice via `toml` crate; persists
-  nicely). Path: platform-appropriate (e.g., `~/.config/rustysdr/` on Linux, `%APPDATA%/RustySDR/` on
-  Windows). Persist: device, frequency, gain, mode, sample rate, log verbosity preference. Window layout
-  is a nice-to-have for the first version.
+What is still open is the finer persistence work: saving without damaging the file (edit the one
+key with `toml_edit` rather than rewriting the file, keeping comments and unknown keys), range
+checks, and one invalid value costing only its own field. Those are listed under "Also
+outstanding" in `docs/HANDOFF.md`.
 
 ### 13.10 Remote/web deployment
 
@@ -1424,7 +1432,7 @@ pre-build.
 
 ### 14.8 Adding deps before decisions are committed
 
-Per §8: don't add a dep before the decision it depends on is committed. The DSP/audio/logging crates
+Per §8: don't add a dep before the decision it depends on is committed. The DSP/audio crates
 are decided in the plan docs but not yet in `Cargo.toml` — add them once the plan docs are committed as
 the source of truth. (The slint license question is resolved — GPLv3, §13.1 — so slint itself is no
 longer blocked; what remains is the backend configuration in `docs/GUI_PLAN.md` §6.)

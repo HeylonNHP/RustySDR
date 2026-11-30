@@ -8,8 +8,10 @@ decisions to resolve and then implement.
 
 **Status:** research complete. **Intended crate stack decided** — `tracing` + `tracing-subscriber`
 with JSON output (flattened), `tracing-appender` for non-blocking rolling files, `reload::Layer`
-for runtime verbosity, `miette` + `tracing-error` for enriched error reports. **Not yet in
-`Cargo.toml` or any code.** The primary driver of the logging design is a specific, unusual
+for runtime verbosity, `miette` + `tracing-error` for enriched error reports. **Partly in
+`Cargo.toml` now** — `tracing` and `tracing-subscriber` are dependencies, and the binary has a
+basic stderr subscriber; `tracing-appender`, `reload::Layer`, `miette` and `tracing-error` are
+not. The primary driver of the logging design is a specific, unusual
 goal: **the logs must be rich enough that an LLM, given them later, can reconstruct what
 happened and reason about a hard-to-fix bug (logic, DSP, rendering, async, etc.).** That
 shapes every choice below.

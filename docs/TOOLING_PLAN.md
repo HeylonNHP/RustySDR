@@ -53,20 +53,24 @@ Both are recorded here because the reasoning matters more than the change:
 |---|---|
 | `cargo fmt --check` | ✅ passes |
 | `cargo clippy --all-targets -- -D warnings` | ✅ passes |
-| `cargo test` | ✅ passes (0 tests — `src/main.rs` is still `Hello, world!`) |
+| `cargo test` | ✅ passes (25 tests across the workspace) |
 | `cargo build --release` | ✅ passes |
 | `cargo deny check licenses` | ⚠️ **not installed on this machine**; runs only 1 of 4 configured checks (§5) |
 
 Toolchain present: rustc/cargo 1.100.1 stable (edition 2024 native). Components installed:
 `clippy`, `rustfmt`, `rust-src`, `rust-docs`. **Not** installed: `llvm-tools-preview`,
 `miri`. rustup toolchains: `stable-msvc` (default), `stable-gnu`, `1.85.0-msvc`,
-`1.88.0-msvc`. Node 22.22.3, Python 3.14.4, uv 0.11.21 available; no pipx.
+`1.88.0-msvc`, `1.95.0-msvc`, `1.100.1-msvc`. Node 22.22.3, Python 3.14.4, uv 0.11.21
+available; no pipx.
 
-Absent: `.github/`, `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml`, `.gitattributes`,
-`.editorconfig`, `rust-version`, `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`.
+Absent: `CHANGELOG.md`, `CONTRIBUTING.md`, `SECURITY.md`.
 
-`.gitignore` contains only `/target`. The dependency set is empty; `Cargo.lock` is
-committed (correct — this is a binary).
+`.gitignore` contains `/target`, `.idea/` and `*.cu8`. The workspace has four crates
+(`messages`, `engine`, `ui`, `settings`) plus the binary; `Cargo.lock` is committed
+(correct — this is a binary).
+
+Radio support links against `librtlsdr`, so `cargo` commands need `--no-default-features`
+where that library is not installed — on Windows, for example.
 
 ---
 

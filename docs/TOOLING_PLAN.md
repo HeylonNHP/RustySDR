@@ -935,6 +935,7 @@ on:
   pull_request:
   workflow_dispatch:
 
+# Superseded runs on the same branch are pointless: cancel them.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -948,22 +949,24 @@ env:
 
 jobs:
   lint:
-    name: lint / deny
+    name: lint / deny / docs
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
+
       # Toolchain BEFORE rust-cache: the cache key hashes the installed rustc
-      # version, so the toolchain must exist when the key is computed. The
-      # action installs with --profile minimal, so rustfmt and clippy must
-      # both be requested explicitly.
+      # version, so the toolchain must be present when the key is computed. The
+      # action installs with --profile minimal, so rustfmt and clippy must both
+      # be requested explicitly.
       - uses: dtolnay/rust-toolchain@v1
         with:
-          # Must match rust-toolchain.toml (1.100.1), or CI runs a different
-          # compiler than local builds and `cargo fmt --check` could fail
-          # only in CI.
+          # Must match rust-toolchain.toml (1.100.1), or CI would run a
+          # different compiler than local builds -- and rustfmt output differs
+          # between versions, so `cargo fmt --check` could fail only in CI.
           toolchain: 1.100.1
           components: rustfmt, clippy
+
       # One Cargo workspace => one cache entry. Members share the root target/,
       # and rust-cache hashes the root Cargo.lock for the dep-graph half of the
       # cache key. Do NOT add a line per member.
@@ -972,15 +975,17 @@ jobs:
           workspaces: |
             . -> target
           cache-on-failure: "true"
+
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
-      # The crate boundary is enforced by the dependency graph, but Cargo
-      # permits a dev-dependency cycle -- so `engine` could legally dev-depend
-      # on `ui`. Check the graph explicitly (see §9.1).
+
+      # The crate boundary is enforced by the dependency graph, but Cargo permits
+      # a dev-dependency cycle -- so `engine` could legally dev-depend on `ui`.
+      # Check the graph explicitly. See docs/TOOLING_PLAN.md section 9.1.
       - name: Check engine does not depend on ui
         shell: bash
         run: |
-          cargo metadata --format-version 1 --no-deps | python -c "
+          cargo metadata --format-version 1 --no-deps | python3 -c "
           import sys, json
           meta = json.load(sys.stdin)
           pkgs = {p['name']: p for p in meta['packages']}
@@ -993,25 +998,32 @@ jobs:
               print('::error::engine must not depend on ui: ' + repr(bad))
               sys.exit(1)
           "
-      # Install the tools first: cargo-deny and typos come from
-      # taiki-e/install-action (note the name is `typos`; `typos-cli` is an
-      # alias). lychee is NOT in that action's tool list -- it ships as a
-      # GitHub release binary, installed below.
+
+      # Install the tools first. Note the names: taiki-e/install-action knows
+      # `typos` (alias `typos-cli`) but does NOT know `lychee` -- lychee ships as
+      # a GitHub release binary, installed below.
       - uses: taiki-e/install-action@v2.90.11
         with:
           tool: cargo-deny,typos
+
       - name: Install lychee
         shell: bash
         run: |
           LYCHEE_VERSION=0.24.2
+          mkdir -p "$HOME/.local/bin"
           curl -sSL "https://github.com/lycheeverse/lychee/releases/download/lychee-v${LYCHEE_VERSION}/lychee-x86_64-unknown-linux-gnu.tar.gz" \
-            | tar -xz -C /usr/local/bin lychee
+            | tar -xz -C "$HOME/.local/bin" lychee
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
           lychee --version
+
       - run: cargo fetch --locked
+
       # No argument => licenses + bans + advisories + sources all run.
       - run: cargo deny check
+
       - name: Spell check the docs
         run: typos CLAUDE.md README.md docs/ src/ Cargo.toml deny.toml
+
       # --offline keeps this to local files; --include-fragments validates the
       # cross-file #anchor links into ARCH_PLAN.md.
       - name: Check documentation links
@@ -1023,27 +1035,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
+
       - uses: dtolnay/rust-toolchain@v1
         with:
-          # Must match rust-toolchain.toml (1.100.1), or CI runs a different
-          # compiler than local builds and `cargo fmt --check` could fail
-          # only in CI.
+          # Must match rust-toolchain.toml (1.100.1), or CI would run a
+          # different compiler than local builds -- and rustfmt output differs
+          # between versions, so `cargo fmt --check` could fail only in CI.
           toolchain: 1.100.1
+
       - uses: Swatinem/rust-cache@v2.9.3
         with:
           workspaces: |
             . -> target
           cache-on-failure: "true"
+
       # --workspace is required: with a root package plus [workspace] members,
       # plain `cargo test` covers only the root crate.
       - run: cargo test --workspace --all-targets
+
       # --all-targets skips doctests.
       - run: cargo test --workspace --doc
+
       - run: cargo build --workspace --release
 
   msrv:
@@ -1071,6 +1088,12 @@ jobs:
 
       - run: cargo build --workspace --all-targets
 
+      # The lint gate runs on the pinned toolchain (1.100.1), which may accept
+      # code the MSRV rejects -- a newer compiler can suggest an API that does
+      # not exist in 1.85.0. Running the lint gate here too catches that.
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
   secrets:
     name: gitleaks
     runs-on: ubuntu-latest
@@ -1078,10 +1101,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
         with:
+          # Full history, so the scan can see commits.
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The action comments on the PR when it finds a leak, which needs
+          # pull-requests: write. Without it the scan still fails the job, but
+          # the comment silently fails too.
           GITLEAKS_ENABLE_COMMENTS: "true"
           # Only required for Organization accounts, not personal ones.
           GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
@@ -1098,6 +1125,10 @@ Notes on the design:
 
 - **The `msrv` job builds with the `rust-version` toolchain** (1.85.0), separately from
   the pinned 1.100.1. Without it, nothing would catch a change that breaks the MSRV.
+  It runs the lint gate too, not just the build: a newer compiler can suggest an
+  API that does not exist in 1.85.0, which only the MSRV build would reject.
+  (Verified: rustfmt 1.85.0 and 1.100.1 produce identical output on this repo,
+  so the `fmt --check` step is safe on both.)
 
 - The `lint` job gates `test` via `needs:`, so a formatting or lint failure fails
   fast before the slower OS matrix. `fail-fast: false` keeps one OS from hiding

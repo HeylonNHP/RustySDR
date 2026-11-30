@@ -159,6 +159,12 @@ jobs:
 
       - run: cargo build --workspace --all-targets
 
+      # The lint gate runs on the pinned toolchain (1.100.1), which may accept
+      # code the MSRV rejects -- a newer compiler can suggest an API that does
+      # not exist in 1.85.0. Running the lint gate here too catches that.
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
   secrets:
     name: gitleaks
     runs-on: ubuntu-latest

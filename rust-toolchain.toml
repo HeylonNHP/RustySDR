@@ -6,9 +6,10 @@
 # commit on this repository. Pinning keeps every machine and every CI run on
 # the same compiler, so a gate failure is always reproducible.
 #
-# This also avoids rustup attempting a toolchain update when the file is first
-# added to a machine: with `channel = "stable"` rustup syncs the channel and
-# reinstalls the toolchain, which is a slow and fragile operation.
+# A fresh clone downloads this exact version once, then reuses it. Tracking
+# `stable` instead would mean rustup syncing the channel on first use and
+# reinstalling the toolchain -- a slow and fragile operation -- and every
+# machine drifting to whatever the channel happened to be.
 #
 # This is the compiler the project is developed and tested against. It is
 # deliberately ahead of `rust-version` in Cargo.toml (the MSRV, 1.85.0):

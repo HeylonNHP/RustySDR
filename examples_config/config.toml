@@ -1,0 +1,210 @@
+
+# ============================================================================
+# RustySDR — main configuration
+# ============================================================================
+# Location: $RUSTYSDR_CONFIG_DIR/config.toml
+#   Default (OS-conformant):
+#     Linux:   ~/.config/RustySDR/
+#     Windows: %APPDATA%\RustySDR\
+#     macOS:   ~/Library/Application Support/RustySDR/
+#   Override: --config-dir <path>  or  RUSTYSDR_CONFIG_DIR env var
+#   (portable install: a directory next to the executable, or any dir you point at)
+#
+# Format: TOML. Human-readable by design — comments, grouping, examples below.
+# Versioning: [meta] version is checked on load; migration code rewrites older
+#   versions up to the current one (like a database ORM). Unknown keys are
+#   tolerated (schema-less, forward-compatible).
+# ============================================================================
+
+[meta]
+version = 1
+
+# ---------------------------------------------------------------------------
+# Device — which SDR device + its static configuration
+# ---------------------------------------------------------------------------
+[device]
+# Ordered by preference; first available is used.
+# Each entry is tried in order until one opens.
+devices = [
+  # { type = "rtlsdr",  serial = "<serial-or-empty>", sample_rate = 2048000, ... }
+  # { type = "hackrf",  serial = "",                sample_rate = 20000000, ... }
+  # { type = "soapysdr", driver = "<soapysdr-driver-name-or-empty>", ... }
+]
+
+# Default device type when the user hasn't picked one yet (built-in default).
+default_device_type = "rtlsdr"
+
+# Sample rate (Hz) — device-specific; also a built-in default if not set per-device.
+sample_rate = 2048000
+
+# Gain stage defaults (dB). These are the *default* gains; the live gain is
+# session state and is NOT persisted at exit.
+# device_gain_dB: gain applied on the device itself (RF-ish).
+# channel_gain_dB: gain applied on the channel / DSP side.
+device_gain_dB = 20.0
+channel_gain_dB = 0.0
+
+# Live-gain reset behavior on start (session state is ephemeral):
+#   "device_defaults" -> restore device_gain_dB / channel_gain_dB from here
+#   "last"            -> (NOT chosen: session state is not auto-saved)
+
+# ---------------------------------------------------------------------------
+# Band plan — which band plan file is active (reference, not the plan itself)
+# ---------------------------------------------------------------------------
+# The active band plan lives in bandplans/<name>.toml (one file per plan).
+# The user can edit bandplans/ files or add new ones; this selects which is active.
+bandplan = "broadcast"   # resolves to bandplans/broadcast.toml
+
+# Band plan display options
+bandplan_enabled = true   # show the band plan overlay on the waterfall
+
+# ---------------------------------------------------------------------------
+# Spectrum / waterfall — visual defaults (config = user prefs)
+# ---------------------------------------------------------------------------
+[spectrum]
+fft_size = 2048          # number of bins (256..8192 common range)
+fft_rate = 30            # FFT updates per second
+fft_window = "hann"      # hann | hamming | blackman | bartlett
+fft_height = 256         # pixels
+peak_hold = 3            # seconds (0 = off)
+spectrum_averaging = 5   # frames (0 = off)
+waterfall_history = 200  # lines of history to keep (0 = continuous scroll)
+color_map = "default"    # name of the color map preset
+
+# Zoom model: dynamic FFT (no fixed-FFT aliasing) is the default; if you ever
+# add a fixed-FFT path, mark it clearly.
+zoom_model = "dynamic_fft"
+
+# ---------------------------------------------------------------------------
+# Demod / audio — defaults (config = user prefs; live state is ephemeral)
+# ---------------------------------------------------------------------------
+[demod]
+# Default demod mode when a new VFO/preset is opened (built-in default).
+default_mode = "fm_w"
+
+# Default filter bandwidth (Hz).
+default_bandwidth = 200_000
+
+# Default squelch threshold (dB). Live squelch is session state.
+default_squelch = -60.0
+
+# De-emphasis (FM broadcast). None | 50us | 75us
+de_emphasis = "50us"
+
+# Audio output device name (config = user pref; live routing is session state).
+# Empty = system default.
+audio_output_device = ""
+
+# Audio volume (0..1). Live volume is session state.
+default_volume = 0.8
+
+# Audio routing default: which sink / output the default VFO uses.
+audio_output = "default"
+
+# ---------------------------------------------------------------------------
+# Recording — config (destination / template), NOT output
+# ---------------------------------------------------------------------------
+[recording]
+# Where recordings go (absolute or relative to config dir). NOT config dir.
+folder = "recordings"
+
+# Filename template. Tokens: {date}, {time}, {freq}, {mode}, {seq}
+# Example output: 2026-12-01_14-30-00_109000000_fm_w_001.wav
+template = "{date}_{time}_{freq}_{mode}_{seq}"
+
+# Minimum recording duration (seconds). Recordings shorter than this are dropped.
+min_duration = 2.0
+
+# Sequence width (digits).
+seq_width = 3
+
+# ---------------------------------------------------------------
+# Live recording state (NOT config):
+#   - in-progress recording samples  -> output (WAV file on disk)
+#   - "recording active now"         -> session state (runtime only)
+#   - remote-triggered start/stop    -> runtime control (does not persist)
+# ---------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Bookmarks — reference to the separate bookmark file
+# ---------------------------------------------------------------------------
+# Bookmarks live in bookmarks.toml (single user-owned list, separate file).
+# This section is just the "where / how" note; the list itself is not here.
+
+bookmarks_file = "bookmarks.toml"
+
+# Live bookmark actions (add / remove / jump) are session actions; the list
+# itself is persisted in bookmarks.toml.
+
+# ---------------------------------------------------------------------------
+# Presets — reference, not storage
+# ---------------------------------------------------------------------------
+# Presets live in presets/<name>.toml (one file per named preset).
+# Each preset: { freq, mode, bandwidth, gain, filter, squelch }.
+# This section is just the "where" note; the presets themselves are not here.
+
+presets_dir = "presets"
+
+# Live preset recall is a session action; creating/editing a preset writes its
+# file. Presets are optional (created on demand).
+
+# ---------------------------------------------------------------------------
+# UI — window geometry (persisted, validated) + theme
+# ---------------------------------------------------------------------------
+[ui]
+theme = "dark"        # dark | light
+show_menu = true
+show_waterfall = true
+fullscreen = false
+maximized = false
+
+# Window geometry. Persisted as config, but VALIDATED on restore:
+#   - If the saved position is off-screen or on a missing monitor ->
+#     fall back to centering on the primary monitor.
+#   - Bad geometry is NEVER written back as the saved value.
+#   - Cross-machine exports: geometry is likely wrong; warn the user.
+geometry = { x = 100, y = 100, width = 1280, height = 720 }
+
+# Panel layout (docking / splitter state). Persisted as config, validated same
+# way as geometry. Format: whatever the UI framework exposes (e.g. a serialized
+# layout blob, or an explicit tree). Keep it readable if possible.
+panel_layout = "default"
+
+# ---------------------------------------------------------------------------
+# Session state (NOT persisted at exit) — for reference only
+# ---------------------------------------------------------------------------
+# The following are LIVE / session state. They are NOT written to config.toml
+# when the app exits. On start, they come from:
+#   - device / demod defaults above, and
+#   - the chosen band plan's defaults, and
+#   - built-in defaults.
+#
+#   live_tuned_frequency     -> starts at band plan center or built-in default
+#   live_gain_dB             -> starts at device_gain_dB / channel_gain_dB
+#   live_demod_mode          -> starts at default_mode
+#   live_bandwidth           -> starts at default_bandwidth
+#   live_squelch             -> starts at default_squelch
+#   live_volume              -> starts at default_volume
+#   active pipeline state    -> rebuilt from config on start
+
+# ---------------------------------------------------------------------------
+# Remote control (if enabled) — config; live changes are runtime only
+# ---------------------------------------------------------------------------
+[remote_control]
+enabled = false
+port = 7356
+# bind_address = "127.0.0.1"   # default: localhost-only
+
+# Remote control changes (frequency, demod, squelch, gain) update RUNTIME state
+# only. They do NOT write to config.toml. To persist, use an explicit
+# "save current state as config/preset" operation.
+
+# ---------------------------------------------------------------------------
+# System-wide config (optional, layered below user config)
+# ---------------------------------------------------------------------------
+# On Linux, a read-only system-wide config dir can sit at /etc/RustySDR/ and
+# provide defaults that the user config overrides. Not required now; layered in
+# so it can be added later without changing the key model.
+#
+# Override order (highest -> lowest):
+#   CLI args > env vars > user config.toml > system-wide config > built-in defaults

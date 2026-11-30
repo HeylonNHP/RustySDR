@@ -6,11 +6,15 @@ rust-version = "1.85.0"
 license = "GPL-3.0-only"
 description = "Software-defined radio receiver with a cross-platform GUI, built to run on low-end hardware"
 repository = "https://github.com/HeylonNHP/RustySDR"
+homepage = "https://github.com/HeylonNHP/RustySDR"
 readme = "README.md"
 keywords = ["sdr", "radio", "dsp", "rtl-sdr", "gui"]
 categories = ["multimedia::audio", "science"]
 
 [dependencies]
+serde = { version = "1.0", features = ["derive"] }
+toml = "0.8"
+clap = { version = "4.0", features = ["derive"] }
 
 # Lint policy. These are package-level today; when the workspace crates
 # (messages/, engine/, ui/) land, move this table to [workspace.lints] and give

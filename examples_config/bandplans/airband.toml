@@ -1,0 +1,28 @@
+# Airband band plan — aircraft communications (108–137 MHz AM)
+# Source: ICAO airband, common AM air traffic frequencies.
+# Editable / add your own.
+
+[[ranges]]
+label = "Airband (108–137 MHz)"
+center = 118000000
+span = 29000000
+
+[[ranges]]
+label = "ATIS / clearance delivery (AM)"
+center = 121500000
+span = 2000000
+
+[[ranges]]
+label = "Ground / tower AM"
+center = 118700000
+span = 6000000
+
+[[ranges]]
+label = "Aircraft emergency (121.5 MHz AM)"
+center = 121500000
+span = 200000
+
+[[ranges]]
+label = "ADS-B (1090 MHz)"
+center = 109000000
+span = 200000

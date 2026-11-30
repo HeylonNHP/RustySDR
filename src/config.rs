@@ -1,0 +1,456 @@
+//! Configuration for RustySDR.
+//!
+//! Layout: $RUSTYSDR_CONFIG_DIR/
+//!   config.toml          — main config (single monolithic file)
+//!   bookmarks.toml       — single user-owned bookmark list
+//!   bandplans/           — one file per band plan
+//!   presets/             — one file per named preset
+//!
+//! Config dir: OS-conformant by default, overridable via --config-dir / RUSTYSDR_CONFIG_DIR.
+//!   Linux:   ~/.config/RustySDR/
+//!   Windows: %APPDATA%\RustySDR\
+//!   macOS:   ~/Library/Application Support/RustySDR/
+//!
+//! Format: TOML, schema-less (tolerate unknown keys), versioned ([meta] version),
+//!         with migration code per version transition.
+//!
+//! Session state (live freq/demod/gain/filter/squelch/pipeline) is NOT persisted at exit.
+//! Window geometry IS persisted (validated on restore).
+
+pub mod dir;
+pub mod files;
+pub mod geometry;
+pub mod version;
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+// ---- errors ----
+
+#[derive(Debug)]
+pub enum ConfigError {
+    Io(std::io::Error),
+    Toml(toml::de::Error),
+    TomlSer(toml::ser::Error),
+    OldVersion { found: u32, current: u32 },
+    NotFound(String),
+}
+
+impl std::fmt::Display for ConfigError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            ConfigError::Io(e) => write!(f, "IO error: {e}"),
+            ConfigError::Toml(e) => write!(f, "TOML parse error: {e}"),
+            ConfigError::TomlSer(e) => write!(f, "TOML serialize error: {e}"),
+            ConfigError::OldVersion { found, current } => {
+                write!(f, "config version {found} is too old (current: {current})")
+            }
+            ConfigError::NotFound(p) => write!(f, "config file not found: {p}"),
+        }
+    }
+}
+
+impl std::error::Error for ConfigError {}
+
+impl From<std::io::Error> for ConfigError {
+    fn from(e: std::io::Error) -> Self {
+        ConfigError::Io(e)
+    }
+}
+
+impl From<toml::de::Error> for ConfigError {
+    fn from(e: toml::de::Error) -> Self {
+        ConfigError::Toml(e)
+    }
+}
+
+// ---- Config ----
+
+/// Main configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)] // uses Default impl when fields are missing
+pub struct Config {
+    #[serde(rename = "meta")]
+    pub meta: Meta,
+    #[serde(rename = "device")]
+    pub device: DeviceConfig,
+    #[serde(rename = "spectrum")]
+    pub spectrum: SpectrumConfig,
+    #[serde(rename = "demod")]
+    pub demod: DemodConfig,
+    #[serde(rename = "recording")]
+    pub recording: RecordingConfig,
+    /// Path to the bookmarks file (relative to config dir).
+    #[serde(default = "bookmarks_file_default")]
+    pub bookmarks_file: String,
+    /// Directory for preset files (relative to config dir).
+    #[serde(default = "presets_dir_default")]
+    pub presets_dir: String,
+    #[serde(rename = "ui")]
+    pub ui: UiConfig,
+    #[serde(rename = "remote_control")]
+    pub remote_control: RemoteControlConfig,
+}
+
+/// Metadata section.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Meta {
+    #[serde(default = "meta_version_default")]
+    pub version: u32,
+}
+
+fn meta_version_default() -> u32 {
+    version::CURRENT_VERSION
+}
+
+/// Device configuration.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceConfig {
+    /// Preferred devices, in order. First available is used.
+    #[serde(default)]
+    pub devices: Vec<DeviceEntry>,
+    /// Default device type when the user hasn't picked one.
+    #[serde(default = "default_device_type_default")]
+    pub default_device_type: String,
+    /// Default sample rate (Hz).
+    #[serde(default = "sample_rate_default")]
+    pub sample_rate: f64,
+    /// Default device-side gain (dB). Live gain is session state.
+    #[serde(default = "device_gain_dB_default")]
+    pub device_gain_dB: f64,
+    /// Default channel/DSP-side gain (dB). Live gain is session state.
+    #[serde(default = "channel_gain_dB_default")]
+    pub channel_gain_dB: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeviceEntry {
+    #[serde(rename = "type")]
+    pub device_type: String,
+    #[serde(default)]
+    pub serial: String,
+    #[serde(default)]
+    pub sample_rate: Option<f64>,
+}
+
+fn default_device_type_default() -> String {
+    "rtlsdr".into()
+}
+fn sample_rate_default() -> f64 {
+    2_048_000.0
+}
+fn device_gain_dB_default() -> f64 {
+    20.0
+}
+fn channel_gain_dB_default() -> f64 {
+    0.0
+}
+
+impl Default for DeviceConfig {
+    fn default() -> Self {
+        Self {
+            devices: vec![],
+            default_device_type: default_device_type_default(),
+            sample_rate: sample_rate_default(),
+            device_gain_dB: device_gain_dB_default(),
+            channel_gain_dB: channel_gain_dB_default(),
+        }
+    }
+}
+
+/// Spectrum / waterfall defaults (user prefs).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SpectrumConfig {
+    #[serde(default = "spectrum_fft_size_default")]
+    pub fft_size: u32,
+    #[serde(default = "spectrum_fft_rate_default")]
+    pub fft_rate: u32,
+    #[serde(default = "spectrum_fft_window_default")]
+    pub fft_window: String,
+    #[serde(default = "spectrum_fft_height_default")]
+    pub fft_height: u32,
+    #[serde(default = "spectrum_peak_hold_default")]
+    pub peak_hold: u32,
+    #[serde(default = "spectrum_spectrum_averaging_default")]
+    pub spectrum_averaging: u32,
+    #[serde(default = "spectrum_waterfall_history_default")]
+    pub waterfall_history: u32,
+    #[serde(default = "spectrum_color_map_default")]
+    pub color_map: String,
+    #[serde(default = "spectrum_zoom_model_default")]
+    pub zoom_model: String,
+}
+
+fn spectrum_fft_size_default() -> u32 { 2048 }
+fn spectrum_fft_rate_default() -> u32 { 30 }
+fn spectrum_fft_window_default() -> String { "hann".into() }
+fn spectrum_fft_height_default() -> u32 { 256 }
+fn spectrum_peak_hold_default() -> u32 { 3 }
+fn spectrum_spectrum_averaging_default() -> u32 { 5 }
+fn spectrum_waterfall_history_default() -> u32 { 200 }
+fn spectrum_color_map_default() -> String { "default".into() }
+fn spectrum_zoom_model_default() -> String { "dynamic_fft".into() }
+
+impl Default for SpectrumConfig {
+    fn default() -> Self {
+        Self {
+            fft_size: spectrum_fft_size_default(),
+            fft_rate: spectrum_fft_rate_default(),
+            fft_window: spectrum_fft_window_default(),
+            fft_height: spectrum_fft_height_default(),
+            peak_hold: spectrum_peak_hold_default(),
+            spectrum_averaging: spectrum_spectrum_averaging_default(),
+            waterfall_history: spectrum_waterfall_history_default(),
+            color_map: spectrum_color_map_default(),
+            zoom_model: spectrum_zoom_model_default(),
+        }
+    }
+}
+
+/// Demod / audio defaults (user prefs).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DemodConfig {
+    #[serde(default = "demod_default_mode_default")]
+    pub default_mode: String,
+    #[serde(default = "demod_default_bandwidth_default")]
+    pub default_bandwidth: f64,
+    #[serde(default = "demod_default_squelch_default")]
+    pub default_squelch: f64,
+    #[serde(default = "demod_de_emphasis_default")]
+    pub de_emphasis: String,
+    /// Audio output device name (empty = system default).
+    #[serde(default)]
+    pub audio_output_device: String,
+    /// Default volume (0..1). Live volume is session state.
+    #[serde(default = "demod_default_volume_default")]
+    pub default_volume: f64,
+    /// Default audio output sink.
+    #[serde(default = "demod_default_audio_output_default")]
+    pub audio_output: String,
+}
+
+fn demod_default_mode_default() -> String { "fm_w".into() }
+fn demod_default_bandwidth_default() -> f64 { 200_000.0 }
+fn demod_default_squelch_default() -> f64 { -60.0 }
+fn demod_de_emphasis_default() -> String { "50us".into() }
+fn demod_default_volume_default() -> f64 { 0.8 }
+fn demod_default_audio_output_default() -> String { "default".into() }
+
+impl Default for DemodConfig {
+    fn default() -> Self {
+        Self {
+            default_mode: demod_default_mode_default(),
+            default_bandwidth: demod_default_bandwidth_default(),
+            default_squelch: demod_default_squelch_default(),
+            de_emphasis: demod_de_emphasis_default(),
+            audio_output_device: String::new(),
+            default_volume: demod_default_volume_default(),
+            audio_output: demod_default_audio_output_default(),
+        }
+    }
+}
+
+/// Recording config (destination / template), NOT output.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecordingConfig {
+    /// Folder for recordings (absolute or relative to config dir).
+    #[serde(default = "recording_folder_default")]
+    pub folder: String,
+    /// Filename template. Tokens: {date}, {time}, {freq}, {mode}, {seq}.
+    #[serde(default = "recording_template_default")]
+    pub template: String,
+    /// Minimum recording duration (seconds). Recordings shorter than this are dropped.
+    #[serde(default = "recording_min_duration_default")]
+    pub min_duration: f64,
+    /// Sequence width (digits).
+    #[serde(default = "recording_seq_width_default")]
+    pub seq_width: u32,
+}
+
+fn recording_folder_default() -> String { "recordings".into() }
+fn recording_template_default() -> String { "{date}_{time}_{freq}_{mode}_{seq}".into() }
+fn recording_min_duration_default() -> f64 { 2.0 }
+fn recording_seq_width_default() -> u32 { 3 }
+
+impl Default for RecordingConfig {
+    fn default() -> Self {
+        Self {
+            folder: recording_folder_default(),
+            template: recording_template_default(),
+            min_duration: recording_min_duration_default(),
+            seq_width: recording_seq_width_default(),
+        }
+    }
+}
+
+/// UI config (window geometry + theme).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UiConfig {
+    #[serde(default = "ui_theme_default")]
+    pub theme: String,
+    #[serde(default = "ui_show_menu_default")]
+    pub show_menu: bool,
+    #[serde(default = "ui_show_waterfall_default")]
+    pub show_waterfall: bool,
+    #[serde(default = "ui_fullscreen_default")]
+    pub fullscreen: bool,
+    #[serde(default = "ui_maximized_default")]
+    pub maximized: bool,
+    #[serde(default = "ui_geometry_default")]
+    pub geometry: geometry::WindowGeometry,
+    /// Panel layout. Format is whatever the UI framework exposes.
+    /// Keep it readable if possible.
+    #[serde(default = "ui_panel_layout_default")]
+    pub panel_layout: String,
+}
+
+fn ui_theme_default() -> String { "dark".into() }
+fn ui_show_menu_default() -> bool { true }
+fn ui_show_waterfall_default() -> bool { true }
+fn ui_fullscreen_default() -> bool { false }
+fn ui_maximized_default() -> bool { false }
+fn ui_geometry_default() -> geometry::WindowGeometry { geometry::WindowGeometry::default() }
+fn ui_panel_layout_default() -> String { "default".into() }
+
+impl Default for UiConfig {
+    fn default() -> Self {
+        Self {
+            theme: ui_theme_default(),
+            show_menu: ui_show_menu_default(),
+            show_waterfall: ui_show_waterfall_default(),
+            fullscreen: ui_fullscreen_default(),
+            maximized: ui_maximized_default(),
+            geometry: ui_geometry_default(),
+            panel_layout: ui_panel_layout_default(),
+        }
+    }
+}
+
+/// Remote control config (if enabled).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RemoteControlConfig {
+    #[serde(default = "remote_control_enabled_default")]
+    pub enabled: bool,
+    #[serde(default = "remote_control_port_default")]
+    pub port: u16,
+}
+
+fn remote_control_enabled_default() -> bool { false }
+fn remote_control_port_default() -> u16 { 7356 }
+
+impl Default for RemoteControlConfig {
+    fn default() -> Self {
+        Self {
+            enabled: remote_control_enabled_default(),
+            port: remote_control_port_default(),
+        }
+    }
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            meta: Meta { version: version::CURRENT_VERSION },
+            device: DeviceConfig::default(),
+            spectrum: SpectrumConfig::default(),
+            demod: DemodConfig::default(),
+            recording: RecordingConfig::default(),
+            bookmarks_file: bookmarks_file_default(),
+            presets_dir: presets_dir_default(),
+            ui: UiConfig::default(),
+            remote_control: RemoteControlConfig::default(),
+        }
+    }
+}
+
+fn bookmarks_file_default() -> String { "bookmarks.toml".into() }
+fn presets_dir_default() -> String { "presets".into() }
+
+// ---- public API ----
+
+/// Detect the config directory.
+///
+/// Priority:
+/// 1. `--config-dir` CLI override (passed in explicitly)
+/// 2. `RUSTYSDR_CONFIG_DIR` env var
+/// 3. Directory next to the executable (if it contains config.toml)
+/// 4. Platform default (OS-conformant)
+pub fn config_dir(cli_override: Option<&Path>) -> PathBuf {
+    if let Some(p) = cli_override {
+        return p.to_path_buf();
+    }
+    if let Ok(d) = std::env::var("RUSTYSDR_CONFIG_DIR") {
+        return PathBuf::from(d);
+    }
+    // Directory next to the executable (portable mode): if the executable's
+    // parent directory contains a config.toml, use it.
+    if let Ok(exe) = std::env::current_exe() {
+        let exe_dir = exe.parent().unwrap_or(Path::new("."));
+        let candidate = exe_dir.join("config.toml");
+        if candidate.exists() {
+            return exe_dir.to_path_buf();
+        }
+    }
+    dir::platform_default()
+}
+
+/// Load the config. If the file doesn't exist, create a default config and save it.
+pub fn load_or_create(config_dir: &Path) -> Result<Config, ConfigError> {
+    let path = config_dir.join("config.toml");
+    if path.exists() {
+    let mut conf = load_config_file(&path)?;
+        version::migrate(&mut conf);
+        Ok(conf)
+    } else {
+        let conf = Config::default();
+        save_config(&conf, config_dir)?;
+        Ok(conf)
+    }
+}
+
+/// Load a config file.
+pub fn load_config(config_dir: &Path) -> Result<Config, ConfigError> {
+    let path = config_dir.join("config.toml");
+    load_config_file(&path)
+}
+
+fn load_config_file(path: &Path) -> Result<Config, ConfigError> {
+    if !path.exists() {
+        return Err(ConfigError::NotFound(path.to_string_lossy().into()));
+    }
+    let contents = std::fs::read_to_string(path)?;
+    let mut conf: Config = toml::from_str(&contents)?;
+    version::migrate(&mut conf);
+    Ok(conf)
+}
+
+/// Save the config.
+pub fn save_config(config: &Config, config_dir: &Path) -> Result<(), ConfigError> {
+    let path = config_dir.join("config.toml");
+    let text = toml::to_string_pretty(config)?;
+    std::fs::write(path, text)?;
+    Ok(())
+}
+
+/// Reset to built-in defaults and save.
+pub fn reset_config(config_dir: &Path) -> Result<Config, ConfigError> {
+    let conf = Config::default();
+    save_config(&conf, config_dir)?;
+    Ok(conf)
+}
+
+/// Get the path to the bookmarks file.
+pub fn bookmarks_path(config_dir: &Path, cfg: &Config) -> PathBuf {
+    config_dir.join(&cfg.bookmarks_file)
+}
+
+/// Get the path to the presets directory.
+pub fn presets_dir_path(config_dir: &Path, cfg: &Config) -> PathBuf {
+    config_dir.join(&cfg.presets_dir)
+}
+
+/// Get the path to the band plans directory.
+pub fn bandplans_dir_path(config_dir: &Path) -> PathBuf {
+    config_dir.join("bandplans")
+}

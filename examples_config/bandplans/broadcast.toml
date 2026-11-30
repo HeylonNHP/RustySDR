@@ -1,0 +1,38 @@
+# Broadcast band plan — FM broadcast (88–108 MHz) and common aerial band
+# Source: typical FM broadcast band, airband 108–137 MHz.
+# Editable / add your own in bandplans/.
+
+[[ranges]]
+label = "FM broadcast"
+center = 98000000
+span = 20000000
+
+[[ranges]]
+label = "FM broadcast low"
+center = 88000000
+span = 6000000
+
+[[ranges]]
+label = "FM broadcast high"
+center = 108000000
+span = 2000000
+
+[[ranges]]
+label = "Airband (108–137 MHz)"
+center = 118000000
+span = 29000000
+
+[[ranges]]
+label = "ADS-B (1090 MHz)"
+center = 109000000
+span = 200000
+
+[[ranges]]
+label = "NOAA APT (137 MHz)"
+center = 137000000
+span = 300000
+
+[[ranges]]
+label = "NOAA weather radio (162.400–162.550 MHz)"
+center = 162475000
+span = 150000

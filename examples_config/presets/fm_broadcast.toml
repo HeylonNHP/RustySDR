@@ -1,0 +1,2 @@
+# Preset — FM broadcast quick-load
+preset = { freq = 100100000, mode = "fm_w", bandwidth = 200000, gain = 0.0, filter = 200000, squelch = -60.0 }

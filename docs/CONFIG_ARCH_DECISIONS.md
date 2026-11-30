@@ -1,0 +1,412 @@
+# Configuration, presets, sessions, persistence — decisions (Part 1)
+
+Durable record of the architecture decisions for config/persistence. These are settled; implementation should follow them.
+
+## 1. Storage location & file architecture
+
+**Decision 1 — Where does config live on each platform?**
+OS-conformant locations (the standard, makes backups predictable):
+
+| Platform | Config location | Notes |
+|---|---|---|
+| Linux | `~/.config/RustySDR/` (XDG) | Session-state-like artefacts (if any) go in `~/.local/state/RustySDR/` |
+| Windows | `%APPDATA%\RustySDR\` | Roaming, OS-conformant |
+| macOS | `~/Library/Application Support/RustySDR/` | Conventional macOS app location |
+
+**Decision 2 — One config file, or many?**
+Single monolithic file for the *main* config (`config.toml`). Presets, bookmarks, and band plans are separate files (see §5).
+
+**Decision 3 — Portable + OS-conformant?**
+Yes — support both. Default = OS-conformant. Override via CLI flag and/or env var.
+
+- **Default (OS-conformant):** Linux `~/.config/RustySDR/`, Windows `%APPDATA%\RustySDR\`, macOS `~/Library/Application Support/RustySDR/`.
+- **Override:** `--config-dir <path>` CLI flag and/or `RUSTYSDR_CONFIG_DIR` env var, pointing at a portable directory (e.g. a thumbdrive or a folder next to the executable).
+- The portable location is discovered as: explicit override first, then (optionally) a directory next to the executable, then the OS-conformant default.
+- Document the override in the README / help text.
+
+## 2. Format
+
+**Decision 4 — Format:** TOML.
+
+- Good human-editability, comments, clean tables/arrays-of-tables for device lists and bookmark lists.
+- Document that special attention should be paid to maximise human readability: well-commented, well-grouped, consistent naming, examples in comments.
+- No binary BLOB for the primary config (keep it human-editable). A "session export" feature, if ever added, can use a separate serialised snapshot + Base-64 export path later.
+
+## 3. Schema / validation
+
+**Decision 5 — Schema/validation:** Schema-less.
+
+- Load it; if it parses, use it.
+- Tolerate unknown keys gracefully (forward-compatible additive changes).
+- At minimum: document the expected keys clearly (this file + inline comments in `config.toml`).
+
+## 4. Versioning & migration
+
+**Decision 14 — Version the config; maintain migration code like database ORMs do.**
+
+- Add a version field to the main config (e.g. `[meta] version = 1`).
+- On load, check the version; if an older version is loaded, run migration code to bring it up to the current version.
+- Migration code is written per-version-transition (like an ORM: each migration knows how to rewrite the old shape into the new shape).
+- Schema-less loading (tolerate unknown keys) is the fallback for additive changes that don't need a migration.
+- Document the version transitions somewhere (this file, or a `config-migrations/` note).
+
+## 5. Defaults layering
+
+**Decision 16 — How defaults, config, and overrides layer (highest priority to lowest):**
+
+```
+Command-line args  >  Environment variables  >  User config file(s)  >  System-wide config  >  Built-in defaults
+```
+
+- Built-in defaults are shipped with the app.
+- First launch (no user config) produces a config from the user's choices (the device-selection dialog) — Gqrx model.
+- CLI args for one-off overrides (`--config-dir`, plus any future per-setting CLI overrides).
+- Env vars for deployment/CI overrides.
+- System-wide config (read-only dir, e.g. `/etc/RustySDR/` on Linux) if/when an admin wants to set defaults for a deployment — optional now, designed in so it can be added later.
+
+## 6. Config/state/preset/session taxonomy (what is which)
+
+**Decision 6 — Explicitly define which of these is which:**
+
+| Artefact | Config (persisted settings) | Session state (persisted or ephemeral) | Named preset | Output/data |
+|---|---|---|---|---|
+| Device selection + sample rate + gain range | Config | — | Possibly (as part of a profile preset) | — |
+| Current tuned frequency | — | Ephemeral (not auto-saved) | Part of a tuning preset if named | — |
+| Demod mode / filter / squelch as currently set | — | Ephemeral (not auto-saved) | Part of a tuning preset if named | — |
+| AGC state, noise blanker state | — | Ephemeral | — | — |
+| UI theme, FFT size, waterfall colors | Config | — | — | — |
+| Window geometry / panel layout | Config (validated on restore; never written back when bad) | — | — | — |
+| Band plan selection | Config | — | Named artefact (the band plan itself is named) | — |
+| Frequency bookmarks | Config (named) | — | Named artefacts | — |
+| Recording filename template, min-duration, output folder | Config | — | — | — |
+| In-progress recording (WAV file) | — | — | — | Output/data |
+| Active module instances + their connections | Config (which modules are enabled) + State (current pipeline) | Depends on model | — | — |
+
+### Session-restore model
+
+**Decision 7 — Session restore:** Hybrid — persist *some* UI state, not full radio state.
+
+- **Persist as config:** window geometry / panel layout (validated on restore), and the usual user settings (device, band plan, FFT size, theme, gain/demod defaults, bookmarks, recording config).
+- **Do NOT auto-save session state at exit:** live tuned frequency, live gain, live demod mode, live filter, live squelch, active module pipeline are ephemeral. On start, the app starts clean and ready to tune (SDR++ upstream model), using the device/band-plan/defaults from config.
+
+### Window geometry
+
+**Decision 17 — Persist window geometry and panel layout?** Yes (the default; users expect it). Persist as config.
+
+**Decision 18 — How to handle geometry restoration failures?** Don't persist bad geometry as a setting. On restore, validate against the current monitor setup (on-screen, on an existing monitor); if the saved position is off-screen or on a missing monitor, fall back to centering on the primary monitor. Never write a bad value back.
+
+## 7. Presets, bookmarks, band plans
+
+### Presets
+
+**Decision 8 — What is a "preset"?** Separate named artefacts.
+
+**Decision 9 — What does a preset/bookmark carry?** Frequency + demod mode + bandwidth + gain + filter + squelch (a full tuning preset).
+
+**Decision 6 (sub-answer) — Where are presets stored?** Separate files (one per preset), e.g. `presets/<name>.toml`. Each preset is independently named and loaded by name.
+
+- Presets are opt-in / created-on-demand; the app doesn't need a preset to function.
+- A preset is a named snapshot you can recall; it is distinct from the main config and from bookmarks.
+
+### Bookmarks
+
+**Decision 11 — Bookmarks:** Single user-owned bookmark list (Gqrx's `bookmarks.csv` model — simple, works for a single-user desktop app).
+
+- Stored as a separate file: `bookmarks.toml` (TOML, consistent with the main config) — or `.json` if preferred. TOML recommended for consistency.
+- Editable in-app (live-editable — see §8).
+- One list, owned by the user; no tiers (single-user desktop app).
+
+### Band plans
+
+**Decision 10 — Band plans:** Shipped/common band plans in separate files, one per band plan, in a `bandplans/` directory. User selects from shipped band plans in the main config. The user can modify a shipped band plan or add their own (new file in `bandplans/`).
+
+- One file per band plan (`bandplans/<name>.toml`), so they're independently editable, shareable, and clearly distinct from bookmarks.
+- Editable in-app / or by hand; live-editable for bookmark-like entries; structural band plan file changes may need a reconnect/restart (be explicit).
+- The main config holds a *reference* to the active band plan (by name, matching a file in `bandplans/`).
+
+## 8. Live-edit vs restart
+
+**Decision 12 — Does changing band plans / bookmarks require a restart?** No — live-editable. Bookmarks are editable in-app without restart. Band plan *file* changes (adding a new band plan file, rewriting a band plan file) may need a reconnect/restart — be explicit about which changes are live and which need a reconnect.
+
+## 9. Remote control boundary
+
+**Decision 13 — Remote control (if exposed, TCP/rigctl-style):** Remote control changes runtime state only; the config file holds the settings; the user must explicitly save to config.
+
+- A remote-control frequency change (e.g. `F <freq>`) takes effect immediately but does **not** write to `config.toml`.
+- Config changes require an explicit "save current state as config/preset" operation (GUI button, or a future remote-command affordance).
+- This matches Gqrx: remote control (`F`) sets frequency immediately but doesn't write `default.conf`; the config and the live state are separate.
+
+## 10. Reset affordance
+
+**Decision 15 — Reset-to-defaults:** UI button (with confirmation).
+
+- Clear about what it resets: "reset configuration" vs "reset session state" vs "reset everything including bookmarks."
+- A CLI flag (`--reset-config` or similar) as a power-user/developer affordance is a good addition, but the UI button is the primary affordance.
+
+## 11. Multi-device / server (out of scope for now)
+
+**Decision 20 — Device model:** Keep it simple — one device, one active profile at a time (no slices).
+
+**Decision 22 — Server / user admin:** No server for now.
+
+## 12. File layout (concrete)
+
+Given the above, the on-disk layout under the config directory is:
+
+```
+$RUSTYSDR_CONFIG_DIR/
+├── config.toml            # main config (single monolithic file)
+├── bookmarks.toml         # single user-owned bookmark list (separate file)
+├── bandplans/             # one file per band plan
+│   ├── broadcast.toml
+│   ├── airband.toml
+│   ├── ham_2m.toml
+│   └── ...                # user can add/modify
+└── presets/                # one file per named preset (opt-in / on-demand)
+    └── <name>.toml
+```
+
+- `config.toml` holds: device config, sample rate, gain defaults, band plan selection (by name → `bandplans/<name>.toml`), FFT size, theme, demod defaults, recording config (folder, template, min-duration), window geometry (persisted, validated), `[meta] version`.
+- `bookmarks.toml` holds the user's bookmark list (frequency + name + optional metadata).
+- `bandplans/<name>.toml` holds one band plan (frequency ranges, ideally with source attribution in comments since TOML supports comments).
+- `presets/<name>.toml` holds one named tuning preset (frequency + demod mode + bandwidth + gain + filter + squelch).
+
+## 13. Concrete `config.toml` skeleton (embodies the decisions)
+
+An example that demonstrates the TOML readability goal (comments, grouping, examples):
+
+```toml
+# ============================================================================
+# RustySDR — main configuration
+# ============================================================================
+# Location: $RUSTYSDR_CONFIG_DIR/config.toml
+#   Default (OS-conformant):
+#     Linux:   ~/.config/RustySDR/
+#     Windows: %APPDATA%\RustySDR\
+#     macOS:   ~/Library/Application Support/RustySDR/
+#   Override: --config-dir <path>  or  RUSTYSDR_CONFIG_DIR env var
+#   (portable install: a directory next to the executable, or any dir you point at)
+#
+# Format: TOML. Human-readable by design — comments, grouping, examples below.
+# Versioning: [meta] version is checked on load; migration code rewrites older
+#   versions up to the current one (like a database ORM). Unknown keys are
+#   tolerated (schema-less, forward-compatible).
+# ============================================================================
+
+[meta]
+version = 1
+
+# ---------------------------------------------------------------------------
+# Device — which SDR device + its static configuration
+# ---------------------------------------------------------------------------
+[device]
+# Ordered by preference; first available is used.
+# Each entry is tried in order until one opens.
+devices = [
+  # { type = "rtlsdr",  serial = "<serial-or-empty>", sample_rate = 2048000, ... }
+  # { type = "hackrf",  serial = "",                sample_rate = 20000000, ... }
+  # { type = "soapysdr", driver = "<soapysdr-driver-name-or-empty>", ... }
+]
+
+# Default device type when the user hasn't picked one yet (built-in default).
+default_device_type = "rtlsdr"
+
+# Sample rate (Hz) — device-specific; also a built-in default if not set per-device.
+sample_rate = 2048000
+
+# Gain stage defaults (dB). These are the *default* gains; the live gain is
+# session state and is NOT persisted at exit.
+# device_gain_dB: gain applied on the device itself (RF-ish).
+# channel_gain_dB: gain applied on the channel / DSP side.
+device_gain_dB = 20.0
+channel_gain_dB = 0.0
+
+# Live-gain reset behavior on start (session state is ephemeral):
+#   "device_defaults" -> restore device_gain_dB / channel_gain_dB from here
+#   "last"            -> (NOT chosen: session state is not auto-saved)
+
+# ---------------------------------------------------------------------------
+# Band plan — which band plan file is active (reference, not the plan itself)
+# ---------------------------------------------------------------------------
+# The active band plan lives in bandplans/<name>.toml (one file per plan).
+# The user can edit bandplans/ files or add new ones; this selects which is active.
+bandplan = "broadcast"   # resolves to bandplans/broadcast.toml
+
+# Band plan display options
+bandplan_enabled = true   # show the band plan overlay on the waterfall
+
+# ---------------------------------------------------------------------------
+# Spectrum / waterfall — visual defaults (config = user prefs)
+# ---------------------------------------------------------------------------
+[spectrum]
+fft_size = 2048          # number of bins (256..8192 common range)
+fft_rate = 30            # FFT updates per second
+fft_window = "hann"      # hann | hamming | blackman | bartlett
+fft_height = 256         # pixels
+peak_hold = 3            # seconds (0 = off)
+spectrum_averaging = 5   # frames (0 = off)
+waterfall_history = 200  # lines of history to keep (0 = continuous scroll)
+color_map = "default"    # name of the color map preset
+
+# Zoom model: dynamic FFT (no fixed-FFT aliasing) is the default; if you ever
+# add a fixed-FFT path, mark it clearly.
+zoom_model = "dynamic_fft"
+
+# ---------------------------------------------------------------------------
+# Demod / audio — defaults (config = user prefs; live state is ephemeral)
+# ---------------------------------------------------------------------------
+[demod]
+# Default demod mode when a new VFO/preset is opened (built-in default).
+default_mode = "fm_w"
+
+# Default filter bandwidth (Hz).
+default_bandwidth = 200_000
+
+# Default squelch threshold (dB). Live squelch is session state.
+default_squelch = -60.0
+
+# De-emphasis (FM broadcast). None | 50us | 75us
+de_emphasis = "50us"
+
+# Audio output device name (config = user pref; live routing is session state).
+# Empty = system default.
+audio_output_device = ""
+
+# Audio volume (0..1). Live volume is session state.
+default_volume = 0.8
+
+# Audio routing default: which sink / output the default VFO uses.
+audio_output = "default"
+
+# ---------------------------------------------------------------------------
+# Recording — config (destination / template), NOT output
+# ---------------------------------------------------------------------------
+[recording]
+# Where recordings go (absolute or relative to config dir). NOT config dir.
+folder = "recordings"
+
+# Filename template. Tokens: {date}, {time}, {freq}, {mode}, {seq}
+# Example output: 2026-12-01_14-30-00_109000000_fm_w_001.wav
+template = "{date}_{time}_{freq}_{mode}_{seq}"
+
+# Minimum recording duration (seconds). Recordings shorter than this are dropped.
+min_duration = 2.0
+
+# Sequence width (digits).
+seq_width = 3
+
+# ---------------------------------------------------------------
+# Live recording state (NOT config):
+#   - in-progress recording samples  -> output (WAV file on disk)
+#   - "recording active now"         -> session state (runtime only)
+#   - remote-triggered start/stop    -> runtime control (does not persist)
+# ---------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Bookmarks — reference to the separate bookmark file
+# ---------------------------------------------------------------------------
+# Bookmarks live in bookmarks.toml (single user-owned list, separate file).
+# This section is just the "where / how" note; the list itself is not here.
+
+bookmarks_file = "bookmarks.toml"
+
+# Live bookmark actions (add / remove / jump) are session actions; the list
+# itself is persisted in bookmarks.toml.
+
+# ---------------------------------------------------------------------------
+# Presets — reference, not storage
+# ---------------------------------------------------------------------------
+# Presets live in presets/<name>.toml (one file per named preset).
+# Each preset: { freq, mode, bandwidth, gain, filter, squelch }.
+# This section is just the "where" note; the presets themselves are not here.
+
+presets_dir = "presets"
+
+# Live preset recall is a session action; creating/editing a preset writes its
+# file. Presets are optional (created on demand).
+
+# ---------------------------------------------------------------------------
+# UI — window geometry (persisted, validated) + theme
+# ---------------------------------------------------------------------------
+[ui]
+theme = "dark"        # dark | light
+show_menu = true
+show_waterfall = true
+fullscreen = false
+maximized = false
+
+# Window geometry. Persisted as config, but VALIDATED on restore:
+#   - If the saved position is off-screen or on a missing monitor ->
+#     fall back to centering on the primary monitor.
+#   - Bad geometry is NEVER written back as the saved value.
+#   - Cross-machine exports: geometry is likely wrong; warn the user.
+geometry = { x = 100, y = 100, width = 1280, height = 720 }
+
+# Panel layout (docking / splitter state). Persisted as config, validated same
+# way as geometry. Format: whatever the UI framework exposes (e.g. a serialized
+# layout blob, or an explicit tree). Keep it readable if possible.
+panel_layout = "default"
+
+# ---------------------------------------------------------------------------
+# Session state (NOT persisted at exit) — for reference only
+# ---------------------------------------------------------------------------
+# The following are LIVE / session state. They are NOT written to config.toml
+# when the app exits. On start, they come from:
+#   - device / demod defaults above, and
+#   - the chosen band plan's defaults, and
+#   - built-in defaults.
+#
+#   live_tuned_frequency     -> starts at band plan center or built-in default
+#   live_gain_dB             -> starts at device_gain_dB / channel_gain_dB
+#   live_demod_mode          -> starts at default_mode
+#   live_bandwidth           -> starts at default_bandwidth
+#   live_squelch             -> starts at default_squelch
+#   live_volume              -> starts at default_volume
+#   active pipeline state    -> rebuilt from config on start
+
+# ---------------------------------------------------------------------------
+# Remote control (if enabled) — config; live changes are runtime only
+# ---------------------------------------------------------------------------
+[remote_control]
+enabled = false
+port = 7356
+# bind_address = "127.0.0.1"   # default: localhost-only
+
+# Remote control changes (frequency, demod, squelch, gain) update RUNTIME state
+# only. They do NOT write to config.toml. To persist, use an explicit
+# "save current state as config/preset" operation.
+
+# ---------------------------------------------------------------------------
+# System-wide config (optional, layered below user config)
+# ---------------------------------------------------------------------------
+# On Linux, a read-only system-wide config dir can sit at /etc/RustySDR/ and
+# provide defaults that the user config overrides. Not required now; layered in
+# so it can be added later without changing the key model.
+#
+# Override order (highest -> lowest):
+#   CLI args > env vars > user config.toml > system-wide config > built-in defaults
+```
+
+## 14. Migration approach (concrete note)
+
+- `config.toml` carries `[meta] version`.
+- On load, if `version < current`, run the migration chain to bring it up.
+- Each migration is a function: `config_v1_to_v2(config) -> config`, etc.
+- Additive changes (new optional keys) don't need a migration — they're tolerated schema-less.
+- Structural changes (renamed/removed/re-typed keys) need a migration.
+- Keep a short changelog of version transitions (e.g. in `docs/config-migrations.md` or at the bottom of this file).
+
+## 15. Open questions / edge cases to resolve in implementation
+
+- Exact TOML shape of a bookmark entry (just `{ freq, name }` or `{ freq, name, mode, bandwidth, gain, filter, squelch }`?). Decision 9 says a *preset* carries the full tuning set; a *bookmark* might carry just frequency + name, with the option to attach tuning. Decide which.
+- Exact TOML shape of a band plan entry (frequency ranges + labels + source attribution in comments). Decide the fields.
+- Exact TOML shape of a preset entry — matches Decision 9: `{ freq, mode, bandwidth, gain, filter, squelch }`.
+- Whether preset files are one-per-file (`presets/<name>.toml`) or a single `presets.toml` with named entries. Decision says "separate files" — I've gone with one-per-file, but a single file is also defensible. Pick one.
+- Whether the app auto-creates a default `config.toml` on first launch (Gqrx model — yes, from the device dialog) or starts with built-in defaults until the user saves. Recommend: auto-create on first launch from the device-selection dialog.
+- Whether `config.toml` should be created fresh if missing (regenerate defaults) — yes, like SDR++/Gqrx.
+- How "save current state as config/preset" is exposed: GUI button (primary), future CLI / remote-command affordance.
+- Whether window geometry is stored as explicit `{x,y,width,height}` or as a serialized layout blob from the UI framework. Explicit is more readable; a blob is more faithful. Pick based on what the UI framework makes practical.
+
+---
+
+*These decisions are settled. File: `docs/CONFIG_ARCH_DECISIONS.md`. Next: implement the config loader + `config.toml`/`bookmarks.toml`/`bandplans/<name>.toml`/`presets/<name>.toml` layout, with version check + migration hook + geometry validation on restore, and a "save current state as preset/config" affordance.*

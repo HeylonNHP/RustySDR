@@ -1,0 +1,40 @@
+# Bookmarks — single user-owned list (separate file)
+# Format: one entry per bookmark. Frequency in Hz.
+
+[[bookmarks]]
+freq = 109000000
+name = "ADS-B airband (1090 MHz)"
+
+[[bookmarks]]
+freq = 137000000
+name = "NOAA weather satellite (137 MHz)"
+
+[[bookmarks]]
+freq = 162550000
+name = "NOAA weather radio (162.550 MHz)"
+
+[[bookmarks]]
+freq = 145800000
+name = "2m ham repeater (145.800 MHz)"
+
+[[bookmarks]]
+freq = 433920000
+name = "FM feeder / ISM band (433.920 MHz)"
+
+[[bookmarks]]
+freq = 88500000
+name = "FM broadcast (88.5 MHz)"
+
+[[bookmarks]]
+freq = 100100000
+name = "FM broadcast (100.1 MHz)"
+
+# Bookmarks can optionally carry tuning (but don't have to).
+[[bookmarks]]
+freq = 145300000
+name = "2m handheld simplex"
+mode = "fm_n"
+bandwidth = 12500
+gain = 10.0
+filter = 125000
+squelch = -50.0

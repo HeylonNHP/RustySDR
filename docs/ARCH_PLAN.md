@@ -86,7 +86,8 @@ RustySDR/
 │   ├── GUI_PLAN.md                   # GUI framework decision (existing)
 │   ├── LOGGING_PLAN.md               # logging stack + schema (existing)
 │   ├── ARCH_PLAN.md                  # this file
-│   └── AUDIO_PLAN.md                 # audio subsystem spec (existing)
+│   ├── AUDIO_PLAN.md                 # audio subsystem spec (existing)
+│   └── TOOLING_PLAN.md              # proposed linters, gates, repo hygiene
 ├── messages/
 │   └── Cargo.toml                    # shared protocol: Command, Event, State types; domain types (Frequency, DemodMode, etc.)
 ├── engine/

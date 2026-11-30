@@ -103,15 +103,28 @@ what a local build should surprise you with. Pinning an exact version (`channel 
 enforcer.** If CI noise becomes a problem, pin then.
 
 **MSRV:** `rust-version = "1.85.0"` — the edition-2024 floor. Verified: `cargo +1.85.0
-build` and `cargo +1.88.0 build` both succeed on this repo. Note that
-`rust-version` only affects dependency resolution and `cargo`'s MSRV-aware tooling; it
-does **not** stop a contributor from building on 1.95.
+build` and `cargo +1.88.0 build` both succeed on this repo.
+
+> **What `rust-version` does and does not do.** It guides Cargo's *dependency
+> resolution* (Cargo will prefer dependency versions that still support 1.85.0) and
+> is what `cargo-msrv` reports against. It does **not** stop a contributor from
+> building with 1.95, and it does not make CI test against 1.85 — for that you need
+> a separate CI job that installs the 1.85.0 toolchain. So `rust-version` is a
+> promise about *dependencies*, not enforcement of the toolchain.
 
 ---
 
 ## 4. Lint configuration
 
 ### 4.1 `[workspace.lints]` — verified exact syntax
+
+> **Prerequisite.** `[workspace.lints]` is only honoured in a manifest that has a
+> `[workspace]` table. The repo is currently a *single package* with no
+> `[workspace]` table, so this config does nothing until one is added. The root
+> `Cargo.toml` can become a workspace root without restructuring — add
+> `[workspace] members = ["messages", "engine", "ui"]` (see §8) and keep the root
+> `[package]`; that form is verified to work and implies `resolver = "3"` without
+> warning.
 
 ```toml
 # Cargo.toml (workspace root)
@@ -623,7 +636,37 @@ Verified action versions (GitHub API, 2026-11-30):
 | `Swatinem/rust-cache` | `v2.9.3` |
 | `taiki-e/install-action` | `v2.90.11` |
 | `gitleaks/gitleaks-action` | `v3.0.0` |
-| `mozilla-actions/sccache` | **unresolved** — check the current tag before use |
+| `mozilla-actions/sccache-action` | `v0.0.11` |
+
+**Two corrections to earlier drafts of this section, both now verified:**
+
+- The sccache action lives at **`mozilla-actions/sccache-action`**, not
+  `mozilla-actions/sccache` — the latter does not exist (404 on the GitHub API).
+  It is optional on top of `rust-cache`; drop it if you prefer one caching layer.
+- `Swatinem/rust-cache` v2.9.3 does **not** need a separate `actions/cache` step. It
+  bundles `@actions/cache` itself and runs on `node24`. Every input is optional.
+
+**Runner labels as of 2026-11-30** (verified against the runner-images README):
+`ubuntu-latest` → **Ubuntu 26.04**; `windows-latest` → **Windows Server 2025**.
+Available: `ubuntu-26.04`, `ubuntu-24.04`, `ubuntu-22.04`, `windows-2025`,
+`windows-2022`, and arm64 variants.
+
+> **This project ships to old Intel HD and Raspberry Pi hardware.** Ubuntu 26.04
+> raises the glibc floor of anything built on it. For the *lint/test* jobs that
+> only proves the code compiles, so `ubuntu-latest` is fine. But if you ever
+> publish release artifacts built on CI, pin `ubuntu-24.04` (or build in a
+> container) so the binaries still run on a Pi with an older glibc. This is
+> flagged in the workflow below.
+
+**`--all-targets` skips doctests.** `cargo test --workspace --all-targets` compiles
+bench targets and runs no doctests, so the workflow adds a separate
+`cargo test --workspace --doc` step. (Relevant because `CLAUDE.md` §11.1 asks for
+doc examples on public APIs.)
+
+**`cargo deny check` needs the resolved dependency graph.** It shells out to
+`cargo metadata`, so the workflow runs `cargo fetch --locked` first to resolve the
+graph from the restored registry cache. The `advisories` check additionally clones
+the RustSec advisory database, which needs network access.
 
 ```yaml
 name: CI
@@ -632,45 +675,60 @@ on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 env:
   CARGO_TERM_COLOR: always
-  RUST_BACKTRACE: 1
+  RUST_BACKTRACE: "1"
 
 jobs:
   lint:
-    name: Lint (Linux)
+    name: lint / deny
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7.0.1
+      # Toolchain BEFORE rust-cache: the cache key hashes the installed rustc
+      # version, so the toolchain must exist when the key is computed. The
+      # action installs with --profile minimal, so rustfmt and clippy must
+      # both be requested explicitly.
       - uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: stable
           components: rustfmt, clippy
+      # One Cargo workspace => one cache entry. Members share the root target/,
+      # and rust-cache hashes the root Cargo.lock for the dep-graph half of the
+      # cache key. Do NOT add a line per member.
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          workspaces: . -> target
+          workspaces: |
+            . -> target
+          cache-on-failure: "true"
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - uses: taiki-e/install-action@v2.90.11
         with:
           tool: cargo-deny
+      - run: cargo fetch --locked
+      # No argument => licenses + bans + advisories + sources all run.
       - run: cargo deny check
 
   test:
-    name: Test (${{ matrix.os }})
+    name: test / build (${{ matrix.os }})
     needs: lint
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@v1
@@ -678,13 +736,51 @@ jobs:
           toolchain: stable
       - uses: Swatinem/rust-cache@v2.9.3
         with:
-          workspaces: . -> target
+          workspaces: |
+            . -> target
+          cache-on-failure: "true"
+      # --workspace is required: with a root package plus [workspace] members,
+      # plain `cargo test` covers only the root crate.
       - run: cargo test --workspace --all-targets
+      # --all-targets skips doctests.
+      - run: cargo test --workspace --doc
       - run: cargo build --workspace --release
+
+  secrets:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Only required for Organization accounts, not personal ones.
+          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
 ```
 
-The `lint` job gates `test` via `needs:` so a formatting or lint failure fails fast
-before the slower matrix.
+Notes on the design:
+
+- The `lint` job gates `test` via `needs:`, so a formatting or lint failure fails
+  fast before the slower OS matrix. `fail-fast: false` keeps one OS from hiding
+  the other's result.
+- `cargo fetch --locked` before `cargo deny check` resolves the graph from the
+  restored registry cache. `--locked` also prevents `cargo deny` from silently
+  updating `Cargo.lock`.
+- `dtolnay/rust-toolchain` installs with `--profile minimal`, so **every** component
+  needed must be requested. `targets:` is omitted because native Windows/Linux
+  builds need no extra triple; add it (e.g. `aarch64-unknown-linux-gnu`) only when
+  actually cross-compiling for the Pi.
+- When the GUI and device crates land, two Windows-specific things will be needed:
+  `SLINT_BACKEND=software` on the headless runner, and an RTL-SDR stub or
+  simulator rather than the real DLL (per `CLAUDE.md` §9.3 — CI must not need
+  hardware).
+- A separate `nightly` job is **not** included yet. When nightly-only tooling
+  (Miri, sanitizers, `cargo-hack` feature powerset) is added, put it in its own
+  job with `continue-on-error: true` — nightly breaks when upstream nightly does,
+  not when RustySDR does, so it must never gate a PR.
 
 ---
 

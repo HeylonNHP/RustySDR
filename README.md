@@ -19,6 +19,7 @@ designed and documented; implementation is in progress.
 | [`GUI_PLAN.md`](./docs/GUI_PLAN.md) | GUI framework (slint), backends, waterfall feasibility, licensing decision |
 | [`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md) | tracing stack, NDJSON schema, per-subsystem levels, hot-path rules |
 | [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md) | Audio subsystem: cpal + ringbuf + rubato, threading model, gating |
+| [`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md) | Proposed linters, quality gates, and repo hygiene (proposal; not yet applied) |
 | [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 
 ## License

@@ -9,6 +9,7 @@ Read the plan docs when a decision matters. They live in `docs/` at the repo roo
 - [`GUI_PLAN.md`](./docs/GUI_PLAN.md) — GUI framework (slint decided), backends, waterfall sketch, open questions.
 - [`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md) — tracing stack, NDJSON schema, per-subsystem levels, hot-path rules.
 - [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md) — audio subsystem spec (cpal + ringbuf + rubato + cpal threading model + gating).
+- [`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md) — proposed linters, gates, and repo hygiene (proposal; not yet applied).
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says
 "decide X," this file says "until decided, do Y." When a plan doc has decided something, this file
@@ -53,7 +54,8 @@ RustySDR/
 │   ├── GUI_PLAN.md                # GUI framework decision (slint) + backends + waterfall
 │   ├── LOGGING_PLAN.md            # tracing stack + NDJSON schema + hot-path rules
 │   ├── ARCH_PLAN.md               # architecture, crate boundaries, DSP, device, fan-out, audio
-│   └── AUDIO_PLAN.md              # audio subsystem spec
+│   ├── AUDIO_PLAN.md              # audio subsystem spec
+│   └── TOOLING_PLAN.md            # proposed linters, gates, and repo hygiene
 ├── messages/                      # shared protocol crate: Command, Event, State, domain types
 │   └── Cargo.toml
 ├── engine/                        # DSP + device + audio + scheduler
@@ -1373,5 +1375,6 @@ let the engine decide the recovery.
 ---
 
 *Companion to [`ARCH_PLAN.md`](./docs/ARCH_PLAN.md), [`GUI_PLAN.md`](./docs/GUI_PLAN.md),
-[`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md), and [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md). This file is the
+[`LOGGING_PLAN.md`](./docs/LOGGING_PLAN.md), [`AUDIO_PLAN.md`](./docs/AUDIO_PLAN.md), and
+[`TOOLING_PLAN.md`](./docs/TOOLING_PLAN.md). This file is the
 coding-conventions and workflow layer on top of those.*

@@ -1770,5 +1770,5 @@ are useful references for implementation patterns.
 ---
 
 *Source of truth for the GUI framework decision and waterfall-rendering feasibility. When the framework
-choice changes, this document changes. Linked from [`ARCH_PLAN.md`](./ARCH_PLAN.md), [`LOGGING_PLAN.md`](
-./LOGGING_PLAN.md), and [`CLAUDE.md`](./../CLAUDE.md).*
+choice changes, this document changes. Linked from [`ARCH_PLAN.md`](./ARCH_PLAN.md),
+[`LOGGING_PLAN.md`](./LOGGING_PLAN.md), and [`CLAUDE.md`](./../CLAUDE.md).*

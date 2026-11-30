@@ -87,6 +87,12 @@ pub struct Config {
     pub demod: DemodConfig,
     #[serde(rename = "recording")]
     pub recording: RecordingConfig,
+    /// Active band plan, naming a file in `bandplans/`.
+    #[serde(default = "bandplan_default")]
+    pub bandplan: String,
+    /// Whether the band plan overlay is shown.
+    #[serde(default = "bandplan_enabled_default")]
+    pub bandplan_enabled: bool,
     /// Path to the bookmarks file (relative to config dir).
     #[serde(default = "bookmarks_file_default")]
     pub bookmarks_file: String,
@@ -420,6 +426,8 @@ impl Default for Config {
             spectrum: SpectrumConfig::default(),
             demod: DemodConfig::default(),
             recording: RecordingConfig::default(),
+            bandplan: bandplan_default(),
+            bandplan_enabled: bandplan_enabled_default(),
             bookmarks_file: bookmarks_file_default(),
             presets_dir: presets_dir_default(),
             ui: UiConfig::default(),
@@ -428,6 +436,12 @@ impl Default for Config {
     }
 }
 
+fn bandplan_default() -> String {
+    "broadcast".into()
+}
+fn bandplan_enabled_default() -> bool {
+    true
+}
 fn bookmarks_file_default() -> String {
     "bookmarks.toml".into()
 }

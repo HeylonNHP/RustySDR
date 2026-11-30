@@ -26,11 +26,15 @@ fn first_run_writes_a_default_config_that_loads_again() {
     changed.spectrum.fft_rate = 15;
     changed.device.device_gain_db = 12.5;
     changed.bookmarks_file = "other.toml".into();
+    changed.bandplan = "airband".into();
+    changed.bandplan_enabled = false;
     config::save_config(&changed, &dir).expect("save");
     let loaded = config::load_config(&dir).expect("reload");
     assert_eq!(loaded.spectrum.fft_rate, 15);
     assert!((loaded.device.device_gain_db - 12.5).abs() < f64::EPSILON);
     assert_eq!(loaded.bookmarks_file, "other.toml");
+    assert_eq!(loaded.bandplan, "airband");
+    assert!(!loaded.bandplan_enabled);
 }
 
 #[test]
@@ -51,6 +55,32 @@ fn example_files_load() {
             .len(),
         2
     );
+}
+
+/// Unknown keys are tolerated on load, so a misplaced key is silently ignored.
+/// Every key in the example must therefore be one the config actually has.
+#[test]
+fn every_example_config_key_is_read() {
+    fn unread(example: &toml::Table, read: &toml::Table, prefix: &str, out: &mut Vec<String>) {
+        for (key, value) in example {
+            match (value, read.get(key)) {
+                (_, None) => out.push(format!("{prefix}{key}")),
+                (toml::Value::Table(a), Some(toml::Value::Table(b))) => {
+                    unread(a, b, &format!("{prefix}{key}."), out);
+                },
+                _ => {},
+            }
+        }
+    }
+
+    let text = std::fs::read_to_string(examples().join("config.toml")).expect("read example");
+    let example: toml::Table = toml::from_str(&text).expect("parse example");
+    let cfg = config::load_config(&examples()).expect("load example");
+    let read = toml::Table::try_from(cfg).expect("serialize config");
+
+    let mut out = Vec::new();
+    unread(&example, &read, "", &mut out);
+    assert!(out.is_empty(), "keys ignored by Config: {out:?}");
 }
 
 #[test]

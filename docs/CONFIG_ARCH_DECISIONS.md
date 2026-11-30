@@ -204,6 +204,23 @@ An example that demonstrates the TOML readability goal (comments, grouping, exam
 #   tolerated (schema-less, forward-compatible).
 # ============================================================================
 
+# ---------------------------------------------------------------------------
+# Top-level keys. TOML requires these to come BEFORE the first [section]
+# header; placed lower they would belong to that section and be ignored.
+# ---------------------------------------------------------------------------
+# Active band plan: resolves to bandplans/<name>.toml (one file per plan).
+# Edit the files in bandplans/ or add your own; this selects which is active.
+bandplan = "broadcast"
+bandplan_enabled = true   # show the band plan overlay on the waterfall
+
+# Single user-owned bookmark list (separate file).
+bookmarks_file = "bookmarks.toml"
+
+# Directory of named presets, one file per preset (created on demand).
+# Each preset: { freq, mode, bandwidth, gain, filter, squelch }.
+# gain is optional: it applies to the whole device.
+presets_dir = "presets"
+
 [meta]
 version = 1
 
@@ -235,16 +252,6 @@ channel_gain_dB = 0.0
 # Live-gain reset behavior on start (session state is ephemeral):
 #   "device_defaults" -> restore device_gain_dB / channel_gain_dB from here
 #   "last"            -> (NOT chosen: session state is not auto-saved)
-
-# ---------------------------------------------------------------------------
-# Band plan — which band plan file is active (reference, not the plan itself)
-# ---------------------------------------------------------------------------
-# The active band plan lives in bandplans/<name>.toml (one file per plan).
-# The user can edit bandplans/ files or add new ones; this selects which is active.
-bandplan = "broadcast"   # resolves to bandplans/broadcast.toml
-
-# Band plan display options
-bandplan_enabled = true   # show the band plan overlay on the waterfall
 
 # ---------------------------------------------------------------------------
 # Spectrum / waterfall — visual defaults (config = user prefs)
@@ -312,29 +319,6 @@ seq_width = 3
 #   - "recording active now"         -> session state (runtime only)
 #   - remote-triggered start/stop    -> runtime control (does not persist)
 # ---------------------------------------------------------------
-
-# ---------------------------------------------------------------------------
-# Bookmarks — reference to the separate bookmark file
-# ---------------------------------------------------------------------------
-# Bookmarks live in bookmarks.toml (single user-owned list, separate file).
-# This section is just the "where / how" note; the list itself is not here.
-
-bookmarks_file = "bookmarks.toml"
-
-# Live bookmark actions (add / remove / jump) are session actions; the list
-# itself is persisted in bookmarks.toml.
-
-# ---------------------------------------------------------------------------
-# Presets — reference, not storage
-# ---------------------------------------------------------------------------
-# Presets live in presets/<name>.toml (one file per named preset).
-# Each preset: { freq, mode, bandwidth, gain, filter, squelch }.
-# This section is just the "where" note; the presets themselves are not here.
-
-presets_dir = "presets"
-
-# Live preset recall is a session action; creating/editing a preset writes its
-# file. Presets are optional (created on demand).
 
 # ---------------------------------------------------------------------------
 # UI — window geometry (persisted, validated) + theme

@@ -2,8 +2,8 @@
 # Format: one entry per bookmark. Frequency in Hz.
 
 [[bookmarks]]
-freq = 109000000
-name = "ADS-B airband (1090 MHz)"
+freq = 1090000000
+name = "ADS-B (1090 MHz)"
 
 [[bookmarks]]
 freq = 137000000

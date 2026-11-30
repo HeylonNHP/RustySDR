@@ -4,7 +4,7 @@
 
 [[ranges]]
 label = "Airband (108–137 MHz)"
-center = 118000000
+center = 122500000
 span = 29000000
 
 [[ranges]]
@@ -24,5 +24,5 @@ span = 200000
 
 [[ranges]]
 label = "ADS-B (1090 MHz)"
-center = 109000000
+center = 1090000000
 span = 200000

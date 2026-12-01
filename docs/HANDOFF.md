@@ -6,8 +6,9 @@ delete it, as the work moves on.
 
 ## State
 
-- Branch `master`. Step 2 is commit `69fe4a4`, which passed CI (lint, license, links, secret scan,
-  Rust 1.95, Linux and Windows tests).
+- Branch `master`. Step 3 (fan-out) is commit `5599113`; the build instructions are commit `1b096a7`.
+  Both are pushed. The CI result for them is unverified — the repository is private, so the
+  GitHub API reports nothing without a token.
 - **MVP steps 1, 2 and 3 of 8 are done.**
 - The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
   yet.
@@ -24,8 +25,9 @@ delete it, as the work moves on.
 
 1. Install `rustup`. The compiler version comes from `rust-toolchain.toml` on first build.
 2. Install the RTL-SDR library: `rtl-sdr` on Arch; `librtlsdr-dev` (and `rtl-sdr` for its tools) on
-   Debian, Ubuntu or Raspberry Pi OS. On Windows, follow [BUILD.md](BUILD.md); the short version is
-   that the radio needs the WinUSB driver, and the library needs to be on the linker's search path.
+   Debian, Ubuntu or Raspberry Pi OS. [BUILD.md](BUILD.md) has the full instructions for each
+   platform. On Windows the short version is that the radio needs the WinUSB driver, and the
+   library needs to be on the linker's search path.
 3. Clone and check:
 
 ```bash
@@ -58,7 +60,6 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 3. Fan-out | One ring buffer per consumer; capture copies into each and never blocks; add and remove consumers by message between blocks; count and log lost samples | A stalled consumer does not affect another; a consumer can be added and removed while samples flow | No |
 | **4. FM demodulation** (next) | Shift to the VFO offset, filter, decimate, discriminate, de-emphasis (off, 50, 75 µs); wide and narrow | Synthetic tones come back correctly in both modes, with a nonzero offset | No |
 | 5. Audio output | `rubato` resampling, a `cpal` callback that only copies, volume, mute, underrun count | A real station plays cleanly | Yes |
 | 6. Spectrum | Separate worker on a ring it may drop from; FFT at the configured frame rate | A test tone lands in the right bin; slowing this worker causes no underruns | No |
@@ -81,6 +82,12 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 - The fan-out has no `messages::Command` yet: which consumers exist is the engine scheduler's
   business for now. When the interface gains that control, the scheduler translates it. `Event::Losses`
   in `messages` already carries the `samples_lost` total the fan-out keeps.
+- One rough edge to know about: a `remove_consumer` on its own leaves the ring allocated until the
+  next `reap()` or the next add or remove. It is documented in the module.
+- Step 4 is the first step that wants the DSP dependencies. [ARCH_PLAN.md](ARCH_PLAN.md) §4.3
+  prefers a hand-rolled FIR via `rustfft` for the decimation filter, over the immature FIR crates.
+  Agree the filter approach before writing code: adding crates means a licence check,
+  `cargo deny`, and a commit message carrying the rationale (see [CLAUDE.md](../CLAUDE.md) §8.3).
 
 ## Also outstanding
 
@@ -95,7 +102,9 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 **Not yet tried**
 
 - Whether the two auto-gain switches have a visible effect on the signal.
-- Radio support on Windows.
+- The radio on Windows. The setup is written up in [BUILD.md](BUILD.md) and the library links and
+  loads there, but no radio was plugged into the Windows machine, so the WinUSB driver and the
+  streaming have not been tried.
 - Anything on the Raspberry Pi or the old laptop.
 
 ## Things that will catch you out
@@ -107,6 +116,9 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 - [TOOLING_PLAN.md](TOOLING_PLAN.md) holds a copy of the CI workflow. Change both together.
 - Before calling a change done, run the gates in [CLAUDE.md](../CLAUDE.md) §2. `cargo deny`,
   `typos` and `lychee` have only been run by CI.
+- The CI result for the last two commits has not been seen. The repository is private, so the
+  GitHub API reports nothing without a token, and `gh` is not installed here. Check the Actions
+  page before assuming they passed.
 
 ## How we have been working
 

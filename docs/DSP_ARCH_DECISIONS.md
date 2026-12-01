@@ -191,7 +191,10 @@ module blacklist.
 - Retuning, gain changes and stopping from another thread while streaming work.
 - Unplugging the radio while it streams ends the stream with a clear error (library code -1), with
   no hang or crash. The `cb transfer status: 5` lines at that point come from `librtlsdr`.
-- Windows provisioning is still to be worked out.
+- Windows: the setup is written up in [BUILD.md](BUILD.md). The library comes from the RTL-SDR
+  Blog's prebuilt Windows binaries, which are the only prebuilt option with an MSVC import
+  library — the upstream Windows builds ship no `.lib`, so a Rust build cannot link against them.
+  The radio needs the WinUSB driver, installed with Zadig.
 
 ## Last MVP answers
 

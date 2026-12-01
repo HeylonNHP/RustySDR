@@ -24,8 +24,8 @@ delete it, as the work moves on.
 
 1. Install `rustup`. The compiler version comes from `rust-toolchain.toml` on first build.
 2. Install the RTL-SDR library: `rtl-sdr` on Arch; `librtlsdr-dev` (and `rtl-sdr` for its tools) on
-   Debian, Ubuntu or Raspberry Pi OS. On Windows, radio support is not set up: add
-   `--no-default-features` to cargo commands.
+   Debian, Ubuntu or Raspberry Pi OS. On Windows, follow [BUILD.md](BUILD.md); the short version is
+   that the radio needs the WinUSB driver, and the library needs to be on the linker's search path.
 3. Clone and check:
 
 ```bash

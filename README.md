@@ -26,6 +26,7 @@ designed and documented; implementation is in progress.
 | [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) | Settled decisions: threading, buffering, VFOs, minimum spec, MVP scope |
 | [`HANDOFF.md`](./docs/HANDOFF.md) | Where the work is up to, and setup on a new machine |
 | [`MVP_PLAN.md`](./docs/MVP_PLAN.md) | Draft build order for the first working version |
+| [`BUILD.md`](./docs/BUILD.md) | Build instructions, per platform |
 | [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 
 ## Configuration
@@ -72,9 +73,12 @@ licenses, bans, advisories, and sources. It is part of the pre-commit gate (see
 
 ## Building
 
+Full instructions, including getting `librtlsdr` and its driver set up on Windows, are in
+[`docs/BUILD.md`](./docs/BUILD.md).
+
 Radio support links against `librtlsdr`, so install it first: `rtl-sdr` on Arch,
-`librtlsdr-dev` on Debian, Ubuntu and Raspberry Pi OS. To build without radio support (for example on
-Windows, which is not set up yet), add `--no-default-features`.
+`librtlsdr-dev` on Debian, Ubuntu and Raspberry Pi OS. To build without radio support, add
+`--no-default-features`.
 
 To check that your radio delivers samples:
 

@@ -15,6 +15,7 @@ Read the plan docs when a decision matters. They live in `docs/` at the repo roo
 - [`MVP_PLAN.md`](./docs/MVP_PLAN.md) — draft build order for the first working version.
 - [`PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md) — product scope, supported-platform intent, first-run path, proposed acceptance criteria.
 - [`HANDOFF.md`](./docs/HANDOFF.md) — what is done, what is next, and setup on a new machine. Start here.
+- [`BUILD.md`](./docs/BUILD.md) — how to build on each platform, including the Windows radio setup.
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says
 "decide X," this file says "until decided, do Y." When a plan doc has decided something, this file

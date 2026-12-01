@@ -773,7 +773,7 @@ audio_output = [
 [dependencies]
 cpal = { version = "0.18", default-features = false, features = ["std"] }  # audio_output feature adds ["asio"] on Windows if desired
 rubato = "0.11"  # SRC, real-time-safe chunk processing
-ringbuf = "0.2"  # lock-free ring buffer
+ringbuf = "0.6"  # lock-free ring buffer
 hound = "3.5"    # WAV recording (optional, can be its own feature)
 ```
 

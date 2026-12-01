@@ -70,6 +70,8 @@ arriving at the expected rate from the dongle. Radio: yes, for the second part.
 **Done when:** a test shows a stalled consumer does not affect another, and a consumer can be added
 and removed while samples flow. Radio: no.
 
+**Status: done.** `engine/src/fanout/`, tested in `engine/tests/fanout.rs`.
+
 ### 4. FM demodulation
 
 - Demodulation worker: shift to the VFO offset, filter and decimate, discriminate, de-emphasis.

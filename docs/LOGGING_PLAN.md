@@ -60,7 +60,7 @@ field names, and a documented schema is the design target.
 
 ---
 
-## 2. Chosen crate stack (intended — not yet in Cargo.toml)
+## 2. Chosen crate stack (`tracing` and `tracing-subscriber` are in `Cargo.toml`; the rest is not yet)
 
 | Concern | Crate | Why |
 |---|---|---|

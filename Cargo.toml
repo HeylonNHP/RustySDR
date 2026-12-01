@@ -15,6 +15,12 @@ settings = { path = "settings" }
 engine = { path = "engine" }
 # No default features: `#[instrument]` is not used yet, and it would pull in a second `syn`.
 tracing = { version = "0.1", default-features = false, features = ["std"] }
+# Lock-free SPSC ring buffer: one per consumer of the sample stream.
+ringbuf = "0.6"
+# Message channel between the engine's threads. No default features: the async
+# and eventual-fairness features pull in futures and nanorand, which this
+# project has no use for.
+flume = { version = "0.10", default-features = false }
 
 [package]
 name = "RustySDR"

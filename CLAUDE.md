@@ -100,9 +100,9 @@ and CI checks it.
 
 **Current implementation state:** the crates exist. `settings` loads and saves the config, `messages`
 has the domain and protocol types, and the binary parses `--config-dir`, loads the config and logs
-startup. `engine` has the signal sources (`engine/src/device/`: synthetic, file and RTL-SDR), and
-`--probe-radio <seconds>` checks a real radio. `ui` is empty. The DSP, audio and GUI dependencies are
-not added yet.
+startup. `engine` has the signal sources (`engine/src/device/`: synthetic, file and RTL-SDR),
+`--probe-radio <seconds>` checks a real radio, and `engine/src/fanout/` fans the sample stream out to
+one ring per consumer. `ui` is empty. The DSP, audio and GUI dependencies are not added yet.
 See `docs/MVP_PLAN.md` for the build order.
 Grow incrementally; don't rip out working code without reason.
 
@@ -913,7 +913,7 @@ Per `docs/ARCH_PLAN.md` §14 / `CLAUDE.md` general principle: **don't add a dep 
 depends on is committed.** The DSP/audio crates are decided in the plan docs but not yet in
 `Cargo.toml`. Add them once the plan docs are committed as the source of truth, not before.
 (`tracing` and `tracing-subscriber` are the logging deps that are already in; see
-`docs/LOGGING_PLAN.md` for what is still outstanding.)
+`docs/LOGGING_PLAN.md` for what is still outstanding. `ringbuf` and `flume` are in for the fan-out.)
 
 ### 8.2 For new deps: check before adding
 
@@ -1436,7 +1436,8 @@ pre-build.
 Per §8: don't add a dep before the decision it depends on is committed. The DSP/audio crates
 are decided in the plan docs but not yet in `Cargo.toml` — add them once the plan docs are committed as
 the source of truth. (The slint license question is resolved — GPLv3, §13.1 — so slint itself is no
-longer blocked; what remains is the backend configuration in `docs/GUI_PLAN.md` §6.)
+longer blocked; what remains is the backend configuration in `docs/GUI_PLAN.md` §6. `ringbuf` and
+`flume` are in, for the fan-out.)
 
 ### 14.9 Drifting code from plan docs without updating the doc
 

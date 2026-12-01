@@ -498,10 +498,10 @@ ring buffer and worker (§2, §6), not stages in series.
    "no `?large_struct` in trace/debug on hot paths," "use skip_all on instrument for hot functions,"
    "log aggregates not raw buffers" — add these to `CLAUDE.md` once the logging stack is committed, so
    they're enforceable in review.
-4. **Crate dependencies not added yet.** The engine's `realfft`/`rustfft`/`rubato`/`cpal`/`ringbuf`/`hound`/
+4. **Crate dependencies not added yet.** The engine's `realfft`/`rustfft`/`rubato`/`cpal`/`hound`/
    `tracing` etc. are not in `Cargo.toml`. Per `CLAUDE.md` §8, don't add GUI deps until the framework +
    backend config is committed; the same principle applies here — add DSP/audio/logging deps once the
-   stack is committed, not before.
+   stack is committed, not before. (`ringbuf` and `flume` are now in `Cargo.toml`, for the fan-out.)
 
 ---
 

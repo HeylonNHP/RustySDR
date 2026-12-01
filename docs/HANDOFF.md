@@ -8,14 +8,14 @@ delete it, as the work moves on.
 
 - Branch `master`. Step 2 is commit `69fe4a4`, which passed CI (lint, license, links, secret scan,
   Rust 1.95, Linux and Windows tests).
-- **MVP steps 1 and 2 of 8 are done.**
+- **MVP steps 1, 2 and 3 of 8 are done.**
 - The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
   yet.
 
 | Crate | Has |
 |---|---|
 | `messages` | Checked value types, commands, events, state snapshot |
-| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources |
+| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream |
 | `settings` | Config loading, saving, migration (used by the program only) |
 | `ui` | Empty |
 | root (`src/`) | `main.rs`, and `probe.rs` for `--probe-radio` |
@@ -58,8 +58,8 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| **3. Fan-out** (next) | One ring buffer per consumer; capture copies into each and never blocks; add and remove consumers by message between blocks; count and log lost samples | A stalled consumer does not affect another; a consumer can be added and removed while samples flow | No |
-| 4. FM demodulation | Shift to the VFO offset, filter, decimate, discriminate, de-emphasis (off, 50, 75 µs); wide and narrow | Synthetic tones come back correctly in both modes, with a nonzero offset | No |
+| 3. Fan-out | One ring buffer per consumer; capture copies into each and never blocks; add and remove consumers by message between blocks; count and log lost samples | A stalled consumer does not affect another; a consumer can be added and removed while samples flow | No |
+| **4. FM demodulation** (next) | Shift to the VFO offset, filter, decimate, discriminate, de-emphasis (off, 50, 75 µs); wide and narrow | Synthetic tones come back correctly in both modes, with a nonzero offset | No |
 | 5. Audio output | `rubato` resampling, a `cpal` callback that only copies, volume, mute, underrun count | A real station plays cleanly | Yes |
 | 6. Spectrum | Separate worker on a ring it may drop from; FFT at the configured frame rate | A test tone lands in the right bin; slowing this worker causes no underruns | No |
 | 7. GUI | 7a window and device picker; 7b tuning; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
@@ -67,14 +67,20 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
 
-### Starting step 3
+### Starting step 4
 
+- Step 3 built the fan-out: `engine/src/fanout/`. `Fanout::create()` returns the capture side and
+  the control side; the capture thread calls `Fanout::copy_block` with each block it receives, and
+  the control side adds and removes consumers with `FanoutControl`.
 - `SampleStream::run` hands the sink blocks of up to 32,768 complex samples on the capture thread.
   The sink must not block or allocate.
 - The decided design is in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#fan-out): `ringbuf`
   (`rtrb` is the alternative), a removed ring freed outside the capture path, and the spectrum ring
   allowed to drop data.
 - The synthetic source (unpaced or real-time) is enough to test it.
+- The fan-out has no `messages::Command` yet: which consumers exist is the engine scheduler's
+  business for now. When the interface gains that control, the scheduler translates it. `Event::Losses`
+  in `messages` already carries the `samples_lost` total the fan-out keeps.
 
 ## Also outstanding
 

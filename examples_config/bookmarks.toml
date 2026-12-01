@@ -36,5 +36,5 @@ name = "2m handheld simplex"
 mode = "fm_n"
 bandwidth = 12500
 gain = 10.0
-filter = 125000
+filter = 12500
 squelch = -50.0

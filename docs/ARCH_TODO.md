@@ -379,6 +379,11 @@ spectrum display and the sample-rate checks in §19 would need.
 
 ## 18. The device capability model
 
+**Decided 2026-12-02** in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#device-capabilities-2026-12-02):
+one `capabilities()` call, a new `DeviceCapabilities` in `messages`, no RTL-SDR frequency ranges yet.
+The text below is the original analysis; its claim that `librtlsdr` has no range query is now
+confirmed from source.
+
 **Found:** 2026-12-01. **Blocks:** the `Radio` trait's shape, before a second backend exists.
 
 `engine/src/device/mod.rs` — the `Radio` trait exposes `gains()` and setters, and nothing else. The
@@ -546,7 +551,7 @@ and device breadth (3) is still partly open (§18). What blocks the coming steps
 
 1. **Demodulation parameters and the decimation filter (§16).** Blocks step 4, which is next.
 2. ~~**Front-end corrections and their placement (§17).**~~ Decided 2026-12-02.
-3. **The device capability model (§18).** A breaking change to the `Radio` trait — cheap now.
+3. ~~**The device capability model (§18).**~~ Decided 2026-12-02.
 4. **A measurement procedure for the acceptance criteria (§19).** Blocks step 8.
 
 Plus some cheap document fixes (§20) and an explicit "not now" list (§21).

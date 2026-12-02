@@ -321,3 +321,49 @@ answered one at a time.
 - Whether the notch width should become a user setting. It is fixed for now.
 - Where the DC blocker sits relative to a future offset-tuning or direct-sampling setting
   (see [ARCH_TODO.md §18](ARCH_TODO.md#18-the-device-capability-model)).
+
+## Device capabilities (2026-12-02)
+
+Closes [ARCH_TODO.md §18](ARCH_TODO.md#18-the-device-capability-model). Asked and answered one at a
+time.
+
+Two helper agents read `librtlsdr`, gr-osmosdr, gqrx and SDR++ on 2026-12-02 (shallow clones,
+source read, nothing built or run; line numbers were not rechecked). Findings that shaped the
+answers:
+
+- `librtlsdr` has **no** query for the tunable frequency range or the valid sample rates, in
+  osmocom or the RTL-SDR Blog fork. It reports the tuner type, the gain steps, the current
+  frequency and rate, and the direct-sampling and offset-tuning state. The rate limits (225001 to
+  300000 Hz and 900001 to 3200000 Hz) are only in a header comment; `rtlsdr_set_center_freq` has no
+  range check, and an out-of-range result depends on the tuner.
+- gr-osmosdr (so gqrx) looks the frequency range up from a hardcoded table keyed on tuner type;
+  SDR++'s RTL-SDR module reports and enforces none. Sample-rate menus are hardcoded in both, and
+  they differ from each other.
+- SDR++ exposes direct sampling, offset tuning, bias tee and PPM; gqrx reaches the first three only
+  through device-string options.
+
+| # | Question | Answer | What it means |
+|---|---|---|---|
+| AA | How does a backend report what it can do? | One `capabilities()` call on `Radio`. | One consistent snapshot; a new field later does not change the trait. |
+| AB | Where does the type live? | A new `DeviceCapabilities` in `messages`, separate from `DeviceInfo`, sent as an event after a device opens. | The tuner type can only be read after opening, and listing must not open every radio. |
+| AC | Frequency ranges for RTL-SDR? | None reported yet. | The type can carry ranges (empty for RTL-SDR); a failing tune is reported to the user. This departs from [PRODUCT_SCOPE.md §3.1](PRODUCT_SCOPE.md#31-rtl-sdr-and-frequency-coverage), which asks for an advisory profile where ranges cannot be queried; revisit when tuner coverage is tested. |
+| AD | Sample rates? | The accepted ranges plus a suggested list. | Ranges are the `librtlsdr` limits. The list starts with 2.048 MS/s as the default and marks 2.4 MS/s and above as unverified ([PRODUCT_SCOPE.md §3.2](PRODUCT_SCOPE.md#32-rf-sample-rates)). |
+| AE | Direct sampling, offset tuning, bias tee? | Support flags only. | Setters on `Radio` come when a step needs them. |
+| AF | PPM? | A `set_ppm` setter on `Radio`, added with the feature; a supports-PPM flag now. | `rtlsdr_set_freq_correction` fixes both tuner and sample clock, so it is a device setting (still deferred, answer L). |
+| AG | What else does it carry? | The tuner type (an enum with an Unknown value) and the gain steps. | `gains()` moves into the capabilities value; the gain setters stay. No transmit flag (receive-only). |
+| AH | What do the synthetic and file sources report? | Minimal real-looking values: tuner Unknown, no ranges, the opened rate as the only accepted rate, no gains, all flags false. | The UI and tests use the same path as a real radio. The file source's fixed rate also fits the missing-header rate problem in [ARCH_TODO.md §19](ARCH_TODO.md#19-a-measurement-procedure-for-the-acceptance-criteria). |
+
+### What follows from the answers
+
+- `Radio` gains `capabilities()`; `gains()` goes. This breaks the three existing backends once,
+  while there are only three.
+- `messages` gains `DeviceCapabilities`, a tuner-type enum, a sample-rate range type and an event
+  that carries them. None is written yet.
+- Nothing in the trait grows for direct sampling, offset tuning, bias tee or PPM until a step needs it.
+
+### Not decided
+
+- The exact suggested sample-rate list.
+- Whether an advisory per-tuner frequency table is added once tuner coverage has been tested.
+- How the engine tells the user that a tune failed, since `librtlsdr` gives no reliable signal.
+

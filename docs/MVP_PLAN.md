@@ -72,6 +72,17 @@ and removed while samples flow. Radio: no.
 
 **Status: done.** `engine/src/fanout/`, tested in `engine/tests/fanout.rs`.
 
+### 3b. Logging (pulled forward 2026-12-02)
+
+The full stack in [LOGGING_PLAN.md](LOGGING_PLAN.md), built before step 4 so DSP bring-up is
+debuggable from the logs: the JSON layer with stable field names, a non-blocking rolling file, the
+session `trace_id`, `release_max_level_info`, `miette` with `tracing-error`, and the runtime
+verbosity toggle (`reload::Layer`). The toggle has no window to drive it until step 7, so until then
+something else must (a command-line option, a signal or a key); which one is not decided. Adding the
+dependencies needs the usual licence check and rationale ([CLAUDE.md](../CLAUDE.md) §8.3).
+Done when: a run writes NDJSON with `trace_id` on every line, and changing the level at run time
+changes what is written.
+
 ### 4. FM demodulation
 
 - Demodulation worker: shift to the VFO offset, filter and decimate, discriminate, de-emphasis.
@@ -130,6 +141,5 @@ the GUI is built around it.
 
 ## Deferred past the MVP
 
-The full NDJSON logging and runtime verbosity setup in [LOGGING_PLAN.md](LOGGING_PLAN.md)
-(suggested; step 1 adds only basic logging), Windows packaging, GPU rendering, and everything listed
+Windows packaging, GPU rendering, and everything listed
 under "Not in the MVP".

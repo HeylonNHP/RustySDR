@@ -1320,6 +1320,10 @@ See §9 for the full visualization design.
 
 ## 9. Visualization design — what the GUI shows
 
+> **Decided 2026-12-02:** the spectrum trace is a **separate plot above the waterfall**, not an overlay
+> (§12.3 item 11). Where this section, §6 and §8 say "overlay" or "overlaid", read it as that plot.
+> The text has not been rewritten.
+
 ### 9.1 Primary visualization — waterfall + overlaid current spectrum trace
 
 The recommended primary visualization is:
@@ -1597,21 +1601,21 @@ is not the budget concern. The waterfall is.
 
 ### 12.3 Decisions deferred
 
-8. **Adaptive waterfall resolution/refresh.** The app can detect the backend (software vs. GPU) and adjust
+8. ~~**Adaptive waterfall resolution/refresh.**~~ **SETTLED 2026-12-02:** the same defaults on every backend (256 rows, 30 per second, both user-adjustable); step 8's frame-rate measurements decide whether any backend gets lower defaults. Original text: The app can detect the backend (software vs. GPU) and adjust
    the waterfall resolution/refresh accordingly. This is a reasonable adaptive behavior, but the exact
    policy (which resolution/refresh per backend) should be decided after measuring on real hardware. For
    now: design the waterfall so the resolution/refresh are configurable, and set sensible defaults per
    backend.
 
-9. **Waterfall scroll direction.** Newest-at-bottom vs. newest-at-top. Aesthetic choice; pick one and be
+9. ~~**Waterfall scroll direction.**~~ **SETTLED 2026-12-02:** newest at the top. Original text: Newest-at-bottom vs. newest-at-top. Aesthetic choice; pick one and be
    consistent. The implementation is the same (just the row order in the pixel buffer). Decide in Phase 1
    or 2.
 
-10. **Palette presets.** Which palettes to offer (heat, grayscale, blue-orange, etc.) and whether to let
+10. ~~**Palette presets.**~~ **SETTLED 2026-12-02:** three presets, heat (default), grayscale and blue-orange; no custom palettes. Original text: Which palettes to offer (heat, grayscale, blue-orange, etc.) and whether to let
     the user customize. Decide in Phase 2. A few presets + user-selectable is a nice feature; implement in
     Phase 2 or 3.
 
-11. **Spectrum scope as overlay vs. separate plot.** The recommended primary visualization is the overlaid
+11. ~~**Spectrum scope as overlay vs. separate plot.**~~ **SETTLED 2026-12-02:** a separate plot above the waterfall, sharing its frequency axis (this reverses the overlay recommendation below). Original text: The recommended primary visualization is the overlaid
     spectrum trace on the waterfall (§9.1, §9.6). Decide in Phase 2. A separate spectrum scope plot is
     also viable (spectrum scope above or beside the waterfall); implement whichever is chosen.
 

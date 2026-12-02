@@ -60,6 +60,7 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
+| 3b. Logging (before step 4) | The full [LOGGING_PLAN.md](LOGGING_PLAN.md) stack, pulled forward on 2026-12-02 | A run writes NDJSON with `trace_id`; the level changes at run time | No |
 | **4. FM demodulation** (next) | Shift to the VFO offset, filter, decimate, discriminate, de-emphasis (off, 50, 75 µs); wide and narrow | Synthetic tones come back correctly in both modes, with a nonzero offset | No |
 | 5. Audio output | `rubato` resampling, a `cpal` callback that only copies, volume, mute, underrun count | A real station plays cleanly | Yes |
 | 6. Spectrum | Separate worker on a ring it may drop from; FFT at the configured frame rate | A test tone lands in the right bin; slowing this worker causes no underruns | No |

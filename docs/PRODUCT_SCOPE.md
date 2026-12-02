@@ -82,6 +82,8 @@ RF sample rate is the complex-I/Q capture rate and affects the instantaneous spe
 
 ## 4. First-run path: live RF to audible audio
 
+**Decided 2026-12-02: this section is the post-MVP path.** Steps 1 (welcome and region) and the optional scan are not in the MVP build plan. The MVP first run is: open the program, pick the device, start, tune, listen ([`MVP_PLAN.md`](./MVP_PLAN.md) step 7a to 7c), and A6's three-minute goal is measured on that shorter path. Region profiles stay an open decision (§6.6).
+
 The intended first-run happy path is a guided route, not a claim of current behavior. The proposed three-minute goal applies only when a supported receiver and antenna are available, its driver/permissions are already usable, a receivable local signal exists, and an audio output is ready.
 
 1. **Welcome and region.** State plainly that RustySDR is receive-only. Offer a region selected as an editable guess from the OS locale; do not require precise location, GPS, an IP-location lookup, or internet access. Region profiles select useful starting ranges and optional scan defaults; they are not a global tuning lock. Bundle/version the profile source and allow a custom band.

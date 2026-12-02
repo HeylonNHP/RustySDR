@@ -453,6 +453,11 @@ step-4 and step-6 question, so it is worth deciding alongside the synthetic sour
 
 ## 20. Inconsistencies between documents
 
+**Closed 2026-12-02.** First-run flow marked post-MVP in `PRODUCT_SCOPE.md` §4; logging pulled
+forward as `MVP_PLAN.md` step 3b; `GUI_PLAN.md` §12.3 items 8 to 11 settled; the config-format lines
+in `ARCH_PLAN.md` §12.8 and `GUI_PLAN.md` item 12 were already closed by the master merge. The text
+below is the original list.
+
 **Found:** 2026-12-01. **Blocks:** nothing; these are one-line edits.
 
 - **The first-run flow has no owner in the build order.**
@@ -557,7 +562,7 @@ and device breadth (3) is still partly open (§18). What blocks the coming steps
 3. ~~**The device capability model (§18).**~~ Decided 2026-12-02.
 4. ~~**A measurement procedure for the acceptance criteria (§19).**~~ Decided 2026-12-02 for the MVP.
 
-Plus some cheap document fixes (§20) and an explicit "not now" list (§21).
+Plus the document fixes (§20, closed 2026-12-02) and an explicit "not now" list (§21).
 
 **Suggested next artifact:** `docs/DEMOD_ARCH_DECISIONS.md` — one decision record for step 4's DSP
 parameters and filter approach, closing [`PRODUCT_SCOPE.md` §6.4](PRODUCT_SCOPE.md#6-decisions-to-close-before-implementation-or-release-claims)

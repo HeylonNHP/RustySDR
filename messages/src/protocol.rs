@@ -13,6 +13,8 @@ pub struct DeviceSettings {
     pub gain: Gain,
     pub tuner_agc: bool,
     pub rtl_agc: bool,
+    /// Remove the constant the receiver adds at its centre frequency.
+    pub dc_block: bool,
 }
 
 /// Settings of one VFO.
@@ -65,6 +67,7 @@ pub enum Command {
     SetGain(Gain),
     SetTunerAgc(bool),
     SetRtlAgc(bool),
+    SetDcBlock(bool),
     SetVfoFrequency { vfo: VfoId, frequency: Frequency },
     SetMode { vfo: VfoId, mode: DemodMode },
     SetChannelWidth { vfo: VfoId, width: ChannelWidth },
@@ -118,6 +121,7 @@ mod tests {
                 gain: Gain::default(),
                 tuner_agc: false,
                 rtl_agc: false,
+                dc_block: false,
             },
             vfos: vec![vfo(0), vfo(1)],
             active_vfo: VfoId(1),

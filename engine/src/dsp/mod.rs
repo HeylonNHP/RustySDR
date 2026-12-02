@@ -4,6 +4,7 @@
 //! give the same output as one long call. Blocks allocate when they are built and, once their
 //! scratch space has grown to the largest block seen, not again.
 
+pub mod dcblock;
 pub mod decimate;
 pub mod deemphasis;
 pub mod design;

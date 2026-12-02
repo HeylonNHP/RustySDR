@@ -4,3 +4,4 @@ pub mod demod;
 pub mod device;
 pub mod dsp;
 pub mod fanout;
+pub mod frontend;

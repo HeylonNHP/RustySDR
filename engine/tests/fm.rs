@@ -5,6 +5,7 @@ use std::ops::ControlFlow;
 
 use engine::demod::{AUDIO_RATE_HZ, fm::FmDemodulator, peak_deviation_hz};
 use engine::device::{BLOCK_SAMPLES, OpenRadio, synthetic};
+use engine::frontend::FrontEnd;
 use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate};
 use num_complex::Complex32;
 
@@ -383,4 +384,63 @@ fn blocks_of_any_size_give_the_same_audio_as_whole_blocks() {
 fn the_block_size_the_engine_uses_is_the_one_the_tests_use() {
     // The settling arithmetic in `settled` assumes 32,768-sample blocks.
     assert_eq!(BLOCK_SAMPLES, 32_768);
+}
+
+/// Demodulate a station that sits on the radio's centre frequency, with the faults of a real
+/// receiver, through the front end.
+fn demodulate_through_front_end(
+    case: Case,
+    impairments: synthetic::Impairments,
+    dc_block: bool,
+) -> Vec<f32> {
+    let mut open = synthetic::open_with(
+        case.station(0),
+        impairments,
+        hz(CENTER_HZ),
+        rate(case.rate_hz),
+        false,
+    );
+    let (mut front, _control) = FrontEnd::new(rate(case.rate_hz), dc_block);
+    let mut demod = case.demodulator();
+    let mut audio = Vec::new();
+    for mut block in read_blocks(&mut open, 40) {
+        front.process(&mut block);
+        demod.process(&block, &mut audio);
+    }
+    audio
+}
+
+#[test]
+fn the_dc_blocker_rescues_a_station_on_the_centre_that_a_dc_spike_would_swamp() {
+    // The spike is stronger than the station's 0.5 carrier, so the discriminator follows the
+    // spike and the tone is lost, unless the front end takes it out first.
+    let impairments = synthetic::Impairments {
+        dc_offset: Complex32::new(0.6, -0.3),
+        ..Default::default()
+    };
+    for case in [
+        Case::wide(2_048_000),
+        Case::narrow(2_048_000, ChannelWidth::NARROW_12_5_KHZ),
+        Case::narrow(2_400_000, ChannelWidth::NARROW_25_KHZ),
+    ] {
+        let without = demodulate_through_front_end(case, impairments, false);
+        assert!(
+            level(settled(&without), 1_000.0) < 0.5,
+            "the spike should have suppressed the tone, but it was {}",
+            level(settled(&without), 1_000.0)
+        );
+        let with = demodulate_through_front_end(case, impairments, true);
+        assert_tone(settled(&with), 1_000.0, 1.0);
+    }
+}
+
+#[test]
+fn the_dc_blocker_leaves_a_clean_signal_alone() {
+    for case in [
+        Case::wide(2_048_000),
+        Case::narrow(2_048_000, ChannelWidth::NARROW_12_5_KHZ),
+    ] {
+        let audio = demodulate_through_front_end(case, synthetic::Impairments::default(), true);
+        assert_tone(settled(&audio), 1_000.0, 1.0);
+    }
 }

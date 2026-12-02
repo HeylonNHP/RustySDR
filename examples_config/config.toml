@@ -48,6 +48,10 @@ devices = [
   # { type = "soapysdr", driver = "<soapysdr-driver-name-or-empty>", ... }
 ]
 
+# Remove the constant a receiver adds at its centre frequency (a spike in the middle of the
+# spectrum). Off by default.
+dc_block = false
+
 # Default device type when the user hasn't picked one yet (built-in default).
 default_device_type = "rtlsdr"
 

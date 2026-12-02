@@ -134,6 +134,10 @@ pub struct DeviceConfig {
     /// Default channel/DSP-side gain (dB). Live gain is session state.
     #[serde(rename = "channel_gain_dB", default = "channel_gain_db_default")]
     pub channel_gain_db: f64,
+    /// Remove the constant the receiver adds at its centre frequency. Off unless asked for, so
+    /// the raw signal stays untouched.
+    #[serde(default)]
+    pub dc_block: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -167,6 +171,7 @@ impl Default for DeviceConfig {
             sample_rate: sample_rate_default(),
             device_gain_db: device_gain_db_default(),
             channel_gain_db: channel_gain_db_default(),
+            dc_block: false,
         }
     }
 }

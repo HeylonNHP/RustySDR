@@ -171,7 +171,7 @@ its only path, and must *not* hard-fail on Pi 4/5.
   - Buffer fill (audio ring buffer fill level — ties to `AUDIO_PLAN.md`).
   - FFT size / window info (from the spectrum sink).
 - **Primary visualization layout:** a large spectrum/waterfall area, controls around it, status bar
-  or status row. The waterfall + overlaid current spectrum trace is the recommended primary view.
+  or status row. A spectrum plot above the waterfall, sharing one frequency axis, is the primary view.
   See §9.
 
 ### 3.2 Nice-to-have / optional (for the first version)
@@ -308,7 +308,7 @@ groups, etc.). It supports user-defined components and a custom-control / custom
 
 For this app:
 - Frequency entry, gain sliders, demod mode selection, filter cutoffs — covered by standard widgets.
-- Spectrum scope + waterfall — need custom rendering (image element + overlay line, or canvas). This
+- Spectrum scope + waterfall — need custom rendering (image element + a separate line plot, or canvas). This
   is the part to verify: does slint's custom-drawing story actually deliver a smooth scrolling
   waterfall? See §8.
 - Menus / dialogs — covered.
@@ -722,7 +722,7 @@ primary. Note FLTK as the lightest native fallback if all Rust-toolkit options f
 | **Maturity / stability** | **1.x stable (1.19.1)** — lowest breaking-change risk | ~0.37 — long track record but 0.x, breaking changes possible | 0.14, "experimental software," 0.x | Pre-alpha / early / niche | Early / 0.x | Mature (its domain) | Toolkits mature; Rust bindings vary |
 | **Windows + Linux (Wayland/X11)** | Yes (winit); Wayland + X11 on Linux; Windows; macOS; embedded; WASM | Yes (winit + eframe) | Yes (winit) | Yes (own platform abstraction) | Likely (check) | Yes, via system webview (version-dependent on old HW) | Yes (native) |
 | **Widget richness for this app** | Substantial: sliders, text input, buttons, checkboxes, radio, lists, spinboxes, native menus, dialogs, user-defined components, **custom rendering (image/canvas/CustomComponent)** — verify full coverage | Decent: sliders, text input, buttons, plots (egui plot API — good for spectrum), panels/windows, native menus via eframe; no built-in docking (but immediate-mode = custom layouts easy); **strong custom rendering via epaint** | Decent: slices, text input, buttons, SVG, custom widget via View + renderer; adequate but custom-rendering path less direct than epaint | Own widget set in Makepad Language; adequate in principle; less documented | Likely adequate (immediate-mode-ish); not verified | Unlimited (web tech) — but browser overhead | FLTK: dated but functional. GTK: rich. Qt: rich + docking (used by GQRX/sdrangel) |
-| **Custom rendering ergonomics (waterfall)** | Image element + overlay line / canvas / CustomComponent — **should be able to do it, but verify with a prototype** (single biggest risk for slint choice) | **Strong:** egui texture API + epaint mesh/image — best fallback for custom rendering if slint fails | Custom widget via View + renderer — doable but less direct than epaint | Own renderer; doable in principle; less documented | GPU-focused; unclear ergonomics for this | Canvas/WebGL in webview — works but adds browser overhead | Custom drawing area per toolkit — doable but toolkit-specific; not a GPU-texture path |
+| **Custom rendering ergonomics (waterfall)** | Image element + separate line plot / canvas / CustomComponent — **should be able to do it, but verify with a prototype** (single biggest risk for slint choice) | **Strong:** egui texture API + epaint mesh/image — best fallback for custom rendering if slint fails | Custom widget via View + renderer — doable but less direct than epaint | Own renderer; doable in principle; less documented | GPU-focused; unclear ergonomics for this | Canvas/WebGL in webview — works but adds browser overhead | Custom drawing area per toolkit — doable but toolkit-specific; not a GPU-texture path |
 | **Rust integration quality** | **First-class:** build-time `.slint` → Rust, strong generated types, live-reload for dev | Pure Rust, immediate-mode; app owns render loop (more manual for message-channel integration, but manageable) | Pure Rust, Elm architecture (Model/Update/View); clean and reactive | Makepad Language DSL + Rust; DSL is a learning curve | GPU-focused; Rust integration quality not well-documented | Good (Tauri backend + IPC) | Varies: fltk-rs less idiomatic; gtk4-rs decent (relm4 adds Elm-like); Qt C++ bridge less seamless |
 | **Ecosystem / tooling** | Growing; `.slint` tooling + live preview; 1.x stability helps | Large + active (egui is widely used); strong immediate-mode community | Decent; Elm-architecture community | Small / niche; DSL limits transferability | Small | Large (web ecosystem) | FLTK: small. GTK: decent. Qt: large (but C++ bridge) |
 | **Overall verdict** | **Primary recommendation** (license + waterfall ergonomics to verify first) | **Runner-up / backup** (best if slint license or waterfall ergonomics fail; weaker Pi + no software fallback) | **Not recommended as primary** (wgpu-default fails on target HW; tiny-skia perf concerns; 0.x; Pi hard-fail) | **Not recommended as primary; interesting fallback** (low-end design intent is a strength; early/niche, DSL, viability questions) | **Not recommended as primary** (early, GPU-focused, no strong software fallback, 0.x) | **Not recommended as primary for low-end target** (webview on old HW; browser overhead); **option for modern-hardware variant** | **Not recommended as primary** (heavier deps, C/C++ bridge, heavier on old HW); **FLTK is lightest native fallback if all else fails** |
@@ -812,7 +812,7 @@ and a status bar is fully functional.
 **Trade-off 3 — Custom-drawing ergonomics for the waterfall + live spectrum trace must be verified.**
 This is the **single most likely technical reason to switch to egui.** slint's custom rendering path
 (image element, canvas, `CustomComponent`) should be able to render a scrolling waterfall (pixel buffer
-→ image → display) and a live spectrum trace (overlay line/polygon). But the ergonomics and the actual
+→ image → display) and a live spectrum trace (line/polygon in its own plot). But the ergonomics and the actual
 performance on target hardware must be verified with a minimal waterfall prototype *before* committing
 to slint for the long term. Build a minimal prototype (circular FFT buffer → slint Image → display) on
 real target hardware and measure. If it is smooth enough, keep slint. If not, switch to egui. See §8
@@ -1212,9 +1212,9 @@ resolution/refresh are realistic.** See §8.4 for honest performance expectation
   the waterfall — it is just a line plot updated at ~30 Hz.
 - Render it as a slint custom drawing or a simple polygon/path. CPU cost is low. On any target hardware,
   a live spectrum scope at 30 Hz is feasible.
-- The spectrum scope can be rendered as an overlay on the waterfall (the current FFT as a line overlaid
-  on the waterfall) — this is the recommended primary visualization (see §9). The overlay is one line
-  on top of the waterfall image; cheap.
+- The spectrum scope is a separate plot above the waterfall, sharing its frequency axis (see §9). It
+  is a line with a filled area underneath, redrawn on its own, so a new row does not force the plot to
+  redraw (and a new trace does not force the waterfall image to).
 
 **Double-buffering for the waterfall:**
 - The DSP writes a new row; the GUI reads the previous row. Avoids locking the render path.
@@ -1304,15 +1304,12 @@ The spectrum scope (live FFT line plot) and the waterfall (scrolling history) ar
 - The **waterfall** is the history — a scrolling spectrogram of past FFT slices.
 - The **spectrum scope** is the current slice — the latest FFT as a line/area plot.
 
-They can share the FFT data. The GUI can show both:
-- A spectrum scope (current) above or beside a waterfall (history), OR
-- A waterfall with an **overlaid spectrum trace** (the current FFT as a line overlaid on the waterfall).
-
-**The overlaid-spectrum-on-waterfall approach is recommended as the primary visualization.** It is
-common in SDR apps (SDR++, SDRoxide, CubicSDR, GQRX all do variants of this) and is efficient: one
-waterfall texture + one overlay line. The current spectrum trace is overlaid on the waterfall — the user
-sees the current spectrum and the history at the same time. The tuned frequency / cursor is visible on
-the waterfall (a vertical line or marker at the tuned frequency).
+They share the FFT data. **Decided 2026-12-02:** the spectrum scope is a separate plot above the
+waterfall, on the same frequency axis, with a fixed split of about one third and two thirds. (The
+earlier recommendation was an overlay on the waterfall; it was reversed because two widgets redraw
+independently, which is cheaper on the software renderer, and the arrangement is the one the other
+receivers use.) The user sees the current spectrum and the history at the same time, and a single
+vertical line at the tuned frequency runs through both.
 
 See §9 for the full visualization design.
 
@@ -1320,20 +1317,16 @@ See §9 for the full visualization design.
 
 ## 9. Visualization design — what the GUI shows
 
-> **Decided 2026-12-02:** the spectrum trace is a **separate plot above the waterfall**, not an overlay
-> (§12.3 item 11). Where this section, §6 and §8 say "overlay" or "overlaid", read it as that plot.
-> The text has not been rewritten.
-
-### 9.1 Primary visualization — waterfall + overlaid current spectrum trace
+### 9.1 Primary visualization — spectrum plot above a waterfall
 
 The recommended primary visualization is:
 
 - **Waterfall (scrolling spectrogram):** the main visual. Horizontal axis = frequency; vertical axis =
-  time (newest at bottom or top); each row = an FFT magnitude slice, color-mapped via a palette. The
+  time (newest at the top); each row = an FFT magnitude slice, color-mapped via a palette. The
   waterfall occupies the largest area of the window.
-- **Overlaid current spectrum trace:** the latest FFT as a line (or filled area) overlaid on the
-  waterfall. This shows the current spectrum in context with the history. The current trace is the
-  "live" part; the waterfall is the "history" part.
+- **Spectrum plot (above the waterfall):** the latest FFT as a line with a filled area underneath, in
+  its own widget about a third of the height. It shares the waterfall's frequency axis, so a signal
+  lines up in both. The plot is the "live" part; the waterfall is the "history" part.
 - **Frequency axis:** labeled frequency axis (e.g., MHz or kHz markers), with the tuned frequency
   indicated (a vertical line or marker at the tuned frequency). The frequency axis should be sensible for
   the current sample rate and FFT size (e.g., the displayed range covers the FFT's frequency range,
@@ -1342,13 +1335,11 @@ The recommended primary visualization is:
   but optional for the first version. The waterfall's display range (the dB range mapped to the palette)
   is a user-adjustable control (like a spectrum scope's range control).
 
-**Scroll direction:** newest at the bottom (scrolls up) or newest at the top (scrolls down). Either is
-fine; pick one and be consistent. Newest-at-bottom is common in many SDR apps (the waterfall grows
-upward). Newest-at-top is also common. The choice is aesthetic; the implementation is the same (just the
-row order in the pixel buffer).
+**Scroll direction:** newest at the top (history moves down). Decided 2026-12-02; it sits directly
+under the spectrum plot. The implementation is just the row order in the pixel buffer.
 
-**The tuned frequency / cursor position visible:** a vertical line or marker at the tuned frequency on
-the waterfall/spectrum, so the user can see where the tuned frequency is relative to the displayed
+**The tuned frequency / cursor position visible:** one vertical line at the tuned frequency, running
+through both the spectrum plot and the waterfall, with the filter width as a shaded band, so the user can see where the tuned frequency is relative to the displayed
 spectrum. A cursor / crosshair on mouse hover is a nice touch (optional for the first version).
 
 ### 9.2 Demodulator controls
@@ -1411,16 +1402,18 @@ blocks on DSP.
   fixed layout is a fine starting point and a later addition. Do not let the lack of docking block the
   first version.
 
-### 9.6 Overlaid spectrum trace details
+### 9.6 Spectrum plot details
 
-- The overlaid spectrum trace is the latest FFT as a line (or filled area) on top of the waterfall.
-- The trace is rendered as a slint custom drawing (a polyline/path) overlaid on the waterfall image.
-- The trace shares the FFT data with the waterfall (the latest FFT slice is both the current trace and
-  the latest waterfall row).
-- The trace's y-axis (magnitude, dB) should be on the same scale as the waterfall's palette (so the
-  trace and the waterfall are visually consistent). The display range (dB range) is a shared control.
-- The tuned frequency / cursor is visible on the waterfall (a vertical line at the tuned frequency); the
-  same vertical line can extend through the spectrum trace.
+- The spectrum plot is the latest FFT as a line with a filled area underneath, in its own widget above
+  the waterfall.
+- It is rendered as a slint custom drawing (a polyline/path plus one filled polygon on the same
+  path). Drop the fill if the software renderer is slow.
+- The plot shares the FFT data with the waterfall (the latest FFT slice is both the current trace and
+  the latest waterfall row) and the same frequency axis.
+- The plot's y-axis (magnitude, dB) uses the same range as the waterfall's palette, so the two are
+  visually consistent. The display range (dB range) is one shared control and one config value.
+- The tuned frequency is one vertical line through both widgets, with the filter width as a shaded
+  band.
 
 ---
 
@@ -1464,9 +1457,9 @@ decision is confirmed or revised.
     palette LUT).
   - Upload the pixel buffer to a slint Image element (or canvas / `CustomComponent`).
   - Update the image on each new frame (or every N frames, to throttle).
-  - Overlay the current spectrum trace as a line/polygon on top of the waterfall.
-- Implement the spectrum scope (live FFT line plot) — as an overlay on the waterfall (recommended) or as
-  a separate plot. The spectrum scope is cheap; implement it in the same pass.
+  - Draw the current spectrum as a line with a filled area in its own plot above the waterfall.
+- Implement the spectrum scope (live FFT line plot) as a separate plot above the waterfall. The spectrum
+  scope is cheap; implement it in the same pass.
 - Implement the palette / color mapping (a few presets: heat, grayscale, blue-orange; user-selectable).
 - **Test on real target hardware:** old Intel HD 2000/3000 (software + femtovg if available), Pi 4/5
   (software + femtovg/GLES), and modern desktop (femtovg). Measure smoothness: resolution, refresh rate,
@@ -1615,7 +1608,7 @@ is not the budget concern. The waterfall is.
     the user customize. Decide in Phase 2. A few presets + user-selectable is a nice feature; implement in
     Phase 2 or 3.
 
-11. ~~**Spectrum scope as overlay vs. separate plot.**~~ **SETTLED 2026-12-02:** a separate plot above the waterfall, sharing its frequency axis (this reverses the overlay recommendation below). Original text: The recommended primary visualization is the overlaid
+11. ~~**Spectrum scope as overlay vs. separate plot.**~~ **SETTLED 2026-12-02:** a separate plot above the waterfall, sharing its frequency axis (this reversed an earlier overlay recommendation, and §6, §8 and §9 were rewritten to match). Original text: The recommended primary visualization is the overlaid
     spectrum trace on the waterfall (§9.1, §9.6). Decide in Phase 2. A separate spectrum scope plot is
     also viable (spectrum scope above or beside the waterfall); implement whichever is chosen.
 

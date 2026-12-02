@@ -55,7 +55,7 @@ hardware (2010 first-generation Core i and newer, Raspberry Pi 4/5, modern deskt
 **Single process.** One OS process contains:
 
 - **Main/GUI thread** — owns the GUI (slint), runs the event loop, renders. Lifetime: the app's life.
-- **Device capture** — copies each block of IQ samples into one ring buffer per consumer. Never blocks.
+- **Device capture** — converts each block of IQ samples, optionally DC-blocks it, and copies it into one ring buffer per consumer. Never blocks or allocates. See [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md#front-end-corrections-2026-12-02).
 - **Demodulation worker** — one to start. Produces demodulated audio.
 - **Spectrum worker** — separate, so a slow FFT can't delay audio. Its ring may drop data.
   A recorder disk writer comes later. See [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md).
@@ -206,7 +206,8 @@ removed between blocks, by message, without stopping the stream. See
 **Buffering between stages.**
 
 - **Device → consumer ring buffers:** one per consumer, fixed size, lock‑free if possible
-  (`ringbuf::HeapRb` or similar), so the device callback / polling thread never blocks on a consumer.
+  (`ringbuf::HeapRb` or similar), so the device callback / polling thread never blocks on a consumer. A switchable DC blocker
+  runs on the capture thread before the copy, so every consumer sees the same samples.
 - **DSP → audio ring buffer:** fixed size (`ringbuf::HeapRb<f32>`), DSP thread pushes, audio callback
   pops. Size tuned per target (larger on Pi / old Intel HD, smaller on modern desktop).
 - **DSP → GUI event channel:** `flume` channel, typed events (spectrum data, waterfall rows, state

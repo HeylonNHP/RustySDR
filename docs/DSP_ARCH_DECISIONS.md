@@ -99,7 +99,10 @@ bandwidth.
 
 These come from the research.
 
-- **Capture:** the device callback only copies into preallocated buffers and never blocks.
+- **Capture:** the device callback writes into preallocated buffers and never blocks or allocates. It
+  may do a few operations per sample (the byte-to-float conversion, and the optional DC blocker in
+  [Front-end corrections](#front-end-corrections-2026-12-02)); it does no filtering, FFT or
+  resampling.
 - **Overflow:** audio and recording consumers count and mark any gap. The recorder gets its own
   disk-writer thread and a larger queue.
 - **Tuning and gain:** apply live, with no rebuild. Discard stale samples after retuning if needed.
@@ -288,3 +291,33 @@ they should be checked before the code is written against them.
   ±(75 + 15) kHz around the centre — so it has to be low-passed to audio bandwidth before the rate
   is reduced to 48 kHz. Whether that low-pass is a further integer decimation or part of the
   resample to 48 kHz is an implementation choice inside step 4.
+
+## Front-end corrections (2026-12-02)
+
+Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and
+answered one at a time.
+
+| # | Question | Answer | What it means |
+|---|---|---|---|
+| T | Where does DC offset removal run? | At capture, before the fan-out. | One blocker on the raw stream; the spectrum and every demodulator see the same corrected samples. The other receivers surveyed do the same (survey not independently checked). |
+| U | What does "capture never blocks" allow? | Never blocks, never allocates, a few operations per sample. | The capture thread already converts bytes to floats per sample, so strictly "copy-only" was never true. No filtering, FFT or resampling there. |
+| V | On or off by default? | Off, with a user switch. | Raw samples stay untouched unless the user opts in. |
+| W | IQ imbalance correction? | Deferred. | The front-end stage leaves a place for it; nothing is built. |
+| X | Test fixture? | The synthetic source gains optional DC offset, IQ gain error, IQ phase error and frequency error, all defaulting to zero, during step 4. | Existing tests are unchanged. Corrections can be tested against known ground truth without hardware. |
+| Y | A future IQ recorder? | Noted only. | A recorder must be fed from before the blocker, as gqrx does. Nothing is built now. |
+| Z | How is the blocker's pole chosen? | Derived from the sample rate, holding a fixed notch of about 30 Hz (−3 dB). | Cutoff ≈ (1 − α) · rate / 2π, so α ≈ 0.9999 at 2.048 MS/s. The notch stays the same width if the rate changes. |
+
+### What follows from the answers
+
+- A small front-end stage (a single-pole DC blocker with a couple of floats of state) runs on the
+  capture thread after the byte-to-float conversion and before `Fanout::copy_block`.
+- The switch is a runtime setting applied between blocks, like consumer changes in the fan-out.
+  It needs a typed setting in `messages` and a config key; neither is written yet.
+- The pole must be recomputed when the sample rate changes.
+- Frequency (PPM) error stays a device setting on `Radio`, still deferred (answer L above).
+
+### Not decided
+
+- Whether the notch width should become a user setting. It is fixed for now.
+- Where the DC blocker sits relative to a future offset-tuning or direct-sampling setting
+  (see [ARCH_TODO.md §18](ARCH_TODO.md#18-the-device-capability-model)).

@@ -318,6 +318,9 @@ and the `HANDOFF.md` "agree the filter approach" item at the same time.
 
 ## 17. Front-end corrections, and where they sit
 
+**Decided 2026-12-02** in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#front-end-corrections-2026-12-02):
+DC blocker at capture, off by default, IQ imbalance deferred. The text below is the original analysis.
+
 **Found:** 2026-12-01. **Blocks:** step 4 quality, step 6 display, step 4 and 6 ordering.
 
 No document in this plan set mentions **DC offset** or **IQ imbalance** at all. PPM correction and
@@ -542,7 +545,7 @@ The rest (demod breadth, rendering, recording, remote control, audio/AGC/squelch
 and device breadth (3) is still partly open (§18). What blocks the coming steps:
 
 1. **Demodulation parameters and the decimation filter (§16).** Blocks step 4, which is next.
-2. **Front-end corrections and their placement (§17).** Blocks steps 4 and 6.
+2. ~~**Front-end corrections and their placement (§17).**~~ Decided 2026-12-02.
 3. **The device capability model (§18).** A breaking change to the `Radio` trait — cheap now.
 4. **A measurement procedure for the acceptance criteria (§19).** Blocks step 8.
 

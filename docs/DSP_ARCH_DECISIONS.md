@@ -205,3 +205,86 @@ module blacklist.
 | L | Frequency (PPM) correction? | Not needed yet. | No control in the MVP. It remains a device setting when added. |
 
 No MVP questions are open.
+
+## Step 4 parameters (2026-12-02)
+
+The filter and rate parameters the FM demodulation step needs. Asked and answered one at a time;
+the answers are recorded here so the code can be written against them.
+
+The first table is what was decided. "What follows from the answers" lists consequences of those
+answers. The last subsection is reasoning that came out of working the numbers through — it is
+**not decided** and is there to be checked, not to be relied on.
+
+| # | Question | Answer | What it means |
+|---|---|---|---|
+| M | How is the decimation filter built? | Hand-rolled FIR, using rustfft's overlap-add. | No dependency beyond rustfft, which the spectrum step needs anyway. Lives in `engine/src/dsp/fir.rs`. The FFT plan is per filter length, so it is re-planned when the filter changes. |
+| N | Which narrowband FM channel widths? | 12.5 kHz and 25 kHz, plus a width the user specifies themselves. | The two presets cover the common cases; the custom value covers anything else without a new build. |
+| O | Is the receive filter width separate from the channel width? | No. It is locked to the selected channel width, and that width is shown as a label. | A custom width is a channel width too, and appears as its own label. There is no second control to keep in step with the first. |
+| P | Deviation for a custom channel width? | Derived: peak deviation = channel width / 5. | 12.5 kHz → ±2.5 kHz, 25 kHz → ±5 kHz, a custom 20 kHz → ±4 kHz. One rule for every width. |
+| Q | Wideband FM peak deviation? | ±75 kHz. | The broadcast standard, carrying up to 15 kHz of audio. |
+| R | De-emphasis values? | Off, 50 µs and 75 µs only. | Matches the `DeEmphasis` enum already in `messages::domain`. |
+| S | Where does de-emphasis go? | After the rate has been reduced, at 48 kHz. | The de-emphasis filter's response depends on the sample rate it is designed for. |
+
+Answers N and O are read together as one control, confirmed on 2026-12-02: the user picks a channel
+width from 12.5 kHz, 25 kHz or a value they type, the receive filter width follows that choice,
+and the chosen width is what the UI shows. There is no separate filter-width control. Letting the
+user set their own channel width is the expected behaviour for an SDR program.
+
+### Rates
+
+- **R_demod = 48 kHz.** The demodulators' output audio rate. Carries wideband FM's 15 kHz of
+  audio with headroom, and it is the rate most audio devices prefer, so the final resample to the
+  device is often 1:1. `AUDIO_PLAN.md` §7.2 notes that a demodulator *may* produce at a
+  mode-appropriate lower rate (8 kHz for CW, say). That was not asked and is not settled here: for
+  the MVP the only modes are wideband and narrowband FM, both of which run at 48 kHz. If a later
+  mode wants a lower rate, the resampler in the audio path already bridges the gap.
+- **Capture rate: 2.048 MS/s, with 2.4 MS/s also supported.** 2.048 MS/s is the default and the
+  rate the radio has already been measured at. 2.4 MS/s is offered alongside it, but stays best
+  effort until it has been through the sustained-capture validation
+  [PRODUCT_SCOPE.md](PRODUCT_SCOPE.md) asks for.
+
+### What follows from the answers
+
+These are consequences of the answers above, not separate decisions.
+
+- The decimation filter is ours, not a crate's. `engine/src/dsp/fir.rs` holds a pre-planned FFT,
+  the coefficients and the overlap state. The FFT plan is per filter length, so it is re-planned
+  when the filter changes.
+- The samples are complex IQ, so the filter needs two real transforms, one for the in-phase arm and
+  one for the quadrature arm.
+- The selected channel width is a typed value, not a bare number: `messages` gains a channel-width
+  type and the command that sets it, so the engine and the UI agree on what 12.5 kHz means. This
+  has not been written yet.
+- **Config change.** The existing `demod.default_bandwidth = 200_000` currently reads as a filter
+  bandwidth. Under these answers it means the *channel width*, which is about 200 kHz for wideband
+  FM and 12.5 kHz or 25 kHz for narrowband FM. The key keeps its name and its wideband default,
+  but its meaning spans both modes, and the narrowband widths need a way to be expressed in the
+  config and in the UI. This has not been written yet.
+
+### Derived while writing this up — not decided
+
+These came out of working the numbers through. They are the author's reasoning, not answers, and
+they should be checked before the code is written against them.
+
+- **The rate between the capture rate and the 48 kHz output must be high enough to resolve the
+  channel spacing**, or a neighbouring channel folds back before the filter can reject it. For
+  wideband FM that means the rate after the first decimation cannot go below about 400 kS/s (twice
+  the 200 kHz channel spacing); 512 kS/s from 2.048 MS/s, a factor of 4, would work. At 512 kS/s
+  the Nyquist is 256 kHz, so the wanted signal (about ±90 kHz for ±75 kHz deviation plus 15 kHz of
+  audio) and a neighbouring channel 200 kHz away are both still below Nyquist and the filter can
+  reject the neighbour rather than fold it on top. For narrowband FM at 12.5 kHz or 25 kHz the
+  spacing is much easier to resolve.
+- **The step down to 48 kHz is a rational resample, not an integer decimation.** 2.048 MS/s does
+  not divide by 48 kHz (42.67), and neither does 512 kS/s (10.67) or 64 kS/s (1.33). Whatever
+  integer decimation the chain uses, the last step is a rational resample — 64 kS/s to 48 kHz is
+  4:3 — and `rubato`'s fixed-ratio resampler handles it. Step 4 should not assume an integer
+  division by 48 kHz anywhere.
+- **A single decimation stage to the narrowband rate is unlikely to be enough.** A 12.5 kHz or
+  25 kHz channel filter run at 2.048 MS/s needs a transition band of a few kHz against a Nyquist
+  of about 1 MHz, which is a long filter. Cascaded stages — a wide filter while the rate is still
+  high, then the narrow filter at a low rate — are the usual answer. The stage count and the
+  intermediate rates are an implementation choice for step 4, not a decision recorded here.
+- The discriminator output still occupies the full deviation bandwidth — for wideband FM that is
+  ±(75 + 15) kHz around the centre — so it has to be low-passed to audio bandwidth before the rate
+  is reduced to 48 kHz. Whether that low-pass is a further integer decimation or part of the
+  resample to 48 kHz is an implementation choice inside step 4.

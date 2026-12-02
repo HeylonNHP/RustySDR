@@ -144,7 +144,7 @@ is the basis for every choice here.
 
 | Concern | Choice | Why |
 |---|---|---|
-| Filtering | Hand‑rolled FIR via rustfft (overlap‑add / FFT‑based fast convolution) for narrowband decimation, or CuteDSP / signal_processing if they mature | The Rust DSP ecosystem is weak in general‑purpose FIR/IIR crates at production maturity. CuteDSP ([GitHub](https://github.com/CuteDSP/RSCuteDSP)) has biquads but is v0.0.2; signal_processing ([GitHub](https://github.com/sigurd4/signal_processing)) is scipy.signal‑like but early/documentation‑lacking. Hand‑rolled FIR convolution via rustfft is a common, reliable pattern and avoids immature deps. |
+| Filtering | Hand‑rolled FIR via rustfft (overlap‑add / FFT‑based fast convolution) for narrowband decimation, or CuteDSP / signal_processing if they mature | The Rust DSP ecosystem is weak in general‑purpose FIR/IIR crates at production maturity. CuteDSP ([GitHub](https://github.com/CuteDSP/RSCuteDSP)) has biquads but is v0.0.2; signal_processing ([GitHub](https://github.com/sigurd4/signal_processing)) is scipy.signal‑like but early/documentation‑lacking. Hand‑rolled FIR convolution via rustfft is a common, reliable pattern and avoids immature deps. **Decided 2026-12-02:** hand‑rolled FIR via rustfft overlap‑add — see [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4 parameters". |
 | Scope | Decimation filter for channelizing (selecting the demod passband), simple RF front‑end filtering if needed | Dedicated to the demod use case; not a general filter library. |
 
 ### 4.4 Spectrum / waterfall (CPU → GPU render)
@@ -160,7 +160,7 @@ is the basis for every choice here.
 | Concern | Choice | Why |
 |---|---|---|
 | Demodulator model | Each demodulator is a stage that consumes IQ (or a decimated channelized stream) and produces audio samples at some rate | AM, FM (NFM/WFM with RDS if feasible), SSB (USB/LSB), CW, and later digital modes. Each implemented as a Rust module in `engine/`. |
-| Audio output rate | Demod produces at `R_demod` (e.g. 48 kHz or configurable); SRC bridges to device rate | Fixed is simplest; if the demod rate is tied to parameters, use rubato's async resampler. |
+| Audio output rate | Demod produces at `R_demod` = 48 kHz; SRC bridges to device rate | Fixed is simplest. 48 kHz carries wideband FM's 15 kHz of audio with headroom and is the rate most audio devices prefer. If the demod rate is tied to parameters, use rubato's async resampler. |
 
 ---
 
@@ -393,29 +393,34 @@ setup + per‑frame render‑adjacent metadata, WARN for xruns and mismatches, E
 
 ## 12. Open questions (resolve before implementing)
 
-1. **Number of DSP threads.** *Decided:* a demodulation worker and a separate spectrum worker. A setting
-   for the number of demodulation workers (default 1) comes with multiple VFOs. See
+Item numbers are kept so references from other documents still resolve. Items marked *Settled* are
+recorded in the decision documents and are not restated here.
+
+1. **Number of DSP threads.** *Settled:* a demodulation worker and a separate spectrum worker. The
+   setting for the number of demodulation workers (default 1) comes with multiple VFOs. See
    [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md#threading).
-2. **Initial device support scope (final).** RTL‑SDR is the primary focus — it is the only hardware currently owned, so the RTL‑SDR native driver is the concrete first target and the thing the build must support. HackRF and SoapySDR are recorded as secondary/future targets and should be considered for implementation if feasible alongside the RTL‑SDR path, but must not block the RTL‑SDR‑first build. Guiding principle: don't overfit the app to one kit of hardware — the `Radio` trait, device enumeration, stream model, and driver plumbing are designed so that adding another SDR (Airspy, SDRplay, LimeSDR, PlutoSDR, etc., via a new native driver or a SoapySDR backend) is a straightforward addition, not a rewrite. 
-3. **Spectrum/waterfall FFT placement.** *Decided:* a separate consumer on its own worker; update rate
+2. **Initial device support scope.** *Settled for the first version:* RTL‑SDR first, because it is the
+   only hardware owned. *Still open:* whether HackRF and SoapySDR get built; they must not block the
+   RTL‑SDR path. The `Radio` trait and driver plumbing (§5) are built so another radio is an addition,
+   not a rewrite. See [DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md#rtl-sdr-driver).
+3. **Spectrum/waterfall FFT placement.** *Settled:* a separate consumer on its own worker; update rate
    user‑adjustable, default 30 Hz. *Still open:* whether it shares the FFT planner with the demod pipeline.
-4. **Fan‑out implementation.** *Decided:* one ring buffer per consumer (§6).
-5. **Recorder scope.** IQ recording (RAW / SigMF) + demodulated audio recording (WAV) — both optional.
-   Decide file formats, naming, trigger (manual / time / event), and whether it's a first‑class feature or
-   a debug path.
-6. **Digital modes.** Out of scope for a first version, but worth noting where they'd plug in (a
-   demodulator / decoder consumer of the IQ stream). If FT8/JS8/etc. is a target, the architecture should
-   leave room (a consumer that taps the IQ stream and runs its own processing). Don't design the DSP
-   pipeline to preclude it, but don't build it yet.
-7. **slint widget richness for panels.** Confirm slint covers frequency entry, gain sliders, demodulator
-   selection, menus, and docking/resizable panels if desired — otherwise fall back in `GUI_PLAN.md`'s
-   decision.
-8. **Config file format and location.** TOML vs JSON, path on Windows/Linux, what's persisted
-   (device, frequency, gain, mode, sample rate, window layout, log verbosity). Minor but decide before
-   implementing persistence.
-9. **Remote/web deployment.** RustIQ's channel design enables swapping flume for WebSocket later. Decide
-   whether this is a real goal now (affects whether the channel is designed for transport‑agnostic swaps)
-   or a just‑in‑case note. Currently: a note, not a goal.
+4. **Fan‑out implementation.** *Settled:* one ring buffer per consumer (§6).
+5. **Recorder scope.** *Open.* IQ recording (RAW / SigMF) and demodulated audio recording (WAV) are both
+   optional and **Later** ([DSP_ARCH_DECISIONS.md](./DSP_ARCH_DECISIONS.md)). Still to decide: file formats,
+   naming, trigger (manual / time / event), and whether it is a first‑class feature or a debug path.
+   [PRODUCT_SCOPE.md](./PRODUCT_SCOPE.md) §6 item 7 asks the same question from the product side.
+6. **Digital modes.** *Out of scope for a first version.* Where they would plug in: a decoder that is one
+   more consumer of the IQ stream (§6). Don‑t design the DSP pipeline to preclude it, and don‑t build it yet.
+7. **slint widget richness for panels.** *Open.* Confirm slint covers frequency entry, gain sliders,
+   demodulator selection, menus, and docking/resizable panels; otherwise fall back to a fixed layout.
+   Tracked in [GUI_PLAN.md](./GUI_PLAN.md) §12.1.
+8. **Config file format and location.** *Settled:* TOML, with the directory and file layout in
+   [CONFIG_ARCH_DECISIONS.md](./CONFIG_ARCH_DECISIONS.md) §1‑§3, §12 and §16. What is left is
+   implementation work, listed under "Also outstanding" in [HANDOFF.md](./HANDOFF.md).
+9. **Remote/web deployment.** *Settled as a note, not a goal.* The typed channel keeps a future
+   transport swap possible; nothing is built for it. The remote‑control boundary is in
+   [CONFIG_ARCH_DECISIONS.md](./CONFIG_ARCH_DECISIONS.md) §9.
 
 ---
 

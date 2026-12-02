@@ -75,7 +75,10 @@ and removed while samples flow. Radio: no.
 ### 4. FM demodulation
 
 - Demodulation worker: shift to the VFO offset, filter and decimate, discriminate, de-emphasis.
-- Wide and narrow bandwidths; de-emphasis off, 50 µs or 75 µs.
+- Wideband FM at ±75 kHz deviation; narrowband FM at a channel width of 12.5 kHz or 25 kHz, or one
+  the user chooses, with the deviation derived as a fifth of the width. De-emphasis off, 50 µs or
+  75 µs. The parameters are fixed in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4
+  parameters".
 - The chain may be rebuilt, with a short gap, on a mode or sample-rate change.
 - Retuning and gain changes apply live.
 

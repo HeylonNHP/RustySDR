@@ -114,7 +114,7 @@ The targets below are **proposals**, not current measurements, release guarantee
 | A4 — controlled RF candidate | Known WFM test signal in a conducted/shielded setup, at least **8 dB above the measured local floor**. | Candidate appears in at least **2 of 3 scans**. Do not use an over-the-air QA test transmitter. |
 | A5 — audio stream | Live demodulated output to the configured system device. | Runs for **5 seconds** without a callback error or underrun on the tested configuration. Separately ask a human to confirm actual audibility for end-to-end tests. |
 | A6 — first-run outcome | Fresh-install guided path with receiver, driver, antenna, local station, and output available. | Reach first **audible live** audio in **≤3 minutes**. This conditional goal is not a promise when prerequisites or a local signal are absent. |
-| A7 — MVP demod coverage | Wide FM and narrow FM, mono, with de-emphasis off, 50 µs and 75 µs. | Each mode/profile can be selected and passes a known-IQ or controlled-RF demodulation/audio test after its exact filter/deviation parameters are decided. AM and SSB are outside the MVP. |
+| A7 — MVP demod coverage | Wide FM and narrow FM, mono, with de-emphasis off, 50 µs and 75 µs. | Each mode/profile can be selected and passes a known-IQ or controlled-RF demodulation/audio test against the filter and deviation parameters recorded in `DSP_ARCH_DECISIONS.md`, "Step 4 parameters". AM and SSB are outside the MVP. |
 | A8 — recovery behavior | Exercise absent/busy device, driver/permissions issue, no RF candidate, no audio, and disconnect. | Each condition is reported distinctly with an actionable next step; spectrum-only continuation remains possible where appropriate; simulation is never labelled live. |
 | A9 — sample-rate promotion | Test each candidate rate on named device/OS/USB-host configurations. | Promote 2.4 MS/s to first-class only after sustained-capture validation on its stated matrix. Untested higher rates remain explicitly best effort; no app-wide no-drop claim. |
 | A10 — support claim | Release support matrix and release notes. | Every claimed supported OS configuration has a recorded test using an exact OS release + architecture + graphics session/backend + receiver/driver + audio setup. Compilation alone is insufficient.[13] |
@@ -123,13 +123,18 @@ The targets below are **proposals**, not current measurements, release guarantee
 
 Already settled, and not reopened here: the MVP mode list, mono audio, no RDS, and user-configurable de-emphasis (`DSP_ARCH_DECISIONS.md`, "MVP feature decisions"); the MVP build order (`MVP_PLAN.md`); the hardware floor (`DSP_ARCH_DECISIONS.md`, "Hardware floor"); and where the config code lives (`CONFIG_ARCH_DECISIONS.md` §16).
 
-Still open:
+Open, unless marked closed. The numbering is kept stable so earlier references still point at the
+same item.
 
 1. **Certified receiver list and driver packaging:** exact RTL-SDR models/tuners/revisions (including whether Blog V3 and V4 are certification targets), backend/library per OS, Windows driver workflow, and Linux permissions/udev guidance.
 2. **Frequency and rate certification:** how model/driver-specific ranges are exposed, which combinations are tested, the sustained-capture test used to promote 2.4 MS/s, and how reported sample drops are displayed.
 3. **Frequency calibration:** whether MVP exposes a per-device PPM correction, how it is stored, what reference source is used, and whether any frequency-accuracy target will be published. PPM correction is not in the MVP today.
-4. **NFM profiles:** exact deviation, receive-filter widths, channel raster, whether 25 kHz and 12.5 kHz channel-spacing labels appear in the UI, and how users adjust the filter independently of those labels.
-5. **WFM detail:** whether RDS and stereo are deferred past the MVP, and de-emphasis presets beyond the three named values.
+4. **NFM profiles:** *closed 2026-12-02* — channel widths 12.5 kHz and 25 kHz plus a user-specified
+   width, deviation derived as width / 5, filter width locked to the channel width and labelled.
+   See [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4 parameters".
+5. **WFM detail:** *closed 2026-12-02* — peak deviation ±75 kHz; de-emphasis off / 50 µs / 75 µs
+   only; mono and no RDS (already decided in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "MVP
+   feature decisions", answer C).
 6. **Regional profiles:** initial country/region coverage; authoritative source, versioning and update policy; custom-band behavior; whether profile data ships offline; and whether scanning is added to the MVP.
 7. **Test/replay and recording:** whether a synthetic-IQ demo or recorded-IQ replay ships in the first version; whether WAV or IQ recording is product scope or diagnostics only.
 8. **Benchmark fixtures:** named reference x86_64 machine(s), representative Linux X11/Wayland environments, audio output device, controlled/shielded RF fixture, and test procedure for every proposed metric.

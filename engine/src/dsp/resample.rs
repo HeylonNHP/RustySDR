@@ -29,9 +29,11 @@ pub struct Resampler {
 impl Resampler {
     /// Resample from `rate_in` to `rate_out`.
     ///
-    /// The filter passes up to `pass_hz` and rejects everything from half of the lower rate, so
-    /// nothing folds back. `pass_hz` must be below that.
-    pub fn new(rate_in: u32, rate_out: u32, pass_hz: f64) -> Result<Self, DspError> {
+    /// The filter passes up to `pass_hz` and rejects everything from `stop_hz` upward (60 dB
+    /// down). Its half-way point is midway between the two, so a narrow gap makes a sharp cut.
+    /// `stop_hz` must be at most half of the lower rate, so that nothing folds back, and above
+    /// `pass_hz`.
+    pub fn new(rate_in: u32, rate_out: u32, pass_hz: f64, stop_hz: f64) -> Result<Self, DspError> {
         let divisor = gcd(rate_in, rate_out);
         let up = (rate_out / divisor) as usize;
         let down = (rate_in / divisor) as usize;
@@ -42,8 +44,8 @@ impl Resampler {
                 up,
             });
         }
-        let stop_hz = f64::from(rate_in.min(rate_out)) / 2.0;
-        if pass_hz <= 0.0 || pass_hz >= stop_hz {
+        let nyquist_hz = f64::from(rate_in.min(rate_out)) / 2.0;
+        if pass_hz <= 0.0 || pass_hz >= stop_hz || stop_hz > nyquist_hz {
             return Err(DspError::PassbandTooWide { pass_hz, stop_hz });
         }
         // The filter runs at the interpolated rate: the input rate times `up`.
@@ -106,6 +108,12 @@ mod tests {
     use super::*;
     use crate::dsp::test_util::{noise, real_component, real_tone};
 
+    /// A resampler that cuts only at the new Nyquist frequency, the widest allowed.
+    fn to_nyquist(rate_in: u32, rate_out: u32, pass_hz: f64) -> Result<Resampler, DspError> {
+        let stop_hz = f64::from(rate_in.min(rate_out)) / 2.0;
+        Resampler::new(rate_in, rate_out, pass_hz, stop_hz)
+    }
+
     fn run(resampler: &mut Resampler, input: &[f32]) -> Vec<f32> {
         let mut out = Vec::new();
         resampler.process(input, &mut out);
@@ -116,7 +124,7 @@ mod tests {
     fn the_output_count_follows_the_ratio_for_both_capture_rates() {
         // 512 kS/s from 2.048 MS/s: ratio 3/32. 600 kS/s from 2.4 MS/s: ratio 2/25.
         for (rate_in, seconds) in [(512_000, 2), (600_000, 2), (102_400, 2)] {
-            let mut resampler = Resampler::new(rate_in, 48_000, 12_000.0).expect("resampler");
+            let mut resampler = to_nyquist(rate_in, 48_000, 12_000.0).expect("resampler");
             let out = run(
                 &mut resampler,
                 &real_tone(
@@ -138,7 +146,7 @@ mod tests {
 
     #[test]
     fn a_tone_in_the_passband_keeps_its_size_and_frequency() {
-        let mut resampler = Resampler::new(512_000, 48_000, 15_000.0).expect("resampler");
+        let mut resampler = to_nyquist(512_000, 48_000, 15_000.0).expect("resampler");
         let out = run(
             &mut resampler,
             &real_tone(1_000.0, 512_000.0, 1.0, 0, 512_000),
@@ -152,7 +160,7 @@ mod tests {
     #[test]
     fn a_tone_above_the_new_nyquist_is_removed_not_folded() {
         // 30 kHz would fold to 18 kHz at 48 kHz.
-        let mut resampler = Resampler::new(512_000, 48_000, 15_000.0).expect("resampler");
+        let mut resampler = to_nyquist(512_000, 48_000, 15_000.0).expect("resampler");
         let out = run(
             &mut resampler,
             &real_tone(30_000.0, 512_000.0, 1.0, 0, 512_000),
@@ -163,7 +171,7 @@ mod tests {
 
     #[test]
     fn an_equal_rate_is_a_filtered_copy() {
-        let mut resampler = Resampler::new(48_000, 48_000, 10_000.0).expect("resampler");
+        let mut resampler = to_nyquist(48_000, 48_000, 10_000.0).expect("resampler");
         let out = run(
             &mut resampler,
             &real_tone(1_000.0, 48_000.0, 1.0, 0, 48_000),
@@ -176,10 +184,10 @@ mod tests {
     fn blocks_of_any_size_give_identical_output() {
         let input = noise(30_011, 5);
         let whole = run(
-            &mut Resampler::new(128_000, 48_000, 10_000.0).expect("r"),
+            &mut to_nyquist(128_000, 48_000, 10_000.0).expect("r"),
             &input,
         );
-        let mut chunked = Resampler::new(128_000, 48_000, 10_000.0).expect("r");
+        let mut chunked = to_nyquist(128_000, 48_000, 10_000.0).expect("r");
         let mut pieces = Vec::new();
         let mut rest = &input[..];
         for size in [1, 2, 3, 127, 128, 1_000, 7_001] {
@@ -194,13 +202,49 @@ mod tests {
     #[test]
     fn a_ratio_that_would_need_a_huge_filter_is_refused() {
         // 48,000 / gcd(2,400,001, 48,000) leaves an interpolation factor of 48,000.
-        let error = Resampler::new(2_400_001, 48_000, 10_000.0).expect_err("refused");
+        let error = to_nyquist(2_400_001, 48_000, 10_000.0).expect_err("refused");
         assert!(matches!(error, DspError::RatioTooComplex { .. }), "{error}");
     }
 
     #[test]
     fn a_passband_beyond_the_lower_nyquist_is_refused() {
-        let error = Resampler::new(512_000, 48_000, 30_000.0).expect_err("refused");
+        let error = to_nyquist(512_000, 48_000, 30_000.0).expect_err("refused");
         assert!(matches!(error, DspError::PassbandTooWide { .. }), "{error}");
+    }
+
+    #[test]
+    fn a_stop_edge_above_the_lower_nyquist_or_below_the_pass_edge_is_refused() {
+        for (pass, stop) in [
+            (15_000.0, 25_000.0),
+            (15_000.0, 15_000.0),
+            (15_000.0, 10_000.0),
+        ] {
+            let error = Resampler::new(512_000, 48_000, pass, stop).expect_err("refused");
+            assert!(matches!(error, DspError::PassbandTooWide { .. }), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_tone_just_above_the_stop_edge_is_rejected_and_one_in_the_pass_band_is_not() {
+        // Pass to 3.75 kHz, stop from 5 kHz: the cut is sharp, not spread over to 24 kHz.
+        let level = |tone_hz: f64| {
+            let mut resampler = Resampler::new(51_200, 48_000, 3_750.0, 5_000.0).expect("r");
+            let out = run(
+                &mut resampler,
+                &real_tone(tone_hz, 51_200.0, 1.0, 0, 51_200),
+            );
+            20.0 * (real_component(&out[300..], tone_hz, 48_000.0) / 0.5).log10()
+        };
+        assert!(
+            level(3_500.0).abs() < 0.1,
+            "in the pass band: {} dB",
+            level(3_500.0)
+        );
+        assert!(
+            level(5_200.0) < -50.0,
+            "just above the stop edge: {} dB",
+            level(5_200.0)
+        );
+        assert!(level(8_000.0) < -55.0, "8 kHz: {} dB", level(8_000.0));
     }
 }

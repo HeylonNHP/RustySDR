@@ -6,9 +6,9 @@ delete it, as the work moves on.
 
 ## State
 
-- Branch `master`. Step 3 (fan-out) is commit `5599113`; the build instructions are commit `1b096a7`.
-  Both are pushed. The CI result for them is unverified — the repository is private, so the
-  GitHub API reports nothing without a token.
+- Branch `docs/arch-todo-gaps` carries steps 3b and 4 as local commits: nothing from them is pushed
+  and CI has not seen them. Step 3 (fan-out) is commit `5599113` on `master`, pushed; its CI result
+  is unverified — the repository is private, so the GitHub API reports nothing without a token.
 - **MVP steps 1, 2, 3, 3b (logging) and 4 (FM demodulation) are done.**
 - The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
   yet.
@@ -61,7 +61,6 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| **4. FM demodulation** (next) | Shift to the VFO offset, filter, decimate, discriminate, de-emphasis (off, 50, 75 µs); wide and narrow | Synthetic tones come back correctly in both modes, with a nonzero offset | No |
 | 5. Audio output | `rubato` resampling, a `cpal` callback that only copies, volume, mute, underrun count | A real station plays cleanly | Yes |
 | 6. Spectrum | Separate worker on a ring it may drop from; FFT at the configured frame rate | A test tone lands in the right bin; slowing this worker causes no underruns | No |
 | 7. GUI | 7a window and device picker; 7b tuning; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
@@ -82,7 +81,7 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
   `engine/tests/demod_worker.rs` for the wiring). The engine scheduler that does is still to be
   written; it is the natural place to apply `messages::Command`s.
 - The default sample rate for the weakest targets is a question for step 8; the chain costs about
-  2% of one core on the development PC, which says nothing about the Pi or the old laptop.
+  2 to 4% of one core on the development PC, which says nothing about the Pi or the old laptop.
 
 ## Also outstanding
 

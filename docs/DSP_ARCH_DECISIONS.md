@@ -258,13 +258,13 @@ These are consequences of the answers above, not separate decisions.
 - The samples are complex IQ, so the filter needs two real transforms, one for the in-phase arm and
   one for the quadrature arm.
 - The selected channel width is a typed value, not a bare number: `messages` gains a channel-width
-  type and the command that sets it, so the engine and the UI agree on what 12.5 kHz means. This
-  has not been written yet.
+  type and the command that sets it, so the engine and the UI agree on what 12.5 kHz means. Built:
+  `messages::ChannelWidth` and `Command::SetChannelWidth`.
 - **Config change.** The existing `demod.default_bandwidth = 200_000` currently reads as a filter
   bandwidth. Under these answers it means the *channel width*, which is about 200 kHz for wideband
   FM and 12.5 kHz or 25 kHz for narrowband FM. The key keeps its name and its wideband default,
   but its meaning spans both modes, and the narrowband widths need a way to be expressed in the
-  config and in the UI. This has not been written yet.
+  config and in the UI. Not written yet: `ChannelWidth` is not in the config.
 
 ### Derived while writing this up — not decided
 
@@ -308,14 +308,14 @@ filter, discriminator, polyphase resample to 48 kHz, de-emphasis.
 | Intermediate rate | The capture rate divided by the largest whole number that divides it exactly and keeps the rate at or above the larger of 2.5 channel widths and 48 kHz. | The rate is a whole number of hertz, so the resample to 48 kHz is a ratio of integers. At 2.048 MS/s: wide FM 512 kS/s, 25 kHz 64 kS/s (4/3 to 48 kHz), 12.5 kHz 51.2 kS/s. At 2.4 MS/s: wide FM 600 kS/s, narrow FM exactly 48 kS/s. |
 | Capture-rate filter | Passes half the channel width; stops from the intermediate rate less half the channel. 60 dB. | Rejects what would fold into the channel. |
 | Channel filter | Passes the full channel width, 60 dB down a further 0.15 channel widths beyond it. | At 0.25 a 12.5 kHz receiver was captured by a neighbour 20 dB stronger; at 0.15 it holds to about 26 dB (25 kHz holds to about 36 dB). Measured against the synthetic source. |
-| Audio bandwidth | Wide FM 15 kHz; narrow FM 0.3 of the channel width, at most 15 kHz. | 3.75 kHz at 12.5 kHz, 7.5 kHz at 25 kHz. |
+| Audio bandwidth | Passes wide FM to 15 kHz and narrow FM to 0.3 of the channel width, at most 15 kHz. Stops (60 dB down) from 18.5 kHz for wide FM, and from 1.3 times the pass edge for narrow FM, at most 18.5 kHz. | 3.75 kHz passes at 12.5 kHz, 7.5 kHz at 25 kHz. Stopping short of 19 kHz removes the stereo pilot. An earlier version stopped at half the audio rate, which left the pilot only 4 dB down and passed noise out to 14 kHz in narrow FM. |
 | Audio level | 1.0 is a swing of the full peak deviation. | So a test can check the deviation scale. |
 | Channel width limits | 1 kHz to 500 kHz (`messages::ChannelWidth`). A rate below 2.5 channel widths, or an offset that puts the channel outside the captured band, is an error. | |
 | DC blocker | A leaky integrator: the step is `1 - exp(-2 pi 30 / rate)`. -3 dB at 30 Hz, 5 ms to settle. Starts from the first block's average when switched on. | Answer Z. |
 
 **Measured, on the development PC only** (an i9-14900HX, release build, which says nothing about
-the Pi or the old laptop): the whole chain with the DC blocker uses 1.4 to 2.5% of one core at
-2.048 and 2.4 MS/s. The decimating FIR is not tuned; step 8 measures the real targets.
+the Pi or the old laptop): the whole chain with the DC blocker uses 1.8 to 3.9% of one core at
+2.048 and 2.4 MS/s (wide FM the most). The decimating FIR is not tuned; step 8 measures the real targets.
 
 **Behaviour to know about**
 

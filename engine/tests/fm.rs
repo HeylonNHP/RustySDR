@@ -444,3 +444,46 @@ fn the_dc_blocker_leaves_a_clean_signal_alone() {
         assert_tone(settled(&audio), 1_000.0, 1.0);
     }
 }
+
+#[test]
+fn the_stereo_pilot_of_a_broadcast_station_is_removed_from_wide_fm_audio() {
+    // A 19 kHz pilot at 10% of the 75 kHz deviation is a full-size 0.1 if nothing removes it.
+    for rate_hz in [2_048_000, 2_400_000] {
+        let case = Case {
+            tone_hz: 19_000.0,
+            deviation_hz: 7_500.0,
+            ..Case::wide(rate_hz)
+        };
+        let audio = demodulate(case, 40);
+        let pilot = level(settled(&audio), 19_000.0);
+        assert!(
+            pilot < 0.01,
+            "the pilot came out at {pilot} (limit -40 dB below full scale)"
+        );
+        // A 15 kHz tone at the same size passes.
+        let case = Case {
+            tone_hz: 15_000.0,
+            ..case
+        };
+        let audio = demodulate(case, 40);
+        assert!((level(settled(&audio), 15_000.0) - 0.1).abs() < 0.01);
+    }
+}
+
+#[test]
+fn narrow_fm_audio_is_cut_just_above_its_own_bandwidth() {
+    // 12.5 kHz channel: audio passes to 3.75 kHz. Tones at the same deviation, one in and one out.
+    let width = ChannelWidth::NARROW_12_5_KHZ;
+    let inside = Case {
+        tone_hz: 3_000.0,
+        ..Case::narrow(2_048_000, width)
+    };
+    let outside = Case {
+        tone_hz: 8_000.0,
+        ..inside
+    };
+    let kept = level(settled(&demodulate(inside, 40)), 3_000.0);
+    let cut = level(settled(&demodulate(outside, 40)), 8_000.0);
+    assert!(kept > 0.5, "the in-band tone was {kept}");
+    assert!(cut < 0.02, "the tone above the cut was {cut}");
+}

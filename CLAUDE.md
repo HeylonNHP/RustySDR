@@ -843,7 +843,7 @@ for DSP fails on Intel HD 2000/3000 and is uncertain on Pi 4/5. CPU FFT via `rea
   front-end filtering if needed. Not a general filter library.
 
 **Don't add DSP deps until the DSP stack is committed** (realfft/rustfft, rubato). They're decided in
-`docs/ARCH_PLAN.md` but not yet in `Cargo.toml`. Per `CLAUDE.md` §8, the same discipline applies to DSP deps
+`docs/ARCH_PLAN.md`; `rustfft` is in `Cargo.toml`, `realfft` and `rubato` are not yet. Per `CLAUDE.md` §8, the same discipline applies to DSP deps
 as to GUI deps.
 
 ### 7.2 Separate demodulation and spectrum workers
@@ -911,8 +911,8 @@ realfft/rustfft + rubato for DSP, cpal + ringbuf + rubato for audio, tracing sta
 a dep that contradicts or duplicates those needs a reason.
 
 Per `docs/ARCH_PLAN.md` §14 / `CLAUDE.md` general principle: **don't add a dep before the decision it
-depends on is committed.** The DSP/audio crates are decided in the plan docs but not yet in
-`Cargo.toml`. Add them once the plan docs are committed as the source of truth, not before.
+depends on is committed.** The DSP/audio crates are decided in the plan docs; `rustfft` is in, the rest
+are not yet. Add them once the plan docs are committed as the source of truth, not before.
 (`tracing` and `tracing-subscriber` are the logging deps that are already in; see
 `docs/LOGGING_PLAN.md` for what is still outstanding. `ringbuf` and `flume` are in for the fan-out.)
 
@@ -1435,7 +1435,7 @@ pre-build.
 ### 14.8 Adding deps before decisions are committed
 
 Per §8: don't add a dep before the decision it depends on is committed. The DSP/audio crates
-are decided in the plan docs but not yet in `Cargo.toml` — add them once the plan docs are committed as
+are decided in the plan docs, and only `rustfft` is in `Cargo.toml` so far — add the others once the plan docs are committed as
 the source of truth. (The slint license question is resolved — GPLv3, §13.1 — so slint itself is no
 longer blocked; what remains is the backend configuration in `docs/GUI_PLAN.md` §6. `ringbuf` and
 `flume` are in, for the fan-out.)

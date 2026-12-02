@@ -40,14 +40,17 @@ fn settings() -> DemodSettings {
 
 /// A running capture thread: a real-time synthetic station through the front end and fan-out.
 struct Capture {
+    control: std::sync::Arc<engine::fanout::FanoutControl>,
     stop: device::StopHandle,
     thread: JoinHandle<()>,
 }
 
 impl Capture {
-    fn stop(self) {
+    /// Stop the capture and return how many samples the fan-out dropped.
+    fn stop(self) -> u64 {
         self.stop.stop();
         self.thread.join().expect("capture thread");
+        self.control.total_samples_lost()
     }
 }
 
@@ -60,7 +63,9 @@ fn start_capture(tone_hz: f32) -> (Capture, engine::fanout::Consumer) {
     };
     let mut open = synthetic::open(station, hz(CENTER_HZ), rate(), true);
     let (mut fanout, control) = Fanout::create();
+    let control = std::sync::Arc::new(control);
     let consumer = control.add_consumer().expect("consumer");
+    let kept = std::sync::Arc::clone(&control);
     let (mut front, _front_control) = FrontEnd::new(rate(), false);
     let stop = open.stream.stop_handle();
     let thread = std::thread::spawn(move || {
@@ -77,7 +82,14 @@ fn start_capture(tone_hz: f32) -> (Capture, engine::fanout::Consumer) {
             })
             .expect("stream");
     });
-    (Capture { stop, thread }, consumer)
+    (
+        Capture {
+            control: kept,
+            stop,
+            thread,
+        },
+        consumer,
+    )
 }
 
 /// Drain the audio ring into `audio` for `duration`.
@@ -113,8 +125,12 @@ fn the_worker_turns_a_live_stream_into_the_tone_without_losing_anything() {
 
     let mut audio = Vec::new();
     collect(&mut audio_out, &mut audio, Duration::from_millis(2_500));
-    capture.stop();
+    let fanout_lost = capture.stop();
     let stats = worker.stop();
+    assert_eq!(
+        fanout_lost, 0,
+        "the fan-out dropped samples: the machine is too slow for this test"
+    );
 
     // Over two seconds of audio came out; skip the first half second while the filters fill.
     assert!(

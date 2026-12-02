@@ -1,7 +1,7 @@
 # MVP build plan
 
 Draft, 2026-11-30. How to get from the code as it stood then (a config library and a hello-world
-binary) to the first working version; steps 1, 2, 3 and 3b are built since. The decisions it builds on
+binary) to the first working version; steps 1, 2, 3, 3b and 4 are built since. The decisions it builds on
 are in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md) and
 [CONFIG_ARCH_DECISIONS.md](CONFIG_ARCH_DECISIONS.md).
 

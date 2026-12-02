@@ -15,6 +15,11 @@ use crate::dsp::resample::Resampler;
 const WIDE_AUDIO_HZ: f64 = 15_000.0;
 /// Narrow-FM audio is kept to this fraction of the channel width.
 const NARROW_AUDIO_FRACTION: f64 = 0.3;
+/// The audio filter is 60 dB down from here at most, so the 19 kHz stereo pilot of a broadcast
+/// station is removed. Wide FM stops here; narrow FM stops a little above its own pass edge.
+const AUDIO_STOP_HZ: f64 = 18_500.0;
+/// How far above its pass edge the narrow audio filter stops.
+const NARROW_STOP_RATIO: f64 = 1.3;
 /// The channel filter's transition band, as a fraction of the channel width. Narrower costs more
 /// taps but rejects a neighbouring channel better: at 0.25 a 12.5 kHz receiver was captured by a
 /// neighbour 20 dB stronger, at 0.15 it holds to about 26 dB (25 kHz holds to about 36 dB).
@@ -78,11 +83,19 @@ impl FmDemodulator {
             intermediate_hz,
             STOPBAND_DB,
         ));
-        let audio_hz = match mode {
-            DemodMode::FmWide => WIDE_AUDIO_HZ,
-            DemodMode::FmNarrow => (width_hz * NARROW_AUDIO_FRACTION).min(WIDE_AUDIO_HZ),
+        let (audio_hz, audio_stop_hz) = match mode {
+            DemodMode::FmWide => (WIDE_AUDIO_HZ, AUDIO_STOP_HZ),
+            DemodMode::FmNarrow => {
+                let pass = (width_hz * NARROW_AUDIO_FRACTION).min(WIDE_AUDIO_HZ);
+                (pass, (pass * NARROW_STOP_RATIO).min(AUDIO_STOP_HZ))
+            },
         };
-        let resampler = Resampler::new(rates.intermediate_hz, AUDIO_RATE_HZ, audio_hz)?;
+        let resampler = Resampler::new(
+            rates.intermediate_hz,
+            AUDIO_RATE_HZ,
+            audio_hz,
+            audio_stop_hz,
+        )?;
         Ok(Self {
             rate_hz,
             width_hz: width.hz(),

@@ -10,6 +10,8 @@ publish = false
 [dependencies]
 messages.workspace = true
 num-complex = "0.4"
+# FFT for the overlap-add channel filter and, later, the spectrum. Pure Rust, MIT or Apache-2.0.
+rustfft = "6"
 thiserror = "2.0"
 tracing.workspace = true
 ringbuf.workspace = true

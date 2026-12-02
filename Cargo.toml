@@ -14,7 +14,9 @@ messages = { path = "messages" }
 settings = { path = "settings" }
 engine = { path = "engine" }
 # No default features: `#[instrument]` is not used yet, and it would pull in a second `syn`.
-tracing = { version = "0.1", default-features = false, features = ["std"] }
+# `release_max_level_info` compiles `debug!` and `trace!` out of release builds, so the capture
+# and DSP loops carry no logging code there (docs/LOGGING_PLAN.md section 7).
+tracing = { version = "0.1", default-features = false, features = ["std", "release_max_level_info"] }
 # Lock-free SPSC ring buffer: one per consumer of the sample stream.
 ringbuf = "0.6"
 # Message channel between the engine's threads. No default features: the async
@@ -42,7 +44,17 @@ engine.workspace = true
 messages.workspace = true
 settings.workspace = true
 tracing.workspace = true
-tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+tracing-appender = "0.2"
+tracing-error = { version = "0.2", default-features = false, features = ["traced-error"] }
+tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "json", "registry", "std"] }
+# No default features: `derive` pulls a second `syn`, and only `Report` is used.
+miette = { version = "7", default-features = false }
+
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.3"
+
+[dev-dependencies]
+serde_json = "1"
 
 [features]
 default = ["rtlsdr"]

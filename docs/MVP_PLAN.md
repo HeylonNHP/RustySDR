@@ -1,7 +1,7 @@
 # MVP build plan
 
 Draft, 2026-11-30. How to get from the code as it stood then (a config library and a hello-world
-binary) to the first working version; steps 1, 2 and 3 are built since. The decisions it builds on
+binary) to the first working version; steps 1, 2, 3 and 3b are built since. The decisions it builds on
 are in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md) and
 [CONFIG_ARCH_DECISIONS.md](CONFIG_ARCH_DECISIONS.md).
 
@@ -74,11 +74,14 @@ and removed while samples flow. Radio: no.
 
 ### 3b. Logging (pulled forward 2026-12-02)
 
+*Built 2026-12-02.*
+
 The full stack in [LOGGING_PLAN.md](LOGGING_PLAN.md), built before step 4 so DSP bring-up is
 debuggable from the logs: the JSON layer with stable field names, a non-blocking rolling file, the
 session `trace_id`, `release_max_level_info`, `miette` with `tracing-error`, and the runtime
 verbosity toggle (`reload::Layer`). The toggle has no window to drive it until step 7, so until then
-something else must (a command-line option, a signal or a key); which one is not decided. Adding the
+`--log-level` and `RUST_LOG` set the starting level and, on Unix, `SIGUSR1` flips verbose mode
+(Windows waits for the window). Adding the
 dependencies needs the usual licence check and rationale ([CLAUDE.md](../CLAUDE.md) §8.3).
 Done when: a run writes NDJSON with `trace_id` on every line, and changing the level at run time
 changes what is written.

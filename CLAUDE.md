@@ -88,10 +88,10 @@ and CI checks it.
   License path is **decided: GPLv3** (see §13.1).
 - `docs/LOGGING_PLAN.md` — **tracing + tracing-subscriber (JSON, flattened) + tracing-appender
   (non-blocking rolling) + reload::Layer (runtime verbosity) + miette + tracing-error** is the
-  intended stack. `tracing` and `tracing-subscriber` are in `Cargo.toml` and the binary has a
-  basic stderr subscriber; the rest is not committed yet. NDJSON with stable field names,
-  `trace_id` across all threads, structured errors. See §10 for the rules you must follow once
-  the stack is committed.
+  stack, and it is built (MVP step 3b, `src/logging.rs`): a rolling NDJSON file in
+  `<config dir>/logs/`, a quiet stderr, `trace_id` on every line inside the session span, and a
+  runtime verbosity toggle. The field names the code actually writes differ from the plan in a few
+  places; see `docs/LOGGING_PLAN.md` "As built". See §10 for the rules to follow.
 - `docs/ARCH_PLAN.md` — the architecture decisions above. §12 lists the questions (decided: DSP
   threading, FFT placement, fan-out; open: device scope, recorder scope, digital modes, slint widget
   richness, config format, remote/web). See §13 here.

@@ -1,6 +1,8 @@
+mod logging;
 mod probe;
 
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 use anyhow::{Context, Result};
 use clap::Parser;
@@ -13,20 +15,50 @@ struct Cli {
     /// Overrides RUSTYSDR_CONFIG_DIR and the platform default.
     #[arg(long, value_name = "PATH")]
     config_dir: Option<PathBuf>,
+    /// Log level for the log file and the terminal, for example `debug` or `info,engine=debug`.
+    /// Overrides RUST_LOG. The default is info for the file and warn for the terminal.
+    #[arg(long, value_name = "LEVEL")]
+    log_level: Option<String>,
     /// Read from the radio for this many seconds, report the sample rate and exit.
     #[arg(long, value_name = "SECONDS")]
     probe_radio: Option<u64>,
 }
 
-fn main() -> Result<()> {
+fn main() -> ExitCode {
     let cli = Cli::parse();
-    // Logs go to stderr. The structured file logging in LOGGING_PLAN.md comes later.
-    tracing_subscriber::fmt()
-        .with_writer(std::io::stderr)
-        .init();
-
     let dir = settings::config_dir(cli.config_dir.as_deref());
-    settings::load_or_create(&dir)
+    // Keep this alive to the end: dropping it flushes the log file.
+    let logging = match logging::Logging::init(&dir.join("logs"), cli.log_level.as_deref()) {
+        Ok(logging) => logging,
+        Err(error) => {
+            eprintln!("{}", logging::render_fatal(&error));
+            return ExitCode::FAILURE;
+        },
+    };
+    let session = logging.session_span();
+    let _entered = session.enter();
+    if let Err(error) = logging.spawn_signal_toggle(&session) {
+        tracing::warn!(
+            event = "log_signal_unavailable",
+            error = %format!("{error:#}"),
+            "the log level cannot be changed with a signal",
+        );
+    }
+    match run(&cli, &dir) {
+        Ok(()) => {
+            tracing::info!(event = "shutdown", "finished");
+            ExitCode::SUCCESS
+        },
+        Err(error) => {
+            logging::report_fatal(&error);
+            eprintln!("{}", logging::render_fatal(&error));
+            ExitCode::FAILURE
+        },
+    }
+}
+
+fn run(cli: &Cli, dir: &std::path::Path) -> Result<()> {
+    settings::load_or_create(dir)
         .with_context(|| format!("loading the config in {}", dir.display()))?;
     tracing::info!(
         event = "startup",

@@ -375,6 +375,45 @@ the bug now.
 - **`GUI_PLAN.md`** — the GUI framework choice (slint) determines the GUI-layer logging (render frame events, GPU backend field, window events, GUI-thread-vs-DSP-thread disambiguation). If the GUI framework changes, the GUI logging fields (especially `gpu_backend`) may change.
 - **`CLAUDE.md`** — the build/test/lint gate and coding conventions apply to logging code too: `cargo fmt`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and the "no raw sample buffers in logs" rule should be enforceable in review. Consider adding logging-specific conventions to `CLAUDE.md` once the logging stack is decided (e.g., "never `?large_struct` in `trace!`/`debug!` on hot paths," "use `skip_all` on `#[instrument]` for hot functions," "log aggregates not raw buffers").
 
+
+---
+
+## As built (MVP step 3b, 2026-12-02)
+
+The stack is in `src/logging.rs` (the binary owns it; `engine` and `ui` only call `tracing`).
+Decisions made while building it, which close or narrow §10 questions 2, 6 and 8 for the MVP:
+
+| Question | Answer |
+|---|---|
+| Where do the files go? | `<config dir>/logs/`, so `--config-dir` and `RUSTYSDR_CONFIG_DIR` move them too. If the folder cannot be created the program warns and carries on with the terminal only. |
+| Files kept | The newest 48 hourly files (`rustysdr.<date-hour>.ndjson`), deleted by the appender. Not compressed. |
+| Terminal | Human-readable, no colour, WARN and above. The file always gets JSON. |
+| Level | `--log-level` (an `EnvFilter` directive) wins over `RUST_LOG`, and sets both outputs. Defaults: INFO for the file, WARN for the terminal. |
+| Runtime toggle | Verbose mode sets the file to `debug` and back, and logs the change as `log_verbosity_changed`. Until the window exists, `SIGUSR1` flips it on Unix; Windows has no equivalent yet. The window (step 7) will call the same code. |
+| Release builds | `tracing` has `release_max_level_info`, so `debug!` and `trace!` are compiled out. Verbose mode then changes nothing, and the toggle event says so (`static_max_level`). |
+| Errors | A fatal startup error is logged as `fatal_error` with `error.kind`, `error.message`, `error.source`, `error.backtrace` and `error.span_trace`, then shown on the terminal through `miette`. |
+
+**Field names as written** (the built-in JSON layer; differs from the §4 schema):
+
+| §4 schema | Written as |
+|---|---|
+| `timestamp_wall` | `timestamp` (RFC 3339, UTC) |
+| `timestamp_monotonic_ns` | not written |
+| `summary` | `message` |
+| `file`, `line` | `filename`, `line_number` |
+| `thread` | `threadName` |
+| `trace_id` | `span.trace_id`, on every line written inside the `session` span. A thread must enter the session span to carry it. |
+| `error` object | flat keys `error.kind`, `error.message`, and so on |
+| `service`, `host`, `environment` | not written; `span.version` is |
+
+`event`, `level` and `target` and any domain fields are top-level, as in §4. Moving to the exact
+§4 names needs a custom event formatter; do that if a consumer of the logs needs it.
+
+**Dependency notes.** `tracing-subscriber` gains `env-filter` and `json`, and the binary gains
+`tracing-appender`, `tracing-error`, `miette` (no default features: its `derive` feature pulls a
+second `syn`, which the lint rules reject), and on Unix `signal-hook`. `serde_json` is a
+dev-dependency for the tests. `tracing-timing` and `#[instrument]` are not used.
+
 ---
 
 *Companion to [`CLAUDE.md`](./../CLAUDE.md) and [`GUI_PLAN.md`](./GUI_PLAN.md).*

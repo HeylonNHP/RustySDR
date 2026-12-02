@@ -94,6 +94,37 @@ pub enum DemodMode {
     FmNarrow,
 }
 
+/// The width of the channel a VFO listens to, which is also its receive filter width.
+///
+/// One value for both: the filter follows the chosen channel width, so there is no second control
+/// to keep in step with it. See `docs/DSP_ARCH_DECISIONS.md`, answers N and O.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ChannelWidth(NonZeroU32);
+
+impl ChannelWidth {
+    /// The narrowest channel accepted, in hertz.
+    pub const MIN_HZ: u32 = 1_000;
+    /// The widest channel accepted, in hertz.
+    pub const MAX_HZ: u32 = 500_000;
+    /// Narrowband FM at 12.5 kHz channel spacing.
+    pub const NARROW_12_5_KHZ: Self = Self(NonZeroU32::new(12_500).unwrap());
+    /// Narrowband FM at 25 kHz channel spacing.
+    pub const NARROW_25_KHZ: Self = Self(NonZeroU32::new(25_000).unwrap());
+    /// A broadcast FM channel.
+    pub const WIDE_200_KHZ: Self = Self(NonZeroU32::new(200_000).unwrap());
+
+    /// Accepts [`Self::MIN_HZ`] to [`Self::MAX_HZ`].
+    pub fn from_hz(hz: u32) -> Option<Self> {
+        NonZeroU32::new(hz)
+            .filter(|width| (Self::MIN_HZ..=Self::MAX_HZ).contains(&width.get()))
+            .map(Self)
+    }
+
+    pub fn hz(self) -> u32 {
+        self.0.get()
+    }
+}
+
 /// FM de-emphasis time constant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DeEmphasis {
@@ -113,6 +144,18 @@ pub struct DeviceId(pub String);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn channel_width_accepts_only_a_sensible_range() {
+        assert!(ChannelWidth::from_hz(0).is_none());
+        assert!(ChannelWidth::from_hz(ChannelWidth::MIN_HZ - 1).is_none());
+        assert!(ChannelWidth::from_hz(ChannelWidth::MAX_HZ + 1).is_none());
+        assert_eq!(
+            ChannelWidth::from_hz(12_500),
+            Some(ChannelWidth::NARROW_12_5_KHZ)
+        );
+        assert_eq!(ChannelWidth::WIDE_200_KHZ.hz(), 200_000);
+    }
 
     #[test]
     fn zero_is_not_a_frequency_or_sample_rate() {

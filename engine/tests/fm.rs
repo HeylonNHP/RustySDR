@@ -1,0 +1,386 @@
+//! End-to-end tests of FM demodulation: a synthetic station in, a recovered tone out.
+
+use std::f64::consts::TAU;
+use std::ops::ControlFlow;
+
+use engine::demod::{AUDIO_RATE_HZ, fm::FmDemodulator, peak_deviation_hz};
+use engine::device::{BLOCK_SAMPLES, OpenRadio, synthetic};
+use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate};
+use num_complex::Complex32;
+
+const CENTER_HZ: u64 = 100_000_000;
+const AUDIO: f64 = AUDIO_RATE_HZ as f64;
+/// Blocks of audio to skip while the filters fill and settle: 8 blocks is about 0.13 s.
+const SETTLE_BLOCKS: usize = 8;
+
+fn hz(hz: u64) -> Frequency {
+    Frequency::from_hz(hz).expect("frequency")
+}
+
+fn rate(hz: u32) -> SampleRate {
+    SampleRate::from_hz(hz).expect("rate")
+}
+
+/// What the test runs: a station and how the demodulator is set up for it.
+#[derive(Clone, Copy)]
+struct Case {
+    rate_hz: u32,
+    mode: DemodMode,
+    width: ChannelWidth,
+    de_emphasis: DeEmphasis,
+    /// Where the station is above the radio's centre, and where the demodulator listens.
+    station_offset_hz: i64,
+    listen_offset_hz: i64,
+    tone_hz: f32,
+    deviation_hz: f32,
+}
+
+impl Case {
+    fn wide(rate_hz: u32) -> Self {
+        Self {
+            rate_hz,
+            mode: DemodMode::FmWide,
+            width: ChannelWidth::WIDE_200_KHZ,
+            de_emphasis: DeEmphasis::Off,
+            station_offset_hz: 0,
+            listen_offset_hz: 0,
+            tone_hz: 1_000.0,
+            deviation_hz: 75_000.0,
+        }
+    }
+
+    fn narrow(rate_hz: u32, width: ChannelWidth) -> Self {
+        Self {
+            mode: DemodMode::FmNarrow,
+            width,
+            deviation_hz: peak_deviation_hz(DemodMode::FmNarrow, width) as f32,
+            ..Self::wide(rate_hz)
+        }
+    }
+
+    fn station(self, offset_hz: i64) -> synthetic::Station {
+        synthetic::Station {
+            frequency: hz((CENTER_HZ.cast_signed() + offset_hz).cast_unsigned()),
+            tone_hz: self.tone_hz,
+            deviation_hz: self.deviation_hz,
+        }
+    }
+
+    fn demodulator(self) -> FmDemodulator {
+        FmDemodulator::new(
+            rate(self.rate_hz),
+            self.mode,
+            self.width,
+            self.de_emphasis,
+            self.listen_offset_hz,
+        )
+        .expect("demodulator")
+    }
+}
+
+/// Read `blocks` blocks of IQ from a source, one `Vec` per block.
+fn read_blocks(open: &mut OpenRadio, blocks: usize) -> Vec<Vec<Complex32>> {
+    let mut out = Vec::new();
+    open.stream
+        .run(&mut |block| {
+            out.push(block.to_vec());
+            if out.len() < blocks {
+                ControlFlow::Continue(())
+            } else {
+                ControlFlow::Break(())
+            }
+        })
+        .expect("stream");
+    out
+}
+
+fn open(case: Case, offset_hz: i64) -> OpenRadio {
+    synthetic::open(
+        case.station(offset_hz),
+        hz(CENTER_HZ),
+        rate(case.rate_hz),
+        false,
+    )
+}
+
+/// Demodulate `blocks` blocks of a station, one block at a time as the engine will.
+fn demodulate(case: Case, blocks: usize) -> Vec<f32> {
+    let mut demod = case.demodulator();
+    let mut audio = Vec::new();
+    for block in read_blocks(&mut open(case, case.station_offset_hz), blocks) {
+        demod.process(&block, &mut audio);
+    }
+    audio
+}
+
+/// Audio after the start-up period.
+fn settled(audio: &[f32]) -> &[f32] {
+    // One block of IQ is 32,768 samples; at 2.048 MS/s that is 16 ms, or 768 samples of audio.
+    &audio[SETTLE_BLOCKS * 768..]
+}
+
+/// The size of the component of `audio` at `frequency_hz`.
+fn level(audio: &[f32], frequency_hz: f64) -> f64 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (n, sample) in audio.iter().enumerate() {
+        let angle = -TAU * frequency_hz * n as f64 / AUDIO;
+        re += f64::from(*sample) * angle.cos();
+        im += f64::from(*sample) * angle.sin();
+    }
+    // A real tone of amplitude a has a / 2 at its positive frequency, so double it.
+    2.0 * re.hypot(im) / audio.len() as f64
+}
+
+/// Add a noise floor, as a real receiver has: an FM discriminator follows whatever is strongest in
+/// its channel, however weak, so without noise it would happily demodulate a station 60 dB down.
+fn add_noise(blocks: &mut [Vec<Complex32>], amplitude: f32) {
+    let mut state = 0x2545_F491_4F6C_DD1D_u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 40) as f32 / (1_u64 << 23) as f32) - 1.0
+    };
+    for sample in blocks.iter_mut().flatten() {
+        *sample += Complex32::new(next(), next()) * amplitude;
+    }
+}
+
+fn rms(audio: &[f32]) -> f64 {
+    (audio.iter().map(|s| f64::from(*s).powi(2)).sum::<f64>() / audio.len() as f64).sqrt()
+}
+
+#[track_caller]
+fn assert_tone(audio: &[f32], tone_hz: f64, amplitude: f64) {
+    let got = level(audio, tone_hz);
+    assert!(
+        (got - amplitude).abs() < amplitude * 0.03 + 0.002,
+        "tone at {tone_hz} Hz was {got}, expected {amplitude}"
+    );
+    // Almost everything in the audio is that tone: noise and distortion are small.
+    let distortion = (rms(audio) * std::f64::consts::SQRT_2 - got).abs();
+    assert!(
+        distortion < 0.05 * amplitude + 0.003,
+        "off-tone content was {distortion}"
+    );
+}
+
+#[test]
+fn wide_fm_recovers_the_tone_at_both_capture_rates() {
+    for rate_hz in [2_048_000, 2_400_000] {
+        let audio = demodulate(Case::wide(rate_hz), 40);
+        assert_tone(settled(&audio), 1_000.0, 1.0);
+    }
+}
+
+#[test]
+fn narrow_fm_recovers_the_tone_at_both_widths_and_both_capture_rates() {
+    for rate_hz in [2_048_000, 2_400_000] {
+        for width in [ChannelWidth::NARROW_12_5_KHZ, ChannelWidth::NARROW_25_KHZ] {
+            let audio = demodulate(Case::narrow(rate_hz, width), 40);
+            assert_tone(settled(&audio), 1_000.0, 1.0);
+        }
+    }
+}
+
+#[test]
+fn a_custom_narrow_width_follows_the_fifth_of_the_width_rule() {
+    let width = ChannelWidth::from_hz(20_000).expect("width");
+    let case = Case::narrow(2_048_000, width);
+    assert_eq!(case.deviation_hz, 4_000.0);
+    assert_tone(settled(&demodulate(case, 40)), 1_000.0, 1.0);
+}
+
+#[test]
+fn the_audio_level_follows_the_deviation_so_the_scale_is_checked() {
+    // Half the deviation is half the audio.
+    let case = Case {
+        deviation_hz: 37_500.0,
+        ..Case::wide(2_048_000)
+    };
+    assert_tone(settled(&demodulate(case, 40)), 1_000.0, 0.5);
+    let case = Case {
+        deviation_hz: 1_250.0,
+        ..Case::narrow(2_048_000, ChannelWidth::NARROW_12_5_KHZ)
+    };
+    assert_tone(settled(&demodulate(case, 40)), 1_000.0, 0.5);
+}
+
+#[test]
+fn a_station_away_from_the_centre_is_found_by_the_vfo_offset() {
+    for (mode_case, offset) in [
+        (Case::wide(2_048_000), 300_000),
+        (Case::wide(2_048_000), -450_000),
+        (
+            Case::narrow(2_048_000, ChannelWidth::NARROW_12_5_KHZ),
+            123_000,
+        ),
+        (
+            Case::narrow(2_400_000, ChannelWidth::NARROW_25_KHZ),
+            -800_000,
+        ),
+    ] {
+        let case = Case {
+            station_offset_hz: offset,
+            listen_offset_hz: offset,
+            ..mode_case
+        };
+        assert_tone(settled(&demodulate(case, 40)), 1_000.0, 1.0);
+    }
+}
+
+#[test]
+fn listening_at_the_wrong_offset_gives_no_tone() {
+    let case = Case {
+        station_offset_hz: 300_000,
+        listen_offset_hz: -300_000,
+        ..Case::wide(2_048_000)
+    };
+    let mut demod = case.demodulator();
+    let mut blocks = read_blocks(&mut open(case, case.station_offset_hz), 40);
+    add_noise(&mut blocks, 0.05);
+    let mut audio = Vec::new();
+    for block in &blocks {
+        demod.process(block, &mut audio);
+    }
+    assert!(level(settled(&audio), 1_000.0) < 0.05);
+}
+
+#[test]
+fn the_offset_can_change_while_running() {
+    let case = Case {
+        station_offset_hz: 200_000,
+        listen_offset_hz: 0,
+        ..Case::narrow(2_048_000, ChannelWidth::NARROW_25_KHZ)
+    };
+    let mut demod = case.demodulator();
+    let mut blocks = read_blocks(&mut open(case, 200_000), 100);
+    add_noise(&mut blocks, 0.05);
+    let (mut before, mut after, mut gone) = (Vec::new(), Vec::new(), Vec::new());
+    for (n, block) in blocks.iter().enumerate() {
+        if n == 30 {
+            demod.set_offset(200_000).expect("set offset");
+        }
+        if n == 70 {
+            demod.set_offset(-200_000).expect("set offset");
+        }
+        let out = match n {
+            0..30 => &mut before,
+            30..70 => &mut after,
+            _ => &mut gone,
+        };
+        demod.process(block, out);
+    }
+    // Tuned away: no tone. Tuned on, without rebuilding anything: the tone. Away again: gone.
+    assert!(level(settled(&before), 1_000.0) < 0.05);
+    assert_tone(settled(&after), 1_000.0, 1.0);
+    assert!(level(settled(&gone), 1_000.0) < 0.05);
+}
+
+/// What a de-emphasis filter does to a tone at 48 kHz, from its transfer function.
+fn de_emphasis_gain(tau: f64, frequency_hz: f64) -> f64 {
+    let alpha = 1.0 - (-1.0 / (AUDIO * tau)).exp();
+    let keep = 1.0 - alpha;
+    let omega = TAU * frequency_hz / AUDIO;
+    alpha / (1.0 - 2.0 * keep * omega.cos() + keep * keep).sqrt()
+}
+
+#[test]
+fn de_emphasis_off_50_and_75_attenuate_a_high_tone_as_the_theory_says() {
+    for (de_emphasis, tau) in [
+        (DeEmphasis::Off, None),
+        (DeEmphasis::Us50, Some(50e-6)),
+        (DeEmphasis::Us75, Some(75e-6)),
+    ] {
+        let case = Case {
+            tone_hz: 8_000.0,
+            de_emphasis,
+            ..Case::wide(2_048_000)
+        };
+        let audio = demodulate(case, 40);
+        let expected = tau.map_or(1.0, |tau| de_emphasis_gain(tau, 8_000.0));
+        assert_tone(settled(&audio), 8_000.0, expected);
+    }
+}
+
+/// Add a second station, scaled in amplitude, to a stream of blocks.
+fn add_neighbour(blocks: &mut [Vec<Complex32>], neighbour: Case, offset_hz: i64, amplitude: f32) {
+    let mut open = open(neighbour, offset_hz);
+    for (block, other) in blocks.iter_mut().zip(read_blocks(&mut open, 40)) {
+        for (sample, extra) in block.iter_mut().zip(other) {
+            *sample += extra * amplitude;
+        }
+    }
+}
+
+#[test]
+fn a_stronger_station_one_channel_away_does_not_drown_the_wanted_one() {
+    for width in [ChannelWidth::NARROW_12_5_KHZ, ChannelWidth::NARROW_25_KHZ] {
+        let wanted = Case::narrow(2_048_000, width);
+        let spacing = i64::from(width.hz());
+        // The neighbours carry a different tone and are 20 times stronger (26 dB), on both sides.
+        let neighbour = Case {
+            tone_hz: 2_300.0,
+            ..wanted
+        };
+        let mut blocks = read_blocks(&mut open(wanted, 0), 40);
+        add_neighbour(&mut blocks, neighbour, spacing, 20.0);
+        add_neighbour(&mut blocks, neighbour, -spacing, 20.0);
+
+        let mut demod = wanted.demodulator();
+        let mut audio = Vec::new();
+        for block in &blocks {
+            demod.process(block, &mut audio);
+        }
+        let audio = settled(&audio);
+        let wanted_level = level(audio, 1_000.0);
+        let leaked = level(audio, 2_300.0);
+        assert!(
+            wanted_level > 0.9,
+            "{} Hz: the wanted tone was {wanted_level}",
+            width.hz()
+        );
+        assert!(
+            leaked < wanted_level / 10.0,
+            "{} Hz: the neighbour's tone leaked at {leaked}",
+            width.hz()
+        );
+    }
+}
+
+#[test]
+fn blocks_of_any_size_give_the_same_audio_as_whole_blocks() {
+    let case = Case::narrow(2_048_000, ChannelWidth::NARROW_25_KHZ);
+    let blocks = read_blocks(&mut open(case, 0), 12);
+    let whole: Vec<Complex32> = blocks.concat();
+
+    let mut a = case.demodulator();
+    let mut by_block = Vec::new();
+    for block in &blocks {
+        a.process(block, &mut by_block);
+    }
+
+    let mut b = case.demodulator();
+    let mut by_piece = Vec::new();
+    let mut rest = &whole[..];
+    for size in [1, 17, 5_000, 40_000, 7, 123_456] {
+        let (head, tail) = rest.split_at(size.min(rest.len()));
+        b.process(head, &mut by_piece);
+        rest = tail;
+    }
+    b.process(rest, &mut by_piece);
+
+    // The block-FFT filter releases audio in blocks, so the two may differ in how much has come
+    // out so far, but what has come out must agree.
+    let common = by_block.len().min(by_piece.len());
+    assert!(common > 5_000, "only {common} samples to compare");
+    for (n, (x, y)) in by_block.iter().zip(&by_piece).take(common).enumerate() {
+        assert!((x - y).abs() < 1e-3, "sample {n}: {x} against {y}");
+    }
+}
+
+#[test]
+fn the_block_size_the_engine_uses_is_the_one_the_tests_use() {
+    // The settling arithmetic in `settled` assumes 32,768-sample blocks.
+    assert_eq!(BLOCK_SAMPLES, 32_768);
+}

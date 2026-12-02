@@ -1,7 +1,8 @@
 //! What crosses between the user interface and the engine.
 
 use crate::domain::{
-    DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, VfoId, Volume,
+    ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, VfoId,
+    Volume,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -19,6 +20,7 @@ pub struct DeviceSettings {
 pub struct VfoSettings {
     pub frequency: Frequency,
     pub mode: DemodMode,
+    pub channel_width: ChannelWidth,
     pub de_emphasis: DeEmphasis,
     pub volume: Volume,
     pub muted: bool,
@@ -65,6 +67,7 @@ pub enum Command {
     SetRtlAgc(bool),
     SetVfoFrequency { vfo: VfoId, frequency: Frequency },
     SetMode { vfo: VfoId, mode: DemodMode },
+    SetChannelWidth { vfo: VfoId, width: ChannelWidth },
     SetDeEmphasis { vfo: VfoId, de_emphasis: DeEmphasis },
     SetVolume { vfo: VfoId, volume: Volume },
     SetMuted { vfo: VfoId, muted: bool },
@@ -101,6 +104,7 @@ mod tests {
             settings: VfoSettings {
                 frequency,
                 mode: DemodMode::FmWide,
+                channel_width: ChannelWidth::WIDE_200_KHZ,
                 de_emphasis: DeEmphasis::Us50,
                 volume: Volume::new(0.8).unwrap(),
                 muted: false,

@@ -1,0 +1,233 @@
+//! FM demodulation: shift to the VFO, filter and decimate, discriminate, resample, de-emphasise.
+
+use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate};
+use num_complex::Complex32;
+
+use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates};
+use crate::dsp::decimate::Decimator;
+use crate::dsp::deemphasis::Deemphasis;
+use crate::dsp::design::{STOPBAND_DB, lowpass};
+use crate::dsp::fir::OverlapAdd;
+use crate::dsp::mixer::Mixer;
+use crate::dsp::resample::Resampler;
+
+/// Audio bandwidth of broadcast FM, in hertz.
+const WIDE_AUDIO_HZ: f64 = 15_000.0;
+/// Narrow-FM audio is kept to this fraction of the channel width.
+const NARROW_AUDIO_FRACTION: f64 = 0.3;
+/// The channel filter's transition band, as a fraction of the channel width. Narrower costs more
+/// taps but rejects a neighbouring channel better: at 0.25 a 12.5 kHz receiver was captured by a
+/// neighbour 20 dB stronger, at 0.15 it holds to about 26 dB (25 kHz holds to about 36 dB).
+const CHANNEL_TRANSITION: f64 = 0.15;
+
+/// Recovers audio from one FM channel in a stream of complex samples.
+///
+/// Changing the mode, channel width or sample rate means building a new one. The VFO offset and
+/// the de-emphasis can change while it runs.
+#[derive(Debug)]
+pub struct FmDemodulator {
+    rate_hz: u32,
+    width_hz: u32,
+    mixer: Mixer,
+    decimator: Option<Decimator>,
+    channel: OverlapAdd,
+    discriminator: Discriminator,
+    resampler: Resampler,
+    deemphasis: Deemphasis,
+    shifted: Vec<Complex32>,
+    decimated: Vec<Complex32>,
+    filtered: Vec<Complex32>,
+    baseband: Vec<f32>,
+}
+
+impl FmDemodulator {
+    /// Build the chain for one channel.
+    ///
+    /// `offset_hz` is how far the channel sits above the radio's centre frequency.
+    pub fn new(
+        sample_rate: SampleRate,
+        mode: DemodMode,
+        width: ChannelWidth,
+        de_emphasis: DeEmphasis,
+        offset_hz: i64,
+    ) -> Result<Self, DemodError> {
+        let rate_hz = sample_rate.hz();
+        let width_hz = f64::from(width.hz());
+        let rates = plan_rates(sample_rate, width)?;
+        let intermediate_hz = f64::from(rates.intermediate_hz);
+        check_offset(offset_hz, rate_hz, width.hz())?;
+
+        // Before decimating, reject what would fold into the channel: everything from the
+        // intermediate rate less half the channel upward.
+        let decimator = (rates.decimation > 1).then(|| {
+            let pass = width_hz / 2.0;
+            let stop = intermediate_hz - pass;
+            let taps = lowpass(
+                f64::midpoint(pass, stop),
+                stop - pass,
+                f64::from(rate_hz),
+                STOPBAND_DB,
+            );
+            Decimator::new(taps, rates.decimation as usize)
+        });
+        // The channel filter passes the whole channel and is down 60 dB a quarter-width beyond it.
+        let transition = width_hz * CHANNEL_TRANSITION;
+        let channel = OverlapAdd::new(&lowpass(
+            width_hz / 2.0 + transition / 2.0,
+            transition,
+            intermediate_hz,
+            STOPBAND_DB,
+        ));
+        let audio_hz = match mode {
+            DemodMode::FmWide => WIDE_AUDIO_HZ,
+            DemodMode::FmNarrow => (width_hz * NARROW_AUDIO_FRACTION).min(WIDE_AUDIO_HZ),
+        };
+        let resampler = Resampler::new(rates.intermediate_hz, AUDIO_RATE_HZ, audio_hz)?;
+        Ok(Self {
+            rate_hz,
+            width_hz: width.hz(),
+            mixer: Mixer::new(f64::from(rate_hz), offset_hz as f64),
+            decimator,
+            channel,
+            discriminator: Discriminator::new(intermediate_hz, peak_deviation_hz(mode, width)),
+            resampler,
+            deemphasis: Deemphasis::new(de_emphasis, f64::from(AUDIO_RATE_HZ)),
+            shifted: Vec::new(),
+            decimated: Vec::new(),
+            filtered: Vec::new(),
+            baseband: Vec::new(),
+        })
+    }
+
+    /// Move to another channel in the same capture. Nothing is rebuilt, and the audio carries on.
+    pub fn set_offset(&mut self, offset_hz: i64) -> Result<(), DemodError> {
+        check_offset(offset_hz, self.rate_hz, self.width_hz)?;
+        self.mixer.set_offset(offset_hz as f64);
+        Ok(())
+    }
+
+    /// Change the de-emphasis. The filter starts again from silence.
+    pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
+        self.deemphasis = Deemphasis::new(de_emphasis, f64::from(AUDIO_RATE_HZ));
+    }
+
+    /// Demodulate a block and append the audio to `audio`.
+    ///
+    /// Audio is at [`AUDIO_RATE_HZ`], and 1.0 is a swing of the full peak deviation. A little
+    /// arrives late: the filters hold back some samples, so a short block can give no audio.
+    pub fn process(&mut self, input: &[Complex32], audio: &mut Vec<f32>) {
+        self.shifted.clear();
+        self.shifted.extend_from_slice(input);
+        self.mixer.process(&mut self.shifted);
+
+        self.decimated.clear();
+        let channel_input = match &mut self.decimator {
+            Some(decimator) => {
+                decimator.process(&self.shifted, &mut self.decimated);
+                &self.decimated
+            },
+            None => &self.shifted,
+        };
+        self.filtered.clear();
+        self.channel.process(channel_input, &mut self.filtered);
+
+        self.baseband.clear();
+        self.discriminator
+            .process(&self.filtered, &mut self.baseband);
+
+        let start = audio.len();
+        self.resampler.process(&self.baseband, audio);
+        self.deemphasis.process(&mut audio[start..]);
+    }
+}
+
+fn check_offset(offset_hz: i64, rate_hz: u32, width_hz: u32) -> Result<(), DemodError> {
+    // The whole channel has to sit inside the captured band.
+    let reach = offset_hz.unsigned_abs() + u64::from(width_hz) / 2;
+    if reach > u64::from(rate_hz) / 2 {
+        return Err(DemodError::OffsetOutOfBand {
+            offset_hz,
+            width_hz,
+            rate_hz,
+        });
+    }
+    Ok(())
+}
+
+/// Turns the angle between neighbouring samples into the frequency, scaled so the peak deviation
+/// is 1.0.
+#[derive(Debug)]
+struct Discriminator {
+    previous: Complex32,
+    /// Radians per sample to audio: the intermediate rate over 2 pi times the deviation.
+    scale: f32,
+}
+
+impl Discriminator {
+    fn new(rate_hz: f64, deviation_hz: f64) -> Self {
+        Self {
+            previous: Complex32::new(1.0, 0.0),
+            scale: (rate_hz / (std::f64::consts::TAU * deviation_hz)) as f32,
+        }
+    }
+
+    fn process(&mut self, input: &[Complex32], out: &mut Vec<f32>) {
+        for &sample in input {
+            let step = sample * self.previous.conj();
+            out.push(step.im.atan2(step.re) * self.scale);
+            self.previous = sample;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rate(hz: u32) -> SampleRate {
+        SampleRate::from_hz(hz).expect("rate")
+    }
+
+    #[test]
+    fn an_offset_outside_the_captured_band_is_refused() {
+        let error = FmDemodulator::new(
+            rate(2_048_000),
+            DemodMode::FmWide,
+            ChannelWidth::WIDE_200_KHZ,
+            DeEmphasis::Off,
+            1_000_000,
+        )
+        .expect_err("outside the band");
+        assert!(matches!(error, DemodError::OffsetOutOfBand { .. }));
+    }
+
+    #[test]
+    fn the_offset_can_be_moved_to_the_edge_of_the_band_but_no_further() {
+        let mut demod = FmDemodulator::new(
+            rate(2_048_000),
+            DemodMode::FmNarrow,
+            ChannelWidth::NARROW_12_5_KHZ,
+            DeEmphasis::Off,
+            0,
+        )
+        .expect("demodulator");
+        assert!(demod.set_offset(1_017_000).is_ok());
+        assert!(demod.set_offset(1_018_000).is_err());
+        assert!(demod.set_offset(-1_017_000).is_ok());
+    }
+
+    #[test]
+    fn a_short_block_gives_no_audio_and_does_not_fail() {
+        let mut demod = FmDemodulator::new(
+            rate(2_048_000),
+            DemodMode::FmWide,
+            ChannelWidth::WIDE_200_KHZ,
+            DeEmphasis::Off,
+            0,
+        )
+        .expect("demodulator");
+        let mut audio = Vec::new();
+        demod.process(&[Complex32::new(1.0, 0.0); 10], &mut audio);
+        assert_eq!(audio.len(), 0);
+    }
+}

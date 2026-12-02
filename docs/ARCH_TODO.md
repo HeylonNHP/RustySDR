@@ -415,6 +415,9 @@ offset tuning and bias tee.
 
 ## 19. A measurement procedure for the acceptance criteria
 
+**Decided 2026-12-02** in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#measurement-procedure-2026-12-02)
+for the MVP (A4, A3 and A6 still wait). The text below is the original analysis.
+
 **Found:** 2026-12-01. **Blocks:** MVP step 8, and every claim in
 [`PRODUCT_SCOPE.md`](PRODUCT_SCOPE.md).
 
@@ -552,7 +555,7 @@ and device breadth (3) is still partly open (§18). What blocks the coming steps
 1. **Demodulation parameters and the decimation filter (§16).** Blocks step 4, which is next.
 2. ~~**Front-end corrections and their placement (§17).**~~ Decided 2026-12-02.
 3. ~~**The device capability model (§18).**~~ Decided 2026-12-02.
-4. **A measurement procedure for the acceptance criteria (§19).** Blocks step 8.
+4. ~~**A measurement procedure for the acceptance criteria (§19).**~~ Decided 2026-12-02 for the MVP.
 
 Plus some cheap document fixes (§20) and an explicit "not now" list (§21).
 

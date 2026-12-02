@@ -367,3 +367,35 @@ answers:
 - Whether an advisory per-tuner frequency table is added once tuner coverage has been tested.
 - How the engine tells the user that a tune failed, since `librtlsdr` gives no reliable signal.
 
+## Measurement procedure (2026-12-02)
+
+Closes [ARCH_TODO.md §19](ARCH_TODO.md#19-a-measurement-procedure-for-the-acceptance-criteria) for
+the MVP. Asked and answered one at a time. The criteria themselves (A1 to A10) are in
+[PRODUCT_SCOPE.md §5](PRODUCT_SCOPE.md); this section says how each is measured.
+
+| # | Question | Answer | What it means |
+|---|---|---|---|
+| AI | Which machines are the reference configurations? | All three: the development PC, a Raspberry Pi 4 and the 2010 Core i laptop, as separate rows. | Each row records the exact OS release, architecture, graphics session and renderer, receiver and driver, and audio device. A claim never carries over from one row to another. |
+| AJ | What is the RF fixture for A4? | None for the MVP. A4 is deferred and reported as unverified. | Demodulation correctness is covered by known-IQ tests (A7). A4 needs a signal generator or second SDR in a conducted setup; revisit when one exists. |
+| AK | How is processor use measured? | Process CPU time over a fixed run, read from the OS. | Run 60 s of live capture, demodulation and spectrum, and report CPU time as a share of one core and of all cores. The same method on every machine. |
+| AL | How is the frame rate counted? | Frames the GUI actually presents. | One INFO log per frame (count, duration, dropped), as in `LOGGING_PLAN.md`. A2 passes if at least 5 per second hold for 10 consecutive seconds with no frozen UI. The renderer and display size are recorded. |
+| AM | How are lost samples counted? | The fan-out totals plus the radio's own count where the library reports one, logged when the run ends. | A run passes only if the demodulation and audio consumers lost nothing. The spectrum consumer is allowed to drop. |
+| AN | How is audio checked (A5)? | The device and audio API are recorded per machine, and the user confirms audibility by ear. | Exact host API, device name and rate; 5 s of playback with the underrun count read from the log. |
+| AO | What does a failed check mean? | It blocks that machine's support claim only. | The failure is recorded as a known limitation. A failure of A7 (demodulation correctness) or A8 (recovery behaviour) blocks the release on every machine. |
+| AP | How do replay fixtures carry their rate? | A sidecar metadata file next to each recording. | A small TOML file with rate, centre frequency, sample format and notes. The file source refuses to open a recording without one, so a wrong rate cannot happen silently. The raw file stays plain 8-bit IQ, so other tools still read it. |
+
+### What follows from the answers
+
+- The file source needs a sidecar reader and a refusal path. Its sample-rate parameter goes. The
+  sidecar's field names are not written yet.
+- The GUI needs the per-frame INFO log from step 7d, and the engine needs a run-end summary of
+  fan-out losses. Neither exists yet.
+- Step 8 is a recorded run per machine, with the figures above written into the support record
+  ([PRODUCT_SCOPE.md §2](PRODUCT_SCOPE.md#2-operating-system-and-architecture-support-contract)).
+
+### Not decided
+
+- The exact length of the repeat set and the number of runs per machine.
+- How the support record is stored (a file in `docs/`, or a release note).
+- A4, A3 and A6 procedures; they wait on a fixture, the scanner and the first-run flow.
+

@@ -88,6 +88,8 @@ changes what is written.
 
 ### 4. FM demodulation
 
+*Built 2026-12-03.* See [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4 as built".
+
 - Demodulation worker: shift to the VFO offset, filter and decimate, discriminate, de-emphasis.
 - Wideband FM at ±75 kHz deviation; narrowband FM at a channel width of 12.5 kHz or 25 kHz, or one
   the user chooses, with the deviation derived as a fifth of the width. De-emphasis off, 50 µs or

@@ -294,6 +294,51 @@ they should be checked before the code is written against them.
   is reduced to 48 kHz. Whether that low-pass is a further integer decimation or part of the
   resample to 48 kHz is an implementation choice inside step 4.
 
+## Step 4 as built (2026-12-03)
+
+The chain is in `engine/src/dsp/` (the blocks), `engine/src/demod/` (the FM demodulator and its
+worker) and `engine/src/frontend.rs` (the DC blocker). These are the choices the code made that
+the answers above left open; none was asked, so they are open to change.
+
+**The chain**, per channel: mixer to the VFO offset, direct decimating FIR, overlap-add channel
+filter, discriminator, polyphase resample to 48 kHz, de-emphasis.
+
+| Choice | Value | Why |
+|---|---|---|
+| Intermediate rate | The capture rate divided by the largest whole number that divides it exactly and keeps the rate at or above the larger of 2.5 channel widths and 48 kHz. | The rate is a whole number of hertz, so the resample to 48 kHz is a ratio of integers. At 2.048 MS/s: wide FM 512 kS/s, 25 kHz 64 kS/s (4/3 to 48 kHz), 12.5 kHz 51.2 kS/s. At 2.4 MS/s: wide FM 600 kS/s, narrow FM exactly 48 kS/s. |
+| Capture-rate filter | Passes half the channel width; stops from the intermediate rate less half the channel. 60 dB. | Rejects what would fold into the channel. |
+| Channel filter | Passes the full channel width, 60 dB down a further 0.15 channel widths beyond it. | At 0.25 a 12.5 kHz receiver was captured by a neighbour 20 dB stronger; at 0.15 it holds to about 26 dB (25 kHz holds to about 36 dB). Measured against the synthetic source. |
+| Audio bandwidth | Wide FM 15 kHz; narrow FM 0.3 of the channel width, at most 15 kHz. | 3.75 kHz at 12.5 kHz, 7.5 kHz at 25 kHz. |
+| Audio level | 1.0 is a swing of the full peak deviation. | So a test can check the deviation scale. |
+| Channel width limits | 1 kHz to 500 kHz (`messages::ChannelWidth`). A rate below 2.5 channel widths, or an offset that puts the channel outside the captured band, is an error. | |
+| DC blocker | A leaky integrator: the step is `1 - exp(-2 pi 30 / rate)`. -3 dB at 30 Hz, 5 ms to settle. Starts from the first block's average when switched on. | Answer Z. |
+
+**Measured, on the development PC only** (an i9-14900HX, release build, which says nothing about
+the Pi or the old laptop): the whole chain with the DC blocker uses 1.4 to 2.5% of one core at
+2.048 and 2.4 MS/s. The decimating FIR is not tuned; step 8 measures the real targets.
+
+**Behaviour to know about**
+
+- An FM discriminator follows the strongest signal in its channel however weak, and with no
+  signal it outputs noise at about full scale. There is no squelch. Step 5 must guard the volume.
+- A neighbouring channel much stronger than the wanted one captures the receiver; the limits are
+  in the table above.
+- The mixer renews its phasor from an exact `f64` phase at each block, so it does not drift.
+
+**Tests** run end to end against the synthetic source: the tone's frequency and level for both
+modes, three widths and both capture rates; the deviation scale; VFO offsets and a change of
+offset while running; de-emphasis against the transfer function; a neighbour on both sides; a DC
+spike that hides the tone without the blocker; and the worker with a real-time source, a full
+audio ring and live changes.
+
+**Still open from step 4**
+
+- The string-to-enum bridge from `settings` to `messages`, and what the config's `bandwidth` and
+  `filter` keys mean now that the receive filter is the channel width.
+- The engine scheduler that runs the capture thread, front end, fan-out and worker together; the
+  tests do it by hand.
+- The squelch default in the config (`-60 dB`) belongs to a feature the MVP does not have.
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

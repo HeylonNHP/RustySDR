@@ -214,6 +214,11 @@ Ecosystem context: Gqrx is GPL-3.0 [106] [111]; CubicSDR is GPL-2.0 with conditi
 
 ## 16. Demodulation parameters and the decimation filter (blocks step 4)
 
+**Decided 2026-12-02 and built 2026-12-03:** see [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4
+parameters" and "Step 4 as built". Still open from this section: the string-to-enum bridge between
+`settings` and `messages`, and the meaning of the config's `bandwidth` and `filter` keys. The text
+below is the original analysis.
+
 **Found:** 2026-12-01. **Blocks:** MVP step 4 (FM demodulation), which is next.
 
 Two documents already commit to this and neither settles it.

@@ -9,14 +9,14 @@ delete it, as the work moves on.
 - Branch `master`. Step 3 (fan-out) is commit `5599113`; the build instructions are commit `1b096a7`.
   Both are pushed. The CI result for them is unverified — the repository is private, so the
   GitHub API reports nothing without a token.
-- **MVP steps 1, 2, 3 and 3b (logging) are done.**
+- **MVP steps 1, 2, 3, 3b (logging) and 4 (FM demodulation) are done.**
 - The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
   yet.
 
 | Crate | Has |
 |---|---|
 | `messages` | Checked value types, commands, events, state snapshot |
-| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream |
+| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM demodulator and its worker thread. `frontend.rs`: the switchable DC blocker |
 | `settings` | Config loading, saving, migration (used by the program only) |
 | `ui` | Empty |
 | root (`src/logging.rs`) | The NDJSON file, quiet terminal and the verbosity toggle; see [LOGGING_PLAN.md](LOGGING_PLAN.md) "As built" |
@@ -69,28 +69,20 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
 
-### Starting step 4
+### Starting step 5
 
-- Step 3 built the fan-out: `engine/src/fanout/`. `Fanout::create()` returns the capture side and
-  the control side; the capture thread calls `Fanout::copy_block` with each block it receives, and
-  the control side adds and removes consumers with `FanoutControl`.
-- `SampleStream::run` hands the sink blocks of up to 32,768 complex samples on the capture thread.
-  The sink must not block or allocate.
-- The decided design is in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#fan-out): `ringbuf`
-  (`rtrb` is the alternative), a removed ring freed outside the capture path, and the spectrum ring
-  allowed to drop data.
-- The synthetic source (unpaced or real-time) is enough to test it.
-- The fan-out has no `messages::Command` yet: which consumers exist is the engine scheduler's
-  business for now. When the interface gains that control, the scheduler translates it. `Event::Losses`
-  in `messages` already carries the `samples_lost` total the fan-out keeps.
-- One rough edge to know about: a `remove_consumer` on its own leaves the ring allocated until the
-  next `reap()` or the next add or remove. It is documented in the module.
-- Step 4 is the first step that wants the DSP dependencies, and it needs only `rustfft` — the
-  filter is ours, not a crate's. The filter approach and the rest of the step 4 parameters are
-  decided; see [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4 parameters", for the
-  channel widths, the deviations, the de-emphasis values and the rates. Adding `rustfft` still
-  means a licence check, `cargo deny`, and a commit message carrying the rationale (see
-  [CLAUDE.md](../CLAUDE.md) §8.3).
+- Step 4 is built; [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4 as built", lists what it
+  does and what it measured. The pieces: `engine::demod::worker::DemodWorker` reads one fan-out
+  consumer and writes 48 kHz mono audio into a ring made by `audio_ring()`. Step 5 reads the other
+  end of that ring in the `cpal` callback, and converts 48 kHz to the device's rate with `rubato`.
+- **No squelch yet, so an empty channel is loud.** An FM discriminator turns noise into audio at
+  about the level of a full-deviation signal. Tuned to nothing, the output is white noise at full
+  scale. Start step 5's volume low, and keep the default volume modest, until squelch exists.
+- Nothing yet runs the capture thread with the front end and fan-out outside the tests (see
+  `engine/tests/demod_worker.rs` for the wiring). The engine scheduler that does is still to be
+  written; it is the natural place to apply `messages::Command`s.
+- The default sample rate for the weakest targets is a question for step 8; the chain costs about
+  2% of one core on the development PC, which says nothing about the Pi or the old laptop.
 
 ## Also outstanding
 

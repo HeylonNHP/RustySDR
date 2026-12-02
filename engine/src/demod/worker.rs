@@ -1,0 +1,306 @@
+//! The demodulation worker: a thread that turns one fan-out consumer into audio.
+//!
+//! It reads blocks from its consumer, runs them through an [`FmDemodulator`] and writes the audio
+//! into a ring that the audio output reads. It never blocks on that ring: if the audio side has
+//! fallen behind, the audio that does not fit is dropped and counted. See
+//! `docs/DSP_ARCH_DECISIONS.md`, "Threading".
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate};
+use num_complex::Complex32;
+use ringbuf::traits::{Producer as _, Split};
+use ringbuf::{CreateError, HeapCons, HeapProd, HeapRb};
+use thiserror::Error;
+
+use super::DemodError;
+use super::fm::{FmDemodulator, check_offset};
+use crate::device::BLOCK_SAMPLES;
+use crate::fanout::Consumer;
+
+/// Samples in the audio ring: half a second at 48 kHz.
+pub const AUDIO_RING_SAMPLES: usize = 24_000;
+
+/// How long the worker sleeps when its consumer has nothing for it.
+const IDLE: Duration = Duration::from_millis(1);
+
+/// Blocks of dropped audio in a row before a persistent stall is reported again.
+const DROP_REPORT_BLOCKS: u64 = 64;
+
+/// What the worker listens to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DemodSettings {
+    pub sample_rate: SampleRate,
+    pub mode: DemodMode,
+    pub width: ChannelWidth,
+    pub de_emphasis: DeEmphasis,
+    /// How far the channel sits above the radio's centre frequency, in hertz.
+    pub offset_hz: i64,
+}
+
+impl DemodSettings {
+    fn build(self) -> Result<FmDemodulator, DemodError> {
+        FmDemodulator::new(
+            self.sample_rate,
+            self.mode,
+            self.width,
+            self.de_emphasis,
+            self.offset_hz,
+        )
+    }
+}
+
+/// Why the worker could not be started.
+#[derive(Debug, Error)]
+pub enum WorkerError {
+    #[error(transparent)]
+    Demod(#[from] DemodError),
+    #[error("could not allocate an audio ring of {capacity} samples")]
+    Allocation {
+        capacity: usize,
+        #[source]
+        source: CreateError,
+    },
+    #[error("could not start the demodulation thread")]
+    Thread(#[source] std::io::Error),
+}
+
+/// What the worker has done so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct WorkerStats {
+    /// Samples read from the consumer's ring.
+    pub samples_in: u64,
+    /// Audio samples produced.
+    pub audio_out: u64,
+    /// Audio samples that did not fit in the audio ring and were dropped.
+    pub audio_dropped: u64,
+}
+
+#[derive(Debug, Default)]
+struct SharedStats {
+    samples_in: AtomicU64,
+    audio_out: AtomicU64,
+    audio_dropped: AtomicU64,
+}
+
+/// A change for the worker to apply between blocks.
+enum Control {
+    Offset(i64),
+    DeEmphasis(DeEmphasis),
+    /// A demodulator built elsewhere, so the worker thread never plans filters.
+    Replace(Box<FmDemodulator>),
+}
+
+/// The audio ring: the producer end goes to the worker and the consumer end to the audio output.
+///
+/// # Errors
+///
+/// Returns [`WorkerError::Allocation`] if the ring cannot be allocated.
+pub fn audio_ring(capacity: usize) -> Result<(HeapProd<f32>, HeapCons<f32>), WorkerError> {
+    let ring = HeapRb::<f32>::try_new(capacity)
+        .map_err(|source| WorkerError::Allocation { capacity, source })?;
+    Ok(Arc::new(ring).split())
+}
+
+/// A running demodulation thread.
+#[derive(Debug)]
+pub struct DemodWorker {
+    settings: DemodSettings,
+    control: flume::Sender<Control>,
+    stop: Arc<AtomicBool>,
+    stats: Arc<SharedStats>,
+    thread: Option<JoinHandle<()>>,
+}
+
+impl DemodWorker {
+    /// Start a worker reading `consumer` and writing audio to `audio`.
+    ///
+    /// The demodulator is built here, so an unusable setting is an error now, not a failure on
+    /// the new thread.
+    pub fn spawn(
+        consumer: Consumer,
+        settings: DemodSettings,
+        audio: HeapProd<f32>,
+    ) -> Result<Self, WorkerError> {
+        let demod = settings.build()?;
+        let (control, commands) = flume::unbounded();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stats = Arc::new(SharedStats::default());
+        let thread = std::thread::Builder::new()
+            .name("demod".into())
+            .spawn({
+                let stop = Arc::clone(&stop);
+                let stats = Arc::clone(&stats);
+                let span = tracing::Span::current();
+                move || {
+                    let _entered = span.enter();
+                    run(consumer, demod, audio, &commands, &stop, &stats);
+                }
+            })
+            .map_err(WorkerError::Thread)?;
+        Ok(Self {
+            settings,
+            control,
+            stop,
+            stats,
+            thread: Some(thread),
+        })
+    }
+
+    pub fn settings(&self) -> DemodSettings {
+        self.settings
+    }
+
+    /// Move to another channel in the same capture, without a gap.
+    pub fn set_offset(&mut self, offset_hz: i64) -> Result<(), DemodError> {
+        check_offset(
+            offset_hz,
+            self.settings.sample_rate.hz(),
+            self.settings.width.hz(),
+        )?;
+        self.settings.offset_hz = offset_hz;
+        self.send(Control::Offset(offset_hz));
+        Ok(())
+    }
+
+    /// Change the de-emphasis, without a gap.
+    pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
+        self.settings.de_emphasis = de_emphasis;
+        self.send(Control::DeEmphasis(de_emphasis));
+    }
+
+    /// Change anything, by building a new chain. The audio has a short gap while the new
+    /// filters fill.
+    pub fn reconfigure(&mut self, settings: DemodSettings) -> Result<(), DemodError> {
+        let demod = settings.build()?;
+        self.settings = settings;
+        self.send(Control::Replace(Box::new(demod)));
+        Ok(())
+    }
+
+    pub fn stats(&self) -> WorkerStats {
+        WorkerStats {
+            samples_in: self.stats.samples_in.load(Ordering::Relaxed),
+            audio_out: self.stats.audio_out.load(Ordering::Relaxed),
+            audio_dropped: self.stats.audio_dropped.load(Ordering::Relaxed),
+        }
+    }
+
+    /// Stop the thread and wait for it. Returns what it did.
+    pub fn stop(mut self) -> WorkerStats {
+        self.shut_down();
+        self.stats()
+    }
+
+    fn send(&self, control: Control) {
+        // The thread only stops after `stop`, which consumes the worker, so a closed channel
+        // here would mean the thread died. Its panic is reported when the worker is stopped.
+        if self.control.send(control).is_err() {
+            tracing::error!(
+                event = "demod_worker_gone",
+                "the demodulation thread has stopped"
+            );
+        }
+    }
+
+    fn shut_down(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(thread) = self.thread.take()
+            && thread.join().is_err()
+        {
+            tracing::error!(
+                event = "demod_worker_panicked",
+                "the demodulation thread panicked"
+            );
+        }
+    }
+}
+
+impl Drop for DemodWorker {
+    fn drop(&mut self) {
+        self.shut_down();
+    }
+}
+
+fn run(
+    mut consumer: Consumer,
+    mut demod: FmDemodulator,
+    mut audio: HeapProd<f32>,
+    commands: &flume::Receiver<Control>,
+    stop: &AtomicBool,
+    stats: &SharedStats,
+) {
+    tracing::info!(
+        event = "demod_worker_started",
+        consumer_id = consumer.id().0,
+        "demodulating"
+    );
+    let mut input = vec![Complex32::default(); BLOCK_SAMPLES];
+    let mut output: Vec<f32> = Vec::with_capacity(BLOCK_SAMPLES);
+    let mut dropping = false;
+    let mut dropped_blocks = 0_u64;
+    while !stop.load(Ordering::Relaxed) {
+        while let Ok(control) = commands.try_recv() {
+            match control {
+                Control::Offset(offset_hz) => {
+                    // Checked by the caller; a failure here means the chain was replaced since.
+                    if let Err(error) = demod.set_offset(offset_hz) {
+                        tracing::warn!(event = "demod_offset_rejected", error = %error, "offset not applied");
+                    }
+                },
+                Control::DeEmphasis(de_emphasis) => demod.set_de_emphasis(de_emphasis),
+                Control::Replace(new) => demod = *new,
+            }
+        }
+        let read = consumer.read(&mut input);
+        if read == 0 {
+            std::thread::sleep(IDLE);
+            continue;
+        }
+        stats.samples_in.fetch_add(read as u64, Ordering::Relaxed);
+        output.clear();
+        demod.process(&input[..read], &mut output);
+        let written = audio.push_slice(&output);
+        stats
+            .audio_out
+            .fetch_add(output.len() as u64, Ordering::Relaxed);
+        let lost = output.len() - written;
+        if lost > 0 {
+            stats
+                .audio_dropped
+                .fetch_add(lost as u64, Ordering::Relaxed);
+            dropped_blocks += 1;
+            if !dropping {
+                dropping = true;
+                tracing::warn!(
+                    event = "audio_ring_full",
+                    audio_samples_dropped = lost as u64,
+                    "the audio output is not keeping up; dropping audio",
+                );
+            } else if dropped_blocks.is_multiple_of(DROP_REPORT_BLOCKS) {
+                tracing::info!(
+                    event = "audio_ring_full",
+                    audio_samples_dropped_total = stats.audio_dropped.load(Ordering::Relaxed),
+                    "the audio output is still not keeping up",
+                );
+            }
+        } else if dropping {
+            dropping = false;
+            dropped_blocks = 0;
+            tracing::info!(
+                event = "audio_ring_recovered",
+                "the audio output is keeping up again"
+            );
+        }
+    }
+    tracing::info!(
+        event = "demod_worker_stopped",
+        samples_in = stats.samples_in.load(Ordering::Relaxed),
+        audio_out = stats.audio_out.load(Ordering::Relaxed),
+        audio_dropped = stats.audio_dropped.load(Ordering::Relaxed),
+        "stopped",
+    );
+}

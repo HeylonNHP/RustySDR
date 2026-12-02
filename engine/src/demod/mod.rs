@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::dsp::DspError;
 
 pub mod fm;
+pub mod worker;
 
 /// The rate of the audio every demodulator produces.
 pub const AUDIO_RATE_HZ: u32 = 48_000;

@@ -141,7 +141,9 @@ impl FmDemodulator {
     }
 }
 
-fn check_offset(offset_hz: i64, rate_hz: u32, width_hz: u32) -> Result<(), DemodError> {
+/// Check that a channel `width_hz` wide, `offset_hz` above the centre, lies inside the band the
+/// radio captures at `rate_hz`.
+pub fn check_offset(offset_hz: i64, rate_hz: u32, width_hz: u32) -> Result<(), DemodError> {
     // The whole channel has to sit inside the captured band.
     let reach = offset_hz.unsigned_abs() + u64::from(width_hz) / 2;
     if reach > u64::from(rate_hz) / 2 {

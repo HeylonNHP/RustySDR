@@ -20,6 +20,22 @@ pub struct Station {
     pub deviation_hz: f32,
 }
 
+/// Faults a real receiver adds to the signal. All zero means a clean signal.
+///
+/// They give the front-end corrections known ground truth to be tested against.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Impairments {
+    /// Added to every sample.
+    pub dc_offset: Complex32,
+    /// The quadrature (Q) arm is scaled by `1 + iq_gain_error`.
+    pub iq_gain_error: f32,
+    /// The quadrature (Q) arm is skewed by this angle, in radians.
+    pub iq_phase_error: f32,
+    /// How far the receiver's clock is off, in parts per million. The station appears shifted by
+    /// this fraction of its own frequency.
+    pub frequency_error_ppm: f32,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Tuning {
     center: Frequency,
@@ -28,6 +44,17 @@ struct Tuning {
 
 /// Open a synthetic source. With `paced`, samples arrive in real time; without, as fast as possible.
 pub fn open(station: Station, center: Frequency, rate: SampleRate, paced: bool) -> OpenRadio {
+    open_with(station, Impairments::default(), center, rate, paced)
+}
+
+/// Like [`open`], with faults added to the signal.
+pub fn open_with(
+    station: Station,
+    impairments: Impairments,
+    center: Frequency,
+    rate: SampleRate,
+    paced: bool,
+) -> OpenRadio {
     let tuning = Arc::new(Mutex::new(Tuning { center, rate }));
     OpenRadio {
         radio: Box::new(SyntheticRadio {
@@ -35,6 +62,7 @@ pub fn open(station: Station, center: Frequency, rate: SampleRate, paced: bool) 
         }),
         stream: Box::new(SyntheticStream {
             station,
+            impairments,
             tuning,
             paced,
             stop: Arc::new(AtomicBool::new(false)),
@@ -86,6 +114,7 @@ impl Radio for SyntheticRadio {
 #[derive(Debug)]
 struct SyntheticStream {
     station: Station,
+    impairments: Impairments,
     tuning: Arc<Mutex<Tuning>>,
     paced: bool,
     stop: Arc<AtomicBool>,
@@ -101,12 +130,17 @@ impl SampleStream for SyntheticStream {
         while !self.stop.swap(false, Ordering::SeqCst) {
             let tuning = *self.tuning.lock().unwrap_or_else(PoisonError::into_inner);
             let rate = f64::from(tuning.rate.hz());
-            let offset = self.station.frequency.offset_from(tuning.center) as f64;
+            let clock_error_hz = f64::from(self.impairments.frequency_error_ppm)
+                * 1e-6
+                * self.station.frequency.hz() as f64;
+            let offset = self.station.frequency.offset_from(tuning.center) as f64 + clock_error_hz;
+            let (sin_skew, cos_skew) = f64::from(self.impairments.iq_phase_error).sin_cos();
+            let q_gain = 1.0 + f64::from(self.impairments.iq_gain_error);
             for sample in &mut block {
-                *sample = Complex32::new(
-                    self.carrier_phase.cos() as f32,
-                    self.carrier_phase.sin() as f32,
-                ) * 0.5;
+                let (sin, cos) = self.carrier_phase.sin_cos();
+                // The Q arm is scaled, then skewed toward the I arm.
+                let q = q_gain * (sin * cos_skew + cos * sin_skew);
+                *sample = Complex32::new(cos as f32, q as f32) * 0.5 + self.impairments.dc_offset;
                 let swing = f64::from(self.station.deviation_hz) * self.tone_phase.sin();
                 self.carrier_phase = (self.carrier_phase + TAU * (offset + swing) / rate) % TAU;
                 self.tone_phase =

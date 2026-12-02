@@ -244,3 +244,84 @@ fn radio_can_be_retuned_and_stopped_from_another_thread() {
         .expect("stream");
     reader.join().expect("join");
 }
+
+fn station() -> synthetic::Station {
+    synthetic::Station {
+        frequency: hz(100_200_000),
+        tone_hz: 1_000.0,
+        deviation_hz: 5_000.0,
+    }
+}
+
+fn impaired(impairments: synthetic::Impairments) -> Vec<Complex32> {
+    let mut open = synthetic::open_with(station(), impairments, hz(100_000_000), rate(), false);
+    read(&mut open, 8)
+}
+
+#[test]
+fn no_impairments_gives_the_same_signal_as_the_plain_source() {
+    let mut plain = synthetic::open(station(), hz(100_000_000), rate(), false);
+    assert_eq!(
+        read(&mut plain, 2),
+        impaired(synthetic::Impairments::default())[..2 * BLOCK_SAMPLES]
+    );
+}
+
+#[test]
+fn dc_offset_is_added_to_every_sample() {
+    let dc = Complex32::new(0.1, -0.05);
+    let samples = impaired(synthetic::Impairments {
+        dc_offset: dc,
+        ..Default::default()
+    });
+    let mean = samples.iter().sum::<Complex32>() / samples.len() as f32;
+    // The carrier itself averages to about zero over many cycles.
+    assert!((mean - dc).norm() < 0.002, "mean was {mean}");
+}
+
+#[test]
+fn iq_gain_error_scales_the_quadrature_arm() {
+    let samples = impaired(synthetic::Impairments {
+        iq_gain_error: 0.2,
+        ..Default::default()
+    });
+    let power = |part: fn(&Complex32) -> f32| {
+        (samples.iter().map(|s| part(s).powi(2)).sum::<f32>() / samples.len() as f32).sqrt()
+    };
+    let ratio = power(|s| s.im) / power(|s| s.re);
+    assert!((ratio - 1.2).abs() < 0.01, "ratio was {ratio}");
+}
+
+#[test]
+fn iq_phase_error_correlates_the_two_arms() {
+    let phase = 0.1_f32;
+    let samples = impaired(synthetic::Impairments {
+        iq_phase_error: phase,
+        ..Default::default()
+    });
+    let n = samples.len() as f32;
+    let cross = samples.iter().map(|s| s.re * s.im).sum::<f32>() / n;
+    let i_power = samples.iter().map(|s| s.re * s.re).sum::<f32>() / n;
+    let q_power = samples.iter().map(|s| s.im * s.im).sum::<f32>() / n;
+    let correlation = cross / (i_power * q_power).sqrt();
+    assert!(
+        (correlation - phase.sin()).abs() < 0.01,
+        "correlation was {correlation}"
+    );
+}
+
+#[test]
+fn frequency_error_shifts_the_station_by_its_own_ppm() {
+    let ppm = 10.0_f32;
+    let mean_hz = |impairments| {
+        let freq = frequencies(&impaired(impairments));
+        // Summed in f64: 260,000 f32 additions lose about 90 Hz.
+        freq.iter().map(|f| f64::from(*f)).sum::<f64>() / freq.len() as f64
+    };
+    let shift = mean_hz(synthetic::Impairments {
+        frequency_error_ppm: ppm,
+        ..Default::default()
+    }) - mean_hz(synthetic::Impairments::default());
+    // 10 ppm of 100.2 MHz.
+    assert!((shift - 1_002.0).abs() < 2.0, "shift was {shift} Hz");
+}

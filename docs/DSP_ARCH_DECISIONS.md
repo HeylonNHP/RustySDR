@@ -220,13 +220,15 @@ answers. The last subsection is reasoning that came out of working the numbers t
 
 | # | Question | Answer | What it means |
 |---|---|---|---|
-| M | How is the decimation filter built? | Hand-rolled FIR, using rustfft's overlap-add. | No dependency beyond rustfft, which the spectrum step needs anyway. Lives in `engine/src/dsp/fir.rs`. The FFT plan is per filter length, so it is re-planned when the filter changes. |
+| M | How is the decimation filter built? | Hand-rolled FIR. Refined 2026-12-02: direct polyphase decimating FIR for the stages that run at the capture rate, and rustfft's overlap-add for the channel filter at the IF rate (see AQ). | No dependency beyond rustfft, which the spectrum step needs anyway. The overlap-add filter lives in `engine/src/dsp/fir.rs`. The FFT plan is per filter length, so it is re-planned when the filter changes. |
 | N | Which narrowband FM channel widths? | 12.5 kHz and 25 kHz, plus a width the user specifies themselves. | The two presets cover the common cases; the custom value covers anything else without a new build. |
 | O | Is the receive filter width separate from the channel width? | No. It is locked to the selected channel width, and that width is shown as a label. | A custom width is a channel width too, and appears as its own label. There is no second control to keep in step with the first. |
 | P | Deviation for a custom channel width? | Derived: peak deviation = channel width / 5. | 12.5 kHz → ±2.5 kHz, 25 kHz → ±5 kHz, a custom 20 kHz → ±4 kHz. One rule for every width. |
 | Q | Wideband FM peak deviation? | ±75 kHz. | The broadcast standard, carrying up to 15 kHz of audio. |
 | R | De-emphasis values? | Off, 50 µs and 75 µs only. | Matches the `DeEmphasis` enum already in `messages::domain`. |
 | S | Where does de-emphasis go? | After the rate has been reduced, at 48 kHz. | The de-emphasis filter's response depends on the sample rate it is designed for. |
+| AQ | Which filter form at the capture rate? (2026-12-02) | A direct polyphase decimating FIR, not block-FFT filtering. | A block-FFT filter at 2.048 MS/s computes outputs that decimation then discards; the estimate (not measured) is many times the cost on the 2010 laptop. This is why M was refined: overlap-add stays for the channel filter, where the rate is low. |
+| AR | How is the last step to 48 kHz done? (2026-12-02) | A hand-rolled polyphase rational resampler; no `rubato` in step 4. | Matches "needs only rustfft" in the handoff and covers any ratio (128/3 from 2.048 MS/s, 50 from 2.4 MS/s). `rubato` stays decided for step 5's device-rate conversion. |
 
 Answers N and O are read together as one control, confirmed on 2026-12-02: the user picks a channel
 width from 12.5 kHz, 25 kHz or a value they type, the receive filter width follows that choice,

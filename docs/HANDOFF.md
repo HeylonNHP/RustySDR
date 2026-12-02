@@ -84,10 +84,12 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
   in `messages` already carries the `samples_lost` total the fan-out keeps.
 - One rough edge to know about: a `remove_consumer` on its own leaves the ring allocated until the
   next `reap()` or the next add or remove. It is documented in the module.
-- Step 4 is the first step that wants the DSP dependencies. [ARCH_PLAN.md](ARCH_PLAN.md) §4.3
-  prefers a hand-rolled FIR via `rustfft` for the decimation filter, over the immature FIR crates.
-  Agree the filter approach before writing code: adding crates means a licence check,
-  `cargo deny`, and a commit message carrying the rationale (see [CLAUDE.md](../CLAUDE.md) §8.3).
+- Step 4 is the first step that wants the DSP dependencies, and it needs only `rustfft` — the
+  filter is ours, not a crate's. The filter approach and the rest of the step 4 parameters are
+  decided; see [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4 parameters", for the
+  channel widths, the deviations, the de-emphasis values and the rates. Adding `rustfft` still
+  means a licence check, `cargo deny`, and a commit message carrying the rationale (see
+  [CLAUDE.md](../CLAUDE.md) §8.3).
 
 ## Also outstanding
 

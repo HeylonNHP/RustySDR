@@ -277,7 +277,9 @@ zoom_model = "dynamic_fft"
 # Default demod mode when a new VFO/preset is opened (built-in default).
 default_mode = "fm_w"
 
-# Default filter bandwidth (Hz).
+# Default channel width (Hz). Wideband FM uses about 200_000; narrowband FM uses
+# 12_500 or 25_000, or a width the user chooses. See DSP_ARCH_DECISIONS.md,
+# "Step 4 parameters".
 default_bandwidth = 200_000
 
 # Default squelch threshold (dB). Live squelch is session state.

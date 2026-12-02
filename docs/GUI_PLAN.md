@@ -1615,14 +1615,11 @@ is not the budget concern. The waterfall is.
     spectrum trace on the waterfall (§9.1, §9.6). Decide in Phase 2. A separate spectrum scope plot is
     also viable (spectrum scope above or beside the waterfall); implement whichever is chosen.
 
-12. **Config file format and location.** TOML vs. JSON, path on Windows/Linux, what's persisted (device,
-    frequency, gain, mode, sample rate, window layout, log verbosity preference). Minor but decide before
-    implementing persistence (Phase 3). Per `ARCH_PLAN.md` §12.8, this is an open question to resolve
-    before implementing persistence.
+12. ~~**Config file format and location.**~~ **SETTLED.** TOML in an OS-conformant config directory;
+    see [CONFIG_ARCH_DECISIONS.md](./CONFIG_ARCH_DECISIONS.md) §1–§3, §12 and §16, and `ARCH_PLAN.md`
+    §12.8.
 
-13. **Remote/web deployment.** RustIQ's channel design enables swapping `flume` for WebSocket later.
-    Decide whether this is a real goal now (affects whether the channel is designed for transport-agnostic
-    swaps) or a just-in-case note. Currently: a note, not a goal (per `ARCH_PLAN.md` §12.9). The GUI
+13. ~~**Remote/web deployment.**~~ **SETTLED as a note, not a goal** (`ARCH_PLAN.md` §12.9). The GUI
     framework choice does not need to consider web deployment.
 
 ---

@@ -400,6 +400,15 @@ cost is not measured on the target machines (step 8).
 
 **Left for step 7:** smoothing across frames and peak hold (answer AY), colour map, zoom.
 
+## Step 7 decisions (2026-12-03)
+
+| | Question | Answer |
+|---|---|---|
+| BA | How is step 7 paced? | Stop after each part (7a to 7e): build it, commit it, and the user tries it before the next one starts. |
+| BB | Does it start receiving when opened? | No. It waits for Start, even with a single radio. |
+| BC | Squelch in the window? | Yes: on/off and a slider, with the channel level shown beside it. This extends the MVP list, which left squelch out. |
+| BD | Smoothing and peak hold? | Smoothing only, from the config's `spectrum_averaging`. Peak hold comes later. |
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

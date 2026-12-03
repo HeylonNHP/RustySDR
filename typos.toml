@@ -11,6 +11,8 @@ locale = "en"
 # `relm4` is a Rust GUI crate name; typos splits it to "relm" and flags it.
 # Docs: https://github.com/relm4/relm
 extend-words = { relm = "relm" }
+# `BA` is a label in the lettered decision tables of docs/DSP_ARCH_DECISIONS.md.
+extend-identifiers = { BA = "BA" }
 
 [files]
 # Never spell-check vendored or generated trees.

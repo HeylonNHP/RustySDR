@@ -428,6 +428,17 @@ Code: `engine/src/controller.rs`, `ui/src/` (`app.slint`, `view_model.rs`, `wind
 
 **Not yet checked:** a person using the window with a radio.
 
+## Step 7b decisions (2026-12-04)
+
+| | Question | Answer |
+|---|---|---|
+| BE | When the station is tuned, what does the radio's centre do? | It stays until needed. If the station would leave the captured range, the centre jumps so the new station fits. The centre can also be set by hand. |
+| BF | The centre is moved so far that the station would fall outside? | The station comes along: it changes to the nearest frequency still inside. |
+| BG | Which step size to start on? | By mode: 100 kHz for wide FM, 12.5 kHz for narrow FM. The list is 1, 5, 10, 12.5, 25, 50, 100 and 200 kHz. |
+| BH | Where does the scroll wheel step? | Over the frequency boxes only. The spectrum may join in at 7d. |
+
+This settles, for one VFO, the question of tuning outside the captured bandwidth.
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

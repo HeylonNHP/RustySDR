@@ -339,6 +339,15 @@ audio ring and live changes.
   tests do it by hand.
 - The squelch default in the config (`-60 dB`) belongs to a feature the MVP does not have.
 
+## Step 5 decisions (2026-12-03)
+
+| | Question | Answer |
+|---|---|---|
+| AS | Where does the capture, front end, fan-out, demodulator and audio wiring live before the GUI? | A runner in the engine crate, started from the binary with a command-line option (for example `--listen <frequency>`). The GUI reuses the same runner later. |
+| AT | Squelch | A simple squelch in step 5, so an empty channel is silent. Its level comes from the config's existing squelch key (-60 dB). |
+| AU | Output device | The operating system's default only. A device picker comes with the GUI. |
+| AV | A "demodulate to a WAV file" example first | Skipped; step 5 plays live. |
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

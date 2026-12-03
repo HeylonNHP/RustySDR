@@ -1,3 +1,4 @@
+mod gui;
 mod listen;
 mod logging;
 mod probe;
@@ -24,6 +25,12 @@ struct Cli {
     /// Read from the radio for this many seconds, report the sample rate and exit.
     #[arg(long, value_name = "SECONDS")]
     probe_radio: Option<u64>,
+    /// Load the config, then exit without opening the window.
+    #[arg(long)]
+    no_window: bool,
+    /// The frequency the window starts on, in MHz. For use until the window can tune.
+    #[arg(long, value_name = "MHZ", conflicts_with = "listen")]
+    tune: Option<f64>,
     #[command(flatten)]
     listen: listen::ListenArgs,
 }
@@ -73,6 +80,10 @@ fn run(cli: &Cli, dir: &std::path::Path) -> Result<()> {
     if let Some(seconds) = cli.probe_radio {
         probe::run(seconds)?;
     }
-    listen::run(&cli.listen, &config)?;
+    if cli.listen.listen.is_some() {
+        listen::run(&cli.listen, &config)?;
+    } else if cli.probe_radio.is_none() && !cli.no_window {
+        gui::run(&config, cli.tune)?;
+    }
     Ok(())
 }

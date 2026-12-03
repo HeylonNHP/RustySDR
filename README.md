@@ -80,6 +80,17 @@ Radio support links against `librtlsdr`, so install it first: `rtl-sdr` on Arch,
 `librtlsdr-dev` on Debian, Ubuntu and Raspberry Pi OS. To build without radio support, add
 `--no-default-features`.
 
+On Linux the window also needs the fontconfig development files (`libfontconfig1-dev`, or
+`fontconfig` on Arch).
+
+To open the window:
+
+```bash
+cargo run --release -- --tune 100.1
+```
+
+It waits for Start. `--tune` sets the station until the window can tune by itself.
+
 To check that your radio delivers samples:
 
 ```bash

@@ -1,0 +1,86 @@
+// The main window. It only shows what it is given and says what was pressed; the logic is in
+// view_model.rs.
+import { Button, ComboBox, HorizontalBox, VerticalBox } from "std-widgets.slint";
+
+export component MainWindow inherits Window {
+    title: "RustySDR";
+    min-width: 460px;
+    min-height: 200px;
+    preferred-width: 560px;
+    preferred-height: 240px;
+
+    in-out property <[string]> devices;
+    in-out property <int> selected-device: -1;
+    in property <bool> running;
+    in property <bool> can-start;
+    in property <string> status;
+    in property <string> error;
+
+    callback start-stop();
+    callback choose-device(int);
+    callback rescan();
+    callback dismiss-error();
+
+    // Start is disabled until the radios have been listed, so it is given the keyboard when it
+    // becomes usable.
+    forward-focus: start-button;
+    changed can-start => {
+        if self.can-start {
+            start-button.focus();
+        }
+    }
+
+    VerticalBox {
+        HorizontalBox {
+            padding: 0px;
+            Text {
+                text: "Radio";
+                vertical-alignment: center;
+            }
+            ComboBox {
+                horizontal-stretch: 1;
+                model: root.devices;
+                current-index <=> root.selected-device;
+                enabled: !root.running && root.devices.length > 0;
+                selected => { root.choose-device(self.current-index); }
+            }
+            Button {
+                text: "Look again";
+                enabled: !root.running;
+                clicked => { root.rescan(); }
+            }
+        }
+
+        start-button := Button {
+            text: root.running ? "Stop" : "Start";
+            primary: true;
+            enabled: root.running || root.can-start;
+            clicked => { root.start-stop(); }
+        }
+
+        Text {
+            text: root.status;
+            wrap: word-wrap;
+        }
+
+        if root.error != "": HorizontalBox {
+            padding: 0px;
+            Text {
+                horizontal-stretch: 1;
+                text: root.error;
+                color: #c0392b;
+                wrap: word-wrap;
+                vertical-alignment: center;
+            }
+            Button {
+                text: "Dismiss";
+                clicked => { root.dismiss-error(); }
+            }
+        }
+
+        // Keeps the controls at the top when the window is made taller.
+        Rectangle {
+            vertical-stretch: 1;
+        }
+    }
+}

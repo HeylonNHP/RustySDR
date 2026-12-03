@@ -45,6 +45,9 @@ engine.workspace = true
 messages.workspace = true
 settings.workspace = true
 tracing.workspace = true
+ui = { path = "ui" }
+flume.workspace = true
+ringbuf.workspace = true
 tracing-appender = "0.2"
 tracing-error = { version = "0.2", default-features = false, features = ["traced-error"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "json", "registry", "std"] }
@@ -95,6 +98,10 @@ complexity = { level = "warn", priority = -1 }
 perf = { level = "warn", priority = -1 }
 pedantic = { level = "warn", priority = -1 }
 cargo = { level = "warn", priority = -1 }
+
+# Duplicate versions come with the GUI toolkit's dependency tree and cannot be fixed here.
+# `cargo deny` still lists them as warnings.
+multiple_crate_versions = "allow"
 
 # Pedantic lints disabled for this project, each with a reason:
 module_name_repetitions = "allow"      # `Frequency` in `messages::frequency` reads fine

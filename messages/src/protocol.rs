@@ -40,6 +40,8 @@ pub struct VfoState {
 #[derive(Debug, Clone, PartialEq)]
 pub struct StateSnapshot {
     pub running: bool,
+    /// The radio Start will open, once one is chosen.
+    pub selected_device: Option<DeviceId>,
     pub device: DeviceSettings,
     pub vfos: Vec<VfoState>,
     pub active_vfo: VfoId,
@@ -61,6 +63,8 @@ pub struct DeviceInfo {
 /// Sent from the user interface to the engine.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
+    /// Look for radios again.
+    FindDevices,
     SelectDevice(DeviceId),
     Start,
     Stop,
@@ -99,6 +103,8 @@ pub enum Command {
         muted: bool,
     },
     SetFrameRate(FrameRate),
+    /// Stop everything: the program is closing.
+    Quit,
 }
 
 /// One frame of the spectrum, with what it covers, so a frame made before a retune is not drawn
@@ -151,6 +157,7 @@ mod tests {
         };
         let mut state = StateSnapshot {
             running: false,
+            selected_device: None,
             device: DeviceSettings {
                 center: frequency,
                 sample_rate: SampleRate::from_hz(2_048_000).unwrap(),

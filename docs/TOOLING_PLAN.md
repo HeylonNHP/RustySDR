@@ -234,6 +234,8 @@ The following are the pedantic lints worth disabling *for this project*, each wi
 reason:
 
 ```toml
+# Duplicate versions come with the GUI toolkit's dependency tree; `cargo deny` still lists them.
+multiple_crate_versions = "allow"
 module_name_repetitions = "allow"      # `Frequency` in `messages::frequency` reads fine
 missing_errors_doc = "allow"            # `# Errors` on every fallible DSP fn is noise
 missing_panics_doc = "allow"            # ditto
@@ -982,7 +984,7 @@ jobs:
       # engine's `rtlsdr` feature, on by default, links against librtlsdr, and its
       # `audio_output` feature, also on by default, needs the ALSA headers.
       - name: Install librtlsdr and the ALSA headers
-        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev libfontconfig1-dev
 
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -1077,7 +1079,7 @@ jobs:
       # `audio_output` feature, also on by default, needs the ALSA headers.
       - name: Install librtlsdr and the ALSA headers
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev libfontconfig1-dev
 
       # --workspace covers every crate, not only the default members.
       - run: cargo test --workspace --all-targets ${{ matrix.features }}
@@ -1113,7 +1115,7 @@ jobs:
       # engine's `rtlsdr` feature, on by default, links against librtlsdr, and its
       # `audio_output` feature, also on by default, needs the ALSA headers.
       - name: Install librtlsdr and the ALSA headers
-        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev libfontconfig1-dev
 
       - run: cargo build --workspace --all-targets
 

@@ -1,0 +1,136 @@
+//! The window: connects the interface to the engine's controller and the real hardware.
+
+use anyhow::{Context, Result};
+#[cfg(feature = "audio_output")]
+use engine::controller::Sound;
+use engine::controller::{AudioSink, Backend, Defaults};
+use engine::device::{self, DeviceError, OpenRadio};
+use engine::runner::ListenSettings;
+use messages::{
+    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate, Frequency,
+    SampleRate, Squelch, Volume,
+};
+use settings::Config;
+
+use crate::listen::{de_emphasis_from_config, frequency_from_mhz, mode_from_config};
+
+/// Used until the window can tune and remember where it was.
+const DEFAULT_FREQUENCY_MHZ: f64 = 100.0;
+
+/// The real radios and sound output.
+struct Hardware;
+
+impl Backend for Hardware {
+    fn devices(&mut self) -> Vec<DeviceInfo> {
+        device::list_devices()
+    }
+
+    fn open_radio(&mut self, id: &DeviceId) -> Result<OpenRadio, DeviceError> {
+        device::open(id)
+    }
+
+    #[cfg(feature = "audio_output")]
+    fn open_audio(&mut self) -> Result<Box<dyn AudioSink>, String> {
+        match engine::audio::device::AudioDevice::default_output() {
+            Ok(found) => Ok(Box::new(Speakers(found))),
+            Err(error) => {
+                tracing::error!(event = "audio_open_failed", %error);
+                Err(format!(
+                    "Could not use the sound output: {error}. Check that one is connected and \
+                     selected as the system default."
+                ))
+            },
+        }
+    }
+
+    #[cfg(not(feature = "audio_output"))]
+    fn open_audio(&mut self) -> Result<Box<dyn AudioSink>, String> {
+        Err("This build has no sound output.".to_owned())
+    }
+}
+
+#[cfg(feature = "audio_output")]
+struct Speakers(engine::audio::device::AudioDevice);
+
+#[cfg(feature = "audio_output")]
+impl AudioSink for Speakers {
+    fn rate_hz(&self) -> u32 {
+        self.0.rate_hz()
+    }
+
+    fn play(
+        self: Box<Self>,
+        ring: ringbuf::HeapCons<f32>,
+        volume: Volume,
+        muted: bool,
+    ) -> Result<Box<dyn Sound>, String> {
+        match self.0.start(ring, volume, muted) {
+            Ok(output) => Ok(Box::new(Playing(output))),
+            Err(error) => {
+                tracing::error!(event = "audio_start_failed", %error);
+                Err(format!("The sound output would not start: {error}."))
+            },
+        }
+    }
+}
+
+#[cfg(feature = "audio_output")]
+struct Playing(engine::audio::device::AudioOutput);
+
+#[cfg(feature = "audio_output")]
+impl Sound for Playing {
+    fn underruns(&self) -> u64 {
+        self.0.control().underruns()
+    }
+}
+
+/// What the receiver starts with, from the config.
+fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
+    let frequency: Frequency = frequency_from_mhz(tune.unwrap_or(DEFAULT_FREQUENCY_MHZ))?;
+    let mode = mode_from_config(&config.demod.default_mode).unwrap_or(DemodMode::FmWide);
+    let width = match mode {
+        DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
+        DemodMode::FmNarrow => ChannelWidth::from_hz(12_500).context("default width")?,
+    };
+    let volume = config.demod.default_volume as f32;
+    Ok(Defaults {
+        listen: ListenSettings {
+            frequency,
+            sample_rate: SampleRate::from_hz(config.device.sample_rate.round() as u32)
+                .context("the config's sample rate")?,
+            mode,
+            width,
+            de_emphasis: de_emphasis_from_config(&config.demod.de_emphasis)
+                .unwrap_or(DeEmphasis::Off),
+            // Off until the window can show the level to set it by.
+            squelch: None::<Squelch>,
+            dc_block: config.device.dc_block,
+            gain: None,
+            // Replaced with the sound device's rate at Start.
+            output_rate_hz: 48_000,
+            spectrum: None,
+        },
+        volume: Volume::new(volume)
+            .with_context(|| format!("the config's default_volume {volume}"))?,
+        muted: false,
+        frame_rate: FrameRate::new(config.spectrum.fft_rate)
+            .with_context(|| format!("the config's fft_rate {}", config.spectrum.fft_rate))?,
+    })
+}
+
+/// Open the window and run until it is closed.
+pub(crate) fn run(config: &Config, tune: Option<f64>) -> Result<()> {
+    let defaults = defaults(config, tune)?;
+    let (commands, command_rx) = flume::unbounded();
+    // Events are few for now; a bound arrives with the spectrum frames.
+    let (event_tx, events) = flume::unbounded();
+    let engine = engine::controller::spawn(|| Hardware, defaults, command_rx, event_tx)
+        .context("starting the engine")?;
+    let shown = ui::run(commands.clone(), events);
+    // However the window ended, stop the radio and the sound before leaving.
+    let _ = commands.send(Command::Quit);
+    if engine.join().is_err() {
+        anyhow::bail!("the engine stopped unexpectedly; see the log");
+    }
+    shown.context("is there a desktop session?")
+}

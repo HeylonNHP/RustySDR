@@ -108,7 +108,7 @@ impl From<DeEmphasisArg> for DeEmphasis {
 }
 
 /// The mode the config names, if this build can demodulate it.
-fn mode_from_config(name: &str) -> Option<DemodMode> {
+pub(crate) fn mode_from_config(name: &str) -> Option<DemodMode> {
     match name {
         "fm_w" => Some(DemodMode::FmWide),
         "fm_n" => Some(DemodMode::FmNarrow),
@@ -116,7 +116,7 @@ fn mode_from_config(name: &str) -> Option<DemodMode> {
     }
 }
 
-fn de_emphasis_from_config(name: &str) -> Option<DeEmphasis> {
+pub(crate) fn de_emphasis_from_config(name: &str) -> Option<DeEmphasis> {
     match name {
         "off" | "none" => Some(DeEmphasis::Off),
         "50us" => Some(DeEmphasis::Us50),
@@ -164,7 +164,7 @@ fn parse_squelch(text: &str) -> Result<Option<Squelch>> {
         .with_context(|| format!("squelch {db} dB is outside -120 to 0"))
 }
 
-fn frequency_from_mhz(mhz: f64) -> Result<Frequency> {
+pub(crate) fn frequency_from_mhz(mhz: f64) -> Result<Frequency> {
     if !mhz.is_finite() || mhz <= 0.0 {
         bail!("{mhz} MHz is not a frequency");
     }

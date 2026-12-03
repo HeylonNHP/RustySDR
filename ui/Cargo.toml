@@ -9,6 +9,15 @@ publish = false
 
 [dependencies]
 messages.workspace = true
+flume.workspace = true
+thiserror = "2.0"
+tracing.workspace = true
+# The interface toolkit, under its GPLv3 option. Software renderer only for now, with the winit
+# window backend for Wayland and X11 (docs/GUI_PLAN.md section 6).
+slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software"] }
+
+[build-dependencies]
+slint-build = "1.19.1"
 
 [lints]
 workspace = true

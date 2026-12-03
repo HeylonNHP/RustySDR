@@ -11,6 +11,7 @@ fn config_dir_option_is_used() {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_RustySDR"))
         .arg("--config-dir")
         .arg(&dir)
+        .arg("--no-window")
         // The option must win over the environment variable.
         .env("RUSTYSDR_CONFIG_DIR", root.join("from_env"))
         .output()
@@ -28,6 +29,7 @@ fn log_file_has_a_trace_id_on_every_line() {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_RustySDR"))
         .arg("--config-dir")
         .arg(&root)
+        .arg("--no-window")
         .env_remove("RUST_LOG")
         .output()
         .expect("run the program");

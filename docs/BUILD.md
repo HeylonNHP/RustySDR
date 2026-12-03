@@ -238,4 +238,6 @@ while setting up a machine.
 
 ## Linux
 
-Not written yet.
+Not written up in full. The window needs the fontconfig development files to build
+(`fontconfig` on Arch, `libfontconfig1-dev` on Debian, Ubuntu or Raspberry Pi OS), besides the
+RTL-SDR and ALSA ones above.

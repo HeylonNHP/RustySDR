@@ -409,6 +409,25 @@ cost is not measured on the target machines (step 8).
 | BC | Squelch in the window? | Yes: on/off and a slider, with the channel level shown beside it. This extends the MVP list, which left squelch out. |
 | BD | Smoothing and peak hold? | Smoothing only, from the config's `spectrum_averaging`. Peak hold comes later. |
 
+## Step 7a as built (2026-12-03)
+
+Code: `engine/src/controller.rs`, `ui/src/` (`app.slint`, `view_model.rs`, `window.rs`) and
+`src/gui.rs`.
+
+| Choice | Value | Why |
+|---|---|---|
+| Shape | The controller thread owns the running session and the sound output, and takes `messages::Command`s. The window sends commands and shows events. The binary connects them and the real hardware. | `ui` and `engine` never depend on each other; the controller is tested with a fake radio and no sound card. |
+| Opening the window | Running the program with no `--listen` or `--probe-radio` opens it. `--no-window` loads the config and exits (used by tests). | |
+| Station | `--tune MHZ`, else 100.0 MHz. | Temporary, until 7b. The config has no station frequency. |
+| Starting values | Mode, de-emphasis, sample rate, DC block and volume from the config; tuner automatic gain; squelch off. | Squelch waits for the level readout (7c). The config's `default_volume` (0.8) is louder than `--listen`'s 0.3. |
+| Radios | One is chosen without asking; several need a choice. "Look again" rescans. No made-up station is used when none is found. | Answer G; `PRODUCT_SCOPE.md`. |
+| Keyboard | Start takes the keyboard when it becomes usable; Tab moves between controls. Tested with simulated keys. | |
+| Duplicate crate versions | The clippy lint is off (user's choice); `cargo deny` still warns. | `slint`'s tree has about twenty duplicates. |
+| Window size and place | Not saved yet. | Moved to 7e, with saving the config without damaging it. |
+| Toolkit features | `std`, `compat-1-2`, `backend-winit`, `renderer-software`. | Software renderer first. No `accessibility` feature, so screen readers do not see the window; to be weighed later. |
+
+**Not yet checked:** a person using the window with a radio.
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

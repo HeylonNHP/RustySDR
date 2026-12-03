@@ -125,7 +125,7 @@ audio underruns. Radio: no.
 
 Software renderer first; GPU rendering is left for later.
 
-- 7a. Window, start/stop, device picker, errors shown in plain words.
+- 7a. Window, start/stop, device picker, errors shown in plain words. *Built 2026-12-03.*
 - 7b. Frequency entry, step size, up/down by keyboard and scroll wheel, center and VFO controls.
 - 7c. Mode, de-emphasis, gain slider, AGC checkboxes, volume, mute, and squelch with the channel level.
 - 7d. Spectrum and waterfall with the VFO marker.

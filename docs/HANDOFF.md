@@ -14,15 +14,15 @@ delete it, as the work moves on.
   pilot tone (106.6 MHz) sounded clean at `--gain 49.6`; 102.3 MHz was less clean on music, put
   down to spotty reception there (not confirmed). Not yet checked: automatic gain against fixed
   gain, squelch levels, long runs, Windows and the Pi.
-- The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
-  yet.
+- The program loads the config, logs a startup line and can check a radio. The window (step 7a) starts and
+  stops reception; it cannot tune or change anything else yet.
 
 | Crate | Has |
 |---|---|
 | `messages` | Checked value types, commands, events, state snapshot |
 | `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM demodulator and its worker thread. `frontend.rs`: the switchable DC blocker |
 | `settings` | Config loading, saving, migration (used by the program only) |
-| `ui` | Empty |
+| `ui` | The window: `app.slint`, its view model, and the link to the message channels |
 | root (`src/logging.rs`) | The NDJSON file, quiet terminal and the verbosity toggle; see [LOGGING_PLAN.md](LOGGING_PLAN.md) "As built" |
 | root (`src/`) | `main.rs`, and `probe.rs` for `--probe-radio` |
 
@@ -57,7 +57,8 @@ cargo test -p engine --features rtlsdr -- --ignored --test-threads=1
 (`dvb_usb_rtl28xxu`) has claimed the radio and needs blacklisting.
 
 Later steps need more system packages: ALSA development files for step 5 (`alsa-lib` on Arch,
-`libasound2-dev` on Debian), and `slint`'s window system libraries for step 7.
+`libasound2-dev` on Debian), and fontconfig's for step 7
+(`fontconfig`, or `libfontconfig1-dev`).
 
 Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does not travel with it.
 
@@ -65,7 +66,7 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 7. GUI | 7a window and device picker; 7b tuning; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
+| 7. GUI | 7a done; 7b tuning; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
@@ -95,10 +96,17 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 - A spike in the middle column is the receiver's DC offset, not a station; `--dc-block` removes
   it.
 
-### Starting step 7
+### Trying step 7a
 
-- `engine::runner::Session` is what the interface drives: it still takes plain settings, so the
-  translation from `messages::Command` is to be written. `latest_spectrum()` gives
+- `cargo run --release -- --tune 102.3` opens the window. Press Start, listen, press Stop.
+- Worth trying: unplug the radio while it plays; press Look again with no radio; start while
+  another program holds the radio; close the window while it plays; use only the keyboard.
+- The volume is the config's `default_volume` until 7c adds the control.
+
+### Starting step 7b
+
+- `engine::controller` turns `messages::Command`s into actions; the commands it does not handle
+  yet are logged as not available. `latest_spectrum()` gives
   `messages::SpectrumFrame`s and `status()` the level, squelch and loss counts.
 - Retuning a running session (centre, offset, mode, width) has no method yet, and the spectrum
   worker takes its centre when it starts, so a retune must tell it too.
@@ -125,10 +133,8 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 
 ## Things that will catch you out
 
-- Two build warnings are expected: `ui` does not use `messages` yet, and `package.homepage` in
-  `Cargo.toml` is redundant.
-- The lint rules reject two versions of one dependency. `tracing`'s `#[instrument]` is switched off
-  for that reason. Adding `slint` will probably force the rule to be relaxed.
+- One build warning is expected: `package.homepage` in `Cargo.toml` is redundant.
+- Duplicate crate versions are allowed since `slint` was added.
 - [TOOLING_PLAN.md](TOOLING_PLAN.md) holds a copy of the CI workflow. Change both together.
 - Before calling a change done, run the gates in [CLAUDE.md](../CLAUDE.md) §2. `cargo deny`,
   `typos` and `lychee` have only been run by CI.

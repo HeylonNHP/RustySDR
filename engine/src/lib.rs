@@ -1,6 +1,7 @@
 //! Signal processing, devices and audio.
 
 pub mod audio;
+pub mod controller;
 pub mod demod;
 pub mod device;
 pub mod dsp;

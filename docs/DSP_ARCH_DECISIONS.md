@@ -93,7 +93,8 @@ bandwidth.
   optional.
 - Remote control stays single-user; commands go to the active VFO unless one is named.
 - Which VFOs exist is live state and is not saved (Decision 7).
-- Still to decide later: what happens when a VFO is tuned outside the captured bandwidth.
+- Tuned outside the captured bandwidth (decided 2026-12-04, for one VFO): see "Step 7b
+  decisions". With several VFOs it is still to decide.
 
 ## Suggested, not yet confirmed
 
@@ -418,7 +419,7 @@ Code: `engine/src/controller.rs`, `ui/src/` (`app.slint`, `view_model.rs`, `wind
 |---|---|---|
 | Shape | The controller thread owns the running session and the sound output, and takes `messages::Command`s. The window sends commands and shows events. The binary connects them and the real hardware. | `ui` and `engine` never depend on each other; the controller is tested with a fake radio and no sound card. |
 | Opening the window | Running the program with no `--listen` or `--probe-radio` opens it. `--no-window` loads the config and exits (used by tests). | |
-| Station | `--tune MHZ`, else 100.0 MHz. | Temporary, until 7b. The config has no station frequency. |
+| Station | `--tune MHZ`, else 100.0 MHz. | Kept as a start option after 7b. The tuned frequency is not saved (config decision 7). |
 | Starting values | Mode, de-emphasis, sample rate, DC block and volume from the config; tuner automatic gain; squelch off. | Squelch waits for the level readout (7c). The config's `default_volume` (0.8) is louder than `--listen`'s 0.3. |
 | Radios | One is chosen without asking; several need a choice. "Look again" rescans. No made-up station is used when none is found. | Answer G; `PRODUCT_SCOPE.md`. |
 | Keyboard | Start takes the keyboard when it becomes usable; Tab moves between controls. Tested with simulated keys. | |
@@ -438,6 +439,25 @@ Code: `engine/src/controller.rs`, `ui/src/` (`app.slint`, `view_model.rs`, `wind
 | BH | Where does the scroll wheel step? | Over the frequency boxes only. The spectrum may join in at 7d. |
 
 This settles, for one VFO, the question of tuning outside the captured bandwidth.
+
+## Step 7b as built (2026-12-04)
+
+Code: `engine/src/tuning.rs` (the rules), `Session::retune`, `engine/src/controller.rs`, and `ui/`.
+
+| Choice | Value | Why |
+|---|---|---|
+| Usable band | The whole channel must lie within 40% of the sample rate of the centre (80% in all): ±719 kHz for the station at 2.048 MS/s and 200 kHz wide. | The receiver's filters roll off at the edges. |
+| After a jump | The station is an eighth of the sample rate above the centre. | As `--listen`: clear of the DC spike. |
+| DC spike | Tuning by hand can put the station on the centre, where the receiver's spike is. Nothing moves it away; `dc_block` in the config removes the spike. | Moving the centre then would not be "stays until needed". |
+| Retune glitch | Samples already on their way when the centre moves are not discarded. | Very short; revisit if it is audible. |
+| Stepping | Adds the step to the current frequency; no snapping to a grid. Sent as a relative command, so quick steps are not lost. | |
+| Stopped | Tuning works, and applies at the next Start. | |
+| Refused tuning | The old frequencies stay and the radio's refusal is shown. No band limit is imposed. | `PRODUCT_SCOPE.md`: the radio decides its range. |
+| Boxes | MHz with three to six decimals; a decimal comma is accepted; leaving a box without Enter puts the real value back. | |
+| Step choice | Follows the mode until the user picks one, then stays. Not saved. | |
+
+**Not yet checked:** a person tuning with a radio. How far out of range the RTL-SDR accepts a
+frequency before refusing (it may report "PLL not locked" and carry on).
 
 ## Front-end corrections (2026-12-02)
 

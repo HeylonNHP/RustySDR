@@ -28,7 +28,7 @@ struct Cli {
     /// Load the config, then exit without opening the window.
     #[arg(long)]
     no_window: bool,
-    /// The frequency the window starts on, in MHz. For use until the window can tune.
+    /// The station the window starts on, in MHz. The default is 100.0.
     #[arg(long, value_name = "MHZ", conflicts_with = "listen")]
     tune: Option<f64>,
     #[command(flatten)]

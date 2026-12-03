@@ -89,7 +89,8 @@ To open the window:
 cargo run --release -- --tune 100.1
 ```
 
-It waits for Start. `--tune` sets the station until the window can tune by itself.
+It waits for Start. `--tune` sets the station it opens on; tune further in the window by typing,
+Up and Down, or the scroll wheel over a frequency box.
 
 To check that your radio delivers samples:
 

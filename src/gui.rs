@@ -14,7 +14,8 @@ use settings::Config;
 
 use crate::listen::{de_emphasis_from_config, frequency_from_mhz, mode_from_config};
 
-/// Used until the window can tune and remember where it was.
+/// The tuned frequency is not saved between runs, so each starts here unless `--tune` says
+/// otherwise.
 const DEFAULT_FREQUENCY_MHZ: f64 = 100.0;
 
 /// The real radios and sound output.

@@ -155,7 +155,8 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 - **Device settings** (center frequency, sample rate, gain, PPM) are kept apart from **VFO settings** (frequency, mode, bandwidth, squelch, volume).
 - Each VFO has an ID from the start, and one VFO is the active one.
 - Which VFOs exist is live state and is not saved (Decision 7).
-- Still open: what happens when a VFO is tuned outside the captured bandwidth.
+- A VFO tuned outside the captured bandwidth moves the centre (one VFO; DSP_ARCH_DECISIONS.md,
+  "Step 7b decisions"). Still open for several VFOs.
 - Details: [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md#multiple-vfos).
 
 **Decision 22 — Server / user admin:** No server for now.

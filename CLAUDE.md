@@ -1286,14 +1286,9 @@ implementation if feasible alongside the RTL-SDR path, but must not block the RT
 
 ### 13.4 Spectrum/waterfall FFT placement
 
-**Status: placement and rate decided** (`docs/DSP_ARCH_DECISIONS.md`): a separate consumer on its own
-worker, user-adjustable rate, default 30. Sharing the FFT planner is still open. The original question:
-separate consumer of the IQ stream vs part of the main DSP chain. The pattern from the
-research is a separate consumer (nrsc5-studio, SDRoxide), per `docs/ARCH_PLAN.md` §4.4 and §6. Still to
-decide: whether it shares the FFT planner with the demod pipeline.
-
-- **Leaning (planner only):** share
-  the FFT planner with the demod pipeline if the FFT size is the same.
+**Status: decided** (`docs/DSP_ARCH_DECISIONS.md`): a separate consumer on its own worker,
+user-adjustable rate, default 30. The spectrum does not share an FFT planner with the demodulator:
+each plans once when it is built (see "Step 6 as built").
 
 ### 13.5 Fan-out implementation
 

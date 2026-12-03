@@ -386,9 +386,9 @@ Code: `engine/src/spectrum/` (windows, the frame builder, the worker), `engine/s
 
 | Choice | Value | Why |
 |---|---|---|
-| Frame | FFT size, window and frame rate from the config (2048, Hann, 30). Bins in dB, lowest frequency first, the radio's centre in the middle. `messages::SpectrumFrame` carries the centre and span it covers. | A frame made before a retune can't be drawn as if made after it. |
+| Frame | FFT size, window and frame rate from the config (2048, Hann, 30). Bins in dB, lowest frequency first, the radio's centre in the middle. `messages::SpectrumFrame` carries the centre and span it covers. | So a frame says what it covers. The worker takes the centre when it starts: there is no retune method yet, and retuning through `Session::radio()` would leave the frames labelled with the old centre. Step 7 must update it. |
 | Pacing | By counting samples, carrying the fraction. | Follows the signal, and tests are exact. |
-| Averaging (answer AX) | At most 8 segments per frame, spread evenly through it, averaged in linear power. | Bounds the work: at 2048 points and 30 frames a second, 240 FFTs a second. Signals between segments are not seen. |
+| Averaging (answer AX) | At most 8 segments per frame, spread evenly through it, averaged in linear power. | Bounds the work: at 2048 points and 30 frames a second, 240 FFTs a second. **Only about a quarter of the samples are transformed** at the defaults (20% at 2.4 MS/s), so short bursts between segments are not seen. Covering all would take about 34 segments a frame; the cap can be raised once step 8 has measured the weak machines. |
 | Scale | 0 dB is a full-scale complex tone on a bin. | **Not the squelch's scale:** the channel level is the power of the whole channel. Set `--squelch` from the level readout, never from spectrum bins. |
 | Falling behind | Its own fan-out consumer; samples it loses and frames nobody takes are counted apart from the audio's. | Decision AM: only the demodulator and audio must lose nothing. |
 | FFT planner | Not shared with the demodulator. | Each plans once when built; sharing saves nothing measurable. This closes the open question in `CLAUDE.md` section 13.4. |

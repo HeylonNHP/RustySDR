@@ -173,3 +173,45 @@ fn a_session_with_a_spectrum_shows_the_station_and_reports_its_level() {
     let end = session.stop().expect("clean stop");
     assert_eq!(end.samples_lost, 0);
 }
+
+#[test]
+fn the_latest_spectrum_is_the_newest_even_after_nobody_collected_for_a_while() {
+    let mut settings = settings(48_000);
+    settings.spectrum = Some(SpectrumOptions {
+        fft_size: 1_024,
+        window: Window::Hann,
+        frame_rate: FrameRate::new(30).expect("fps"),
+    });
+    let station = synthetic::Station {
+        frequency: settings.frequency,
+        tone_hz: 1_000.0,
+        deviation_hz: 0.0,
+    };
+    let (center, offset) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
+    let open = synthetic::open(station, center, settings.sample_rate, true);
+    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let mut session = Session::start(open, settings, producer).expect("session");
+    collect(&mut audio_out, Duration::from_millis(300));
+    let _ = session.latest_spectrum();
+
+    // Move the radio up 100 kHz, so the station appears 100 bins lower, and collect nothing
+    // for a while: many frames are made and have nowhere to go.
+    let moved = Frequency::from_hz(center.hz() + 100_000).expect("frequency");
+    session.radio().set_center_frequency(moved).expect("retune");
+    collect(&mut audio_out, Duration::from_millis(500));
+
+    let frame = session.latest_spectrum().expect("a frame");
+    let (peak, _) = frame
+        .bins_db
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .expect("bins");
+    let old = 512 + usize::try_from(offset / 1_000).expect("bins");
+    assert_eq!(
+        peak,
+        old - 100,
+        "the frame shows the station where it used to be"
+    );
+    session.stop().expect("clean stop");
+}

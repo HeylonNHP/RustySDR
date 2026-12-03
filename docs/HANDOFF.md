@@ -90,7 +90,10 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
   marked. Check that other local stations appear at plausible places.
 - The number at the end of the line is the channel level in dB. Read it on a station and on an
   empty frequency, then set `--squelch` between the two. The spectrum's dB values are a different
-  scale.
+  scale. Take readings with the same fixed `--gain` you will listen with: the level moves with
+  the gain, and under the tuner's automatic gain it is not stable.
+- A spike in the middle column is the receiver's DC offset, not a station; `--dc-block` removes
+  it.
 
 ### Starting step 7
 
@@ -98,7 +101,9 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
   translation from `messages::Command` is to be written. `latest_spectrum()` gives
   `messages::SpectrumFrame`s and `status()` the level, squelch and loss counts.
 - Retuning a running session (centre, offset, mode, width) has no method yet, and the spectrum
-  worker takes its centre when it starts.
+  worker takes its centre when it starts, so a retune must tell it too.
+- Windows CI builds with `--no-default-features`, so it never compiles the sound output.
+  Enable `audio_output` for that matrix entry, in `ci.yml` and the copy in `TOOLING_PLAN.md`.
 
 ## Also outstanding
 

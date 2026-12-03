@@ -331,7 +331,8 @@ impl Session {
     }
 }
 
-/// Add the spectrum's consumer and start its worker. Frames nobody has collected are dropped.
+/// Add the spectrum's consumer and start its worker. When nobody has collected the frames, the
+/// oldest one waiting is dropped to make room, so what is there is always recent.
 fn start_spectrum(
     fanout: &FanoutControl,
     options: SpectrumOptions,
@@ -339,6 +340,7 @@ fn start_spectrum(
     center: Frequency,
 ) -> Result<(SpectrumWorker, flume::Receiver<SpectrumFrame>), RunnerError> {
     let (sender, frames) = flume::bounded(2);
+    let oldest = frames.clone();
     let worker = SpectrumWorker::spawn(
         fanout.add_consumer()?,
         SpectrumSettings {
@@ -348,7 +350,16 @@ fn start_spectrum(
             frame_rate: options.frame_rate,
             center,
         },
-        move |frame| sender.try_send(frame).is_ok(),
+        move |frame| match sender.try_send(frame) {
+            Ok(()) => true,
+            // Full: throw the oldest away for the new one, and count that one as dropped.
+            Err(flume::TrySendError::Full(frame)) => {
+                let _ = oldest.try_recv();
+                let _ = sender.try_send(frame);
+                false
+            },
+            Err(flume::TrySendError::Disconnected(_)) => false,
+        },
     )?;
     Ok((worker, frames))
 }

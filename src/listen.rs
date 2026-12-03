@@ -5,7 +5,7 @@
 // Without sound output most of this has nothing to call it.
 #![cfg_attr(not(feature = "audio_output"), allow(dead_code, unused_imports))]
 
-use std::io::Read;
+use std::io::{IsTerminal, Read, Write};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -13,15 +13,22 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result, bail};
 use clap::{Args, ValueEnum};
 use engine::device::{self, OpenRadio, synthetic};
-use engine::runner::{ListenSettings, Session, Status, tuning};
-use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, Gain, SampleRate, Squelch, Volume};
+use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
+use engine::spectrum::Window;
+use messages::{
+    ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate, Squelch, Volume,
+};
 use settings::Config;
+
+use crate::spectrum_view;
 
 /// Until a squelch has been tuned to a real receiver, start quiet: an empty channel is loud.
 const DEFAULT_VOLUME: f32 = 0.3;
 const NARROW_DEFAULT_WIDTH_HZ: u32 = 12_500;
 /// How often the status is checked while listening.
-const POLL: Duration = Duration::from_millis(500);
+const POLL: Duration = Duration::from_millis(250);
+/// Columns of the terminal spectrum: with the level beside it, fits 80 columns.
+const SPECTRUM_COLUMNS: usize = 60;
 
 #[derive(Debug, Args)]
 pub(crate) struct ListenArgs {
@@ -53,6 +60,9 @@ pub(crate) struct ListenArgs {
     /// With --listen: remove the radio's DC spike. The default is the config's `dc_block`.
     #[arg(long, requires = "listen")]
     dc_block: bool,
+    /// With --listen: draw a rough spectrum in the terminal, with the station marked.
+    #[arg(long, requires = "listen")]
+    spectrum: bool,
     /// With --listen: stop after this many seconds instead of waiting for Enter.
     #[arg(long, value_name = "SECONDS", requires = "listen")]
     seconds: Option<u64>,
@@ -113,6 +123,32 @@ fn de_emphasis_from_config(name: &str) -> Option<DeEmphasis> {
         "75us" => Some(DeEmphasis::Us75),
         _ => None,
     }
+}
+
+fn window_from_config(name: &str) -> Option<Window> {
+    match name {
+        "hann" => Some(Window::Hann),
+        "hamming" => Some(Window::Hamming),
+        "blackman" => Some(Window::Blackman),
+        "bartlett" => Some(Window::Bartlett),
+        _ => None,
+    }
+}
+
+/// The spectrum settings from the config.
+fn spectrum_options(config: &Config) -> Result<SpectrumOptions> {
+    let spectrum = &config.spectrum;
+    Ok(SpectrumOptions {
+        fft_size: spectrum.fft_size as usize,
+        window: window_from_config(&spectrum.fft_window).with_context(|| {
+            format!(
+                "the config's fft_window `{}` is not known",
+                spectrum.fft_window
+            )
+        })?,
+        frame_rate: FrameRate::new(spectrum.fft_rate)
+            .with_context(|| format!("the config's fft_rate {}", spectrum.fft_rate))?,
+    })
 }
 
 /// `off`, or a level in decibels.
@@ -188,6 +224,10 @@ fn listen_settings(
         dc_block: args.dc_block || config.device.dc_block,
         gain,
         output_rate_hz,
+        spectrum: args
+            .spectrum
+            .then(|| spectrum_options(config))
+            .transpose()?,
     })
 }
 
@@ -277,6 +317,21 @@ pub(crate) fn run(args: &ListenArgs, config: &Config) -> Result<()> {
             None => "Press Enter to stop.".to_owned(),
         },
     );
+    // Redrawn lines only make sense on a terminal; piped output stays plain.
+    let live = std::io::stdout().is_terminal();
+    let (center, offset_hz) = tuning(settings.frequency, settings.sample_rate)?;
+    if live && settings.spectrum.is_some() {
+        println!(
+            "{}",
+            spectrum_view::axis(
+                center.hz(),
+                settings.sample_rate.hz(),
+                offset_hz,
+                SPECTRUM_COLUMNS
+            )
+        );
+    }
+    let mut drawn = String::new();
     let stop = stop_requested();
     let started = Instant::now();
     let deadline = args.seconds.map(Duration::from_secs);
@@ -292,12 +347,22 @@ pub(crate) fn run(args: &ListenArgs, config: &Config) -> Result<()> {
             &mut reported_underruns,
             &mut reported_lost,
         );
+        if let Some(frame) = session.latest_spectrum() {
+            drawn = spectrum_view::draw(&frame.bins_db, SPECTRUM_COLUMNS);
+        }
+        if live {
+            show(&drawn, status);
+        }
         if !status.capture_running {
             ended_early = true;
             break;
         }
     }
 
+    if live {
+        // Leave the redrawn line behind.
+        println!();
+    }
     drop(output);
     let end = session.stop();
     println!(
@@ -310,6 +375,19 @@ pub(crate) fn run(args: &ListenArgs, config: &Config) -> Result<()> {
         bail!("the radio stopped sending samples");
     }
     Ok(())
+}
+
+/// Redraw the status line: the spectrum if there is one, the channel level and the squelch.
+#[cfg(feature = "audio_output")]
+fn show(spectrum: &str, status: Status) {
+    let level = status
+        .level_db
+        .map_or_else(|| "--".to_owned(), |db| format!("{db:.0}"));
+    let squelch = if status.squelch_open { "" } else { " muted" };
+    // `\x1b[K` clears to the end of the line, so a shorter line leaves nothing behind.
+    print!("\r{spectrum} {level} dB{squelch}\x1b[K");
+    // A failed flush only delays the line.
+    let _ = std::io::stdout().flush();
 }
 
 /// Log anything new that went wrong since the last check.
@@ -384,6 +462,9 @@ mod tests {
 
     #[test]
     fn the_config_names_are_understood() {
+        assert_eq!(window_from_config("hann"), Some(Window::Hann));
+        assert_eq!(window_from_config("blackman"), Some(Window::Blackman));
+        assert_eq!(window_from_config("square"), None);
         assert_eq!(mode_from_config("fm_w"), Some(DemodMode::FmWide));
         assert_eq!(mode_from_config("fm_n"), Some(DemodMode::FmNarrow));
         assert_eq!(mode_from_config("am"), None);

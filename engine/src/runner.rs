@@ -12,7 +12,10 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 
-use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, Gain, SampleRate, Squelch};
+use messages::{
+    ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate, SpectrumFrame,
+    Squelch,
+};
 use num_complex::Complex32;
 use ringbuf::HeapProd;
 use thiserror::Error;
@@ -22,10 +25,22 @@ use crate::demod::worker::{DemodSettings, DemodWorker, WorkerError, WorkerStats}
 use crate::device::{BLOCK_SAMPLES, DeviceError, OpenRadio, Radio, StopHandle};
 use crate::fanout::{Fanout, FanoutControl, FanoutError};
 use crate::frontend::{FrontEnd, FrontEndControl};
+use crate::spectrum::Window;
+use crate::spectrum::worker::{
+    SpectrumSettings, SpectrumStats, SpectrumWorker, SpectrumWorkerError,
+};
 
 /// The radio's centre sits this fraction of the sample rate away from the station, so the
 /// station is clear of the spike many receivers make at their centre.
 const OFFSET_FRACTION: u32 = 8;
+
+/// How to make the spectrum, when one is wanted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpectrumOptions {
+    pub fft_size: usize,
+    pub window: Window,
+    pub frame_rate: FrameRate,
+}
 
 /// What to listen to.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -43,6 +58,8 @@ pub struct ListenSettings {
     pub gain: Option<Gain>,
     /// The rate of the audio ring, which is the sound device's rate.
     pub output_rate_hz: u32,
+    /// `None` costs nothing: no consumer and no thread.
+    pub spectrum: Option<SpectrumOptions>,
 }
 
 #[derive(Debug, Error)]
@@ -55,6 +72,8 @@ pub enum RunnerError {
     Worker(#[from] WorkerError),
     #[error(transparent)]
     Fanout(#[from] FanoutError),
+    #[error(transparent)]
+    Spectrum(#[from] SpectrumWorkerError),
     #[error(
         "{frequency_hz} Hz with the radio {offset_hz} Hz away from it is outside what it can tune"
     )]
@@ -66,11 +85,17 @@ pub enum RunnerError {
 }
 
 /// What a session has counted so far.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Status {
-    /// Radio samples the fan-out dropped because a consumer fell behind.
+    /// Radio samples the demodulator lost by falling behind. The spectrum's are separate.
     pub samples_lost: u64,
     pub worker: WorkerStats,
+    /// What the spectrum worker has done, if there is one.
+    pub spectrum: Option<SpectrumStats>,
+    /// The channel's power in dB below full scale, once measured.
+    pub level_db: Option<f32>,
+    /// Whether the squelch is passing audio. Always true with the squelch off.
+    pub squelch_open: bool,
     /// Whether the capture thread is still delivering samples.
     pub capture_running: bool,
 }
@@ -119,7 +144,9 @@ pub struct Session {
     /// Taken when the session stops.
     worker: Option<DemodWorker>,
     front: FrontEndControl,
-    fanout: FanoutControl,
+    /// Kept alive with the session: it is how consumers are added and removed.
+    _fanout: FanoutControl,
+    spectrum: Option<(SpectrumWorker, flume::Receiver<SpectrumFrame>)>,
 }
 
 impl Session {
@@ -168,6 +195,11 @@ impl Session {
             audio,
         )?;
 
+        let spectrum = settings
+            .spectrum
+            .map(|options| start_spectrum(&fanout_control, options, settings.sample_rate, center))
+            .transpose()?;
+
         let (mut front, front_control) = FrontEnd::new(settings.sample_rate, settings.dc_block);
         let stop = stream.stop_handle();
         let capture_running = Arc::new(AtomicBool::new(true));
@@ -209,7 +241,8 @@ impl Session {
             capture_running,
             worker: Some(worker),
             front: front_control,
-            fanout: fanout_control,
+            _fanout: fanout_control,
+            spectrum,
         })
     }
 
@@ -218,15 +251,22 @@ impl Session {
     }
 
     pub fn status(&self) -> Status {
+        let worker = self.worker.as_ref();
+        let stats = worker.map(DemodWorker::stats).unwrap_or_default();
         Status {
-            samples_lost: self.fanout.total_samples_lost(),
-            worker: self
-                .worker
-                .as_ref()
-                .map(DemodWorker::stats)
-                .unwrap_or_default(),
+            samples_lost: stats.samples_lost,
+            worker: stats,
+            spectrum: self.spectrum.as_ref().map(|(worker, _)| worker.stats()),
+            level_db: worker.and_then(DemodWorker::channel_level_db),
+            squelch_open: worker.is_some_and(DemodWorker::squelch_open),
             capture_running: self.capture_running.load(Ordering::Relaxed),
         }
+    }
+
+    /// The newest spectrum frame since the last call, if there is one. Older ones are skipped.
+    pub fn latest_spectrum(&self) -> Option<SpectrumFrame> {
+        let (_, frames) = self.spectrum.as_ref()?;
+        frames.try_iter().last()
     }
 
     pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
@@ -264,26 +304,53 @@ impl Session {
             Some(thread) => thread.join().map_err(|_| RunnerError::CapturePanicked)?,
             None => Ok(()),
         };
-        let samples_lost = self.fanout.total_samples_lost();
+        let level_db = self.worker.as_ref().and_then(DemodWorker::channel_level_db);
         let worker = self
             .worker
             .take()
             .map(DemodWorker::stop)
             .unwrap_or_default();
+        let spectrum = self.spectrum.take().map(|(worker, _)| worker.stop());
         tracing::info!(
             event = "listening_stopped",
-            samples_lost,
+            samples_lost = worker.samples_lost,
+            spectrum_samples_lost = spectrum.map_or(0, |s| s.samples_lost),
             audio_out = worker.audio_out,
             audio_dropped = worker.audio_dropped,
             "receive chain stopped",
         );
         result?;
         Ok(Status {
-            samples_lost,
+            samples_lost: worker.samples_lost,
             worker,
+            spectrum,
+            level_db,
+            squelch_open: false,
             capture_running: false,
         })
     }
+}
+
+/// Add the spectrum's consumer and start its worker. Frames nobody has collected are dropped.
+fn start_spectrum(
+    fanout: &FanoutControl,
+    options: SpectrumOptions,
+    sample_rate: SampleRate,
+    center: Frequency,
+) -> Result<(SpectrumWorker, flume::Receiver<SpectrumFrame>), RunnerError> {
+    let (sender, frames) = flume::bounded(2);
+    let worker = SpectrumWorker::spawn(
+        fanout.add_consumer()?,
+        SpectrumSettings {
+            fft_size: options.fft_size,
+            window: options.window,
+            sample_rate,
+            frame_rate: options.frame_rate,
+            center,
+        },
+        move |frame| sender.try_send(frame).is_ok(),
+    )?;
+    Ok((worker, frames))
 }
 
 impl Drop for Session {

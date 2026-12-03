@@ -93,7 +93,9 @@ cargo run --release -- --listen 100.1
 ```
 
 `--synthetic` plays a made-up 1 kHz station instead of using a radio, which checks the sound
-output without one. `--help` lists the other options (mode, width, squelch, volume, gain).
+output without one. `--spectrum` adds a rough spectrum with the station marked, and the status line shows the
+channel's level, which is the number `--squelch` is compared with. `--help` lists the other
+options (mode, width, squelch, volume, gain).
 
 ```bash
 cargo check

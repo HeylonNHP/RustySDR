@@ -5,8 +5,9 @@ use std::time::{Duration, Instant};
 
 use engine::demod::worker::audio_ring;
 use engine::device::synthetic;
-use engine::runner::{ListenSettings, Session, tuning};
-use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate};
+use engine::runner::{ListenSettings, Session, SpectrumOptions, tuning};
+use engine::spectrum::Window;
+use messages::{ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate};
 use ringbuf::HeapCons;
 use ringbuf::traits::Consumer as _;
 
@@ -24,6 +25,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         dc_block: true,
         gain: None,
         output_rate_hz,
+        spectrum: None,
     }
 }
 
@@ -130,4 +132,44 @@ fn a_station_the_radio_cannot_reach_is_refused_before_anything_starts() {
     );
     let (producer, _consumer) = audio_ring(1_000).expect("ring");
     assert!(Session::start(open, settings, producer).is_err());
+}
+
+#[test]
+fn a_session_with_a_spectrum_shows_the_station_and_reports_its_level() {
+    let mut settings = settings(48_000);
+    settings.spectrum = Some(SpectrumOptions {
+        fft_size: 1_024,
+        window: Window::Hann,
+        frame_rate: FrameRate::new(30).expect("fps"),
+    });
+    // An unmodulated carrier, so that the spectrum has one clear peak.
+    let station = synthetic::Station {
+        frequency: settings.frequency,
+        tone_hz: 1_000.0,
+        deviation_hz: 0.0,
+    };
+    let (center, offset) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
+    let open = synthetic::open(station, center, settings.sample_rate, true);
+    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let session = Session::start(open, settings, producer).expect("session");
+    collect(&mut audio_out, Duration::from_millis(800));
+
+    let frame = session.latest_spectrum().expect("a frame");
+    assert_eq!(frame.center, center);
+    let (peak, _) = frame
+        .bins_db
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .expect("bins");
+    // 1,000 Hz a bin at 1.024 MS/s: the station is an eighth of the rate above the middle.
+    assert_eq!(peak, 512 + usize::try_from(offset / 1_000).expect("bins"));
+
+    let status = session.status();
+    let level = status.level_db.expect("a level");
+    assert!((level + 6.0).abs() < 0.5, "level {level} dB");
+    assert!(status.squelch_open);
+    assert!(status.spectrum.expect("stats").frames > 0);
+    let end = session.stop().expect("clean stop");
+    assert_eq!(end.samples_lost, 0);
 }

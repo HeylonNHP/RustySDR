@@ -1,6 +1,7 @@
 mod listen;
 mod logging;
 mod probe;
+mod spectrum_view;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

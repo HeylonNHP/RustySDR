@@ -103,7 +103,7 @@ and CI checks it.
 has the domain and protocol types, and the binary parses `--config-dir`, loads the config and logs
 startup. `engine` has the signal sources (`engine/src/device/`: synthetic, file and RTL-SDR),
 `--probe-radio <seconds>` checks a real radio, and `engine/src/fanout/` fans the sample stream out to
-one ring per consumer. `engine/src/dsp/` has the signal blocks (mixer, decimating FIR, overlap-add FIR with `rustfft`, resampler, DC blocker, de-emphasis), `engine/src/demod/` the FM demodulator and its worker thread, and `engine/src/frontend.rs` the switchable DC blocker. `ui` is empty. The audio and GUI dependencies are not added yet.
+one ring per consumer. `engine/src/dsp/` has the signal blocks (mixer, decimating FIR, overlap-add FIR with `rustfft`, resampler, DC blocker, de-emphasis), `engine/src/demod/` the FM demodulator and its worker thread, and `engine/src/frontend.rs` the switchable DC blocker. `engine/src/audio/` plays the audio through `cpal`, `engine/src/runner.rs` runs the whole receive chain, and `--listen <MHz>` plays a station from the command line. Audio resampling uses our own polyphase resampler, not `rubato`. `ui` is empty and the GUI dependencies are not added yet.
 See `docs/MVP_PLAN.md` for the build order.
 Grow incrementally; don't rip out working code without reason.
 

@@ -348,6 +348,26 @@ audio ring and live changes.
 | AU | Output device | The operating system's default only. A device picker comes with the GUI. |
 | AV | A "demodulate to a WAV file" example first | Skipped; step 5 plays live. |
 
+## Step 5 as built (2026-12-03)
+
+Code: `engine/src/audio/` (the callback logic and, behind `audio_output`, the `cpal` device),
+`engine/src/runner.rs` (`Session`), `engine/src/demod/squelch.rs`, and `src/listen.rs` (`--listen`).
+
+| Choice | Value | Why |
+|---|---|---|
+| Resampling to the device rate | The existing polyphase resampler, inside the demodulator: it resamples from the intermediate rate straight to the sound device's rate. **`rubato` is not used.** | A second resampler after the 48 kHz one would cost a stage and some quality; ours already handles any ratio with an interpolation factor up to 1024 (44.1, 48, 96 kHz and so on), in arbitrary block sizes. This departs from `AUDIO_PLAN.md` section 2. Rates with a larger factor are refused with an error. |
+| Device rate | 48 kHz if the default output offers it (preferring `f32`, then fewer channels), otherwise the device's own default. | Part A of the audio plan. |
+| Volume | Gain is the volume squared, smoothed over 10 ms. Mute fades the same way. | A straight line is too steep at the quiet end; a step would click. |
+| Cushion | Playing waits for 60 ms of queued audio at the start and again after running dry. | The demodulator delivers audio in 16 ms bursts; without the cushion each late burst was an underrun (3 in 3 seconds became 0). |
+| Underruns | One per callback that found the ring short, after the first audio. Counted in the callback, reported by another thread (first five as warnings, then every 50th). | Nothing in the callback logs or allocates. |
+| Squelch | Power of the channel-filtered samples per block, in dB below full scale; 2 dB hysteresis, a 50 ms hold, 5 ms fades. Off unless set. | Answer AT. |
+| Radio centre | An eighth of the sample rate below the station. | Keeps the station clear of the receiver's DC spike. |
+| Volume at `--listen` | 0.3 unless `--volume` is given. The config's `default_volume` (0.8) is not used yet. | An empty channel is loud until the squelch is tuned on a real receiver. |
+
+**Not yet done:** a real station on a real radio (only the synthetic station and a tone have been
+heard); the squelch threshold has not been tuned against a real receiver's noise floor; the
+config's `audio_output_device` is not read (answer AU: system default only).
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

@@ -48,6 +48,10 @@ Not selected (and why):
 
 ## 2. Sample Rate Strategy
 
+> **As built (2026-12-03):** the conversion to the device's rate is done by the demodulator's own
+> polyphase resampler, not `rubato`; see [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 5 as
+> built". The text below is the original plan.
+
 ### Decision: **target 48 kHz as the standard demod output rate; resample to the device's native rate via `rubato` in the DSP thread; prefer matching the device rate to eliminate SRC, but always have SRC as a fallback.**
 
 This combines:

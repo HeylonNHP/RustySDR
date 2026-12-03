@@ -86,6 +86,15 @@ To check that your radio delivers samples:
 cargo run --release -- --probe-radio 5
 ```
 
+To hear a station (Enter stops it; sound output needs the ALSA headers on Linux):
+
+```bash
+cargo run --release -- --listen 100.1
+```
+
+`--synthetic` plays a made-up 1 kHz station instead of using a radio, which checks the sound
+output without one. `--help` lists the other options (mode, width, squelch, volume, gain).
+
 ```bash
 cargo check
 cargo build --release

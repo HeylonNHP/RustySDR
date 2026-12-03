@@ -9,7 +9,8 @@ delete it, as the work moves on.
 - Branch `docs/arch-todo-gaps` carries steps 3b and 4 as local commits: nothing from them is pushed
   and CI has not seen them. Step 3 (fan-out) is commit `5599113` on `master`, pushed; its CI result
   is unverified — the repository is private, so the GitHub API reports nothing without a token.
-- **MVP steps 1, 2, 3, 3b (logging) and 4 (FM demodulation) are done.**
+- **MVP steps 1, 2, 3, 3b (logging), 4 (FM demodulation) and 5 (audio) are built.** Step 5's "a real
+  station plays cleanly" has not been tried: no radio was available, only the synthetic station.
 - The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
   yet.
 
@@ -61,27 +62,30 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 5. Audio output | `rubato` resampling, a `cpal` callback that only copies, volume, mute, underrun count | A real station plays cleanly | Yes |
 | 6. Spectrum | Separate worker on a ring it may drop from; FFT at the configured frame rate | A test tone lands in the right bin; slowing this worker causes no underruns | No |
 | 7. GUI | 7a window and device picker; 7b tuning; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
 
-### Starting step 5
+### Trying step 5
 
-- Step 4 is built; [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 4 as built", lists what it
-  does and what it measured. The pieces: `engine::demod::worker::DemodWorker` reads one fan-out
-  consumer and writes 48 kHz mono audio into a ring made by `audio_ring()`. Step 5 reads the other
-  end of that ring in the `cpal` callback, and converts 48 kHz to the device's rate with `rubato`.
-- **No squelch yet, so an empty channel is loud.** An FM discriminator turns noise into audio at
-  about the level of a full-deviation signal. Tuned to nothing, the output is white noise at full
-  scale. Start step 5's volume low, and keep the default volume modest, until squelch exists.
-- Nothing yet runs the capture thread with the front end and fan-out outside the tests (see
-  `engine/tests/demod_worker.rs` for the wiring). The engine scheduler that does is still to be
-  written; it is the natural place to apply `messages::Command`s.
-- The default sample rate for the weakest targets is a question for step 8; the chain costs about
-  2 to 4% of one core on the development PC, which says nothing about the Pi or the old laptop.
+- `cargo run --release -- --listen 100.1` plays a station from the radio; add `--synthetic` for a
+  made-up 1 kHz tone with no radio. Enter stops it. Volume starts at 0.3.
+- With a radio: tune to a strong local station, then try `--squelch off` and a squelch around
+  `-40` to see where an empty channel closes. The config's `-60 dB` default may never close on a
+  real receiver; it was not tuned against one.
+- `cargo test -p engine --test audio_device -- --ignored --nocapture` plays a tone on the default
+  sound device.
+- The pieces: `engine::runner::Session` runs the chain; `engine::audio` plays the ring;
+  `src/listen.rs` is the command-line wiring. The interface will drive `Session` with
+  `messages::Command`s later.
+- The default sample rate for the weakest targets is a question for step 8.
+
+### Starting step 6
+
+- The spectrum worker is a second fan-out consumer on a ring it may drop from. `Session` already
+  owns the fan-out control, so adding one is `add_consumer()` there.
 
 ## Also outstanding
 

@@ -1,7 +1,7 @@
 # MVP build plan
 
 Draft, 2026-11-30. How to get from the code as it stood then (a config library and a hello-world
-binary) to the first working version; steps 1, 2, 3, 3b and 4 are built since. The decisions it builds on
+binary) to the first working version; steps 1, 2, 3, 3b, 4 and 5 are built since. The decisions it builds on
 are in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md) and
 [CONFIG_ARCH_DECISIONS.md](CONFIG_ARCH_DECISIONS.md).
 
@@ -102,6 +102,8 @@ changes what is written.
 nonzero VFO offset. Radio: no.
 
 ### 5. Audio output
+
+*Built 2026-12-03, not yet tried on a real station.* See [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 5 as built".
 
 - Resample with `rubato`, then a ring into a `cpal` callback that only copies.
 - Volume and mute; default output device; silence and an underrun count when the ring is empty.

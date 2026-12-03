@@ -9,7 +9,7 @@ delete it, as the work moves on.
 - Branch `docs/arch-todo-gaps` carries steps 3b and 4 as local commits: nothing from them is pushed
   and CI has not seen them. Step 3 (fan-out) is commit `5599113` on `master`, pushed; its CI result
   is unverified — the repository is private, so the GitHub API reports nothing without a token.
-- **MVP steps 1, 2, 3, 3b (logging), 4 (FM demodulation) and 5 (audio) are built.** Played with the RTL-SDR on
+- **MVP steps 1, 2, 3, 3b (logging), 4 (FM demodulation), 5 (audio) and 6 (spectrum) are built.** Played with the RTL-SDR on
   2026-12-03, all at volume 1: a mono station (94.3 MHz) and a low-power stereo transmitter with a
   pilot tone (106.6 MHz) sounded clean at `--gain 49.6`; 102.3 MHz was less clean on music, put
   down to spotty reception there (not confirmed). Not yet checked: automatic gain against fixed
@@ -65,7 +65,6 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 6. Spectrum | Separate worker on a ring it may drop from; FFT at the configured frame rate | A test tone lands in the right bin; slowing this worker causes no underruns | No |
 | 7. GUI | 7a window and device picker; 7b tuning; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
@@ -85,10 +84,21 @@ Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does
   `messages::Command`s later.
 - The default sample rate for the weakest targets is a question for step 8.
 
-### Starting step 6
+### Trying step 6
 
-- The spectrum worker is a second fan-out consumer on a ring it may drop from. `Session` already
-  owns the fan-out control, so adding one is `add_consumer()` there.
+- `cargo run --release -- --listen 102.3 --spectrum` draws a rough spectrum with the station
+  marked. Check that other local stations appear at plausible places.
+- The number at the end of the line is the channel level in dB. Read it on a station and on an
+  empty frequency, then set `--squelch` between the two. The spectrum's dB values are a different
+  scale.
+
+### Starting step 7
+
+- `engine::runner::Session` is what the interface drives: it still takes plain settings, so the
+  translation from `messages::Command` is to be written. `latest_spectrum()` gives
+  `messages::SpectrumFrame`s and `status()` the level, squelch and loss counts.
+- Retuning a running session (centre, offset, mode, width) has no method yet, and the spectrum
+  worker takes its centre when it starts.
 
 ## Also outstanding
 

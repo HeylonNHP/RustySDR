@@ -1,7 +1,7 @@
 # MVP build plan
 
 Draft, 2026-11-30. How to get from the code as it stood then (a config library and a hello-world
-binary) to the first working version; steps 1, 2, 3, 3b, 4 and 5 are built since. The decisions it builds on
+binary) to the first working version; steps 1, 2, 3, 3b, 4, 5 and 6 are built since. The decisions it builds on
 are in [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md) and
 [CONFIG_ARCH_DECISIONS.md](CONFIG_ARCH_DECISIONS.md).
 
@@ -112,6 +112,8 @@ nonzero VFO offset. Radio: no.
 first time you hear something.
 
 ### 6. Spectrum
+
+*Built 2026-12-03.* See [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 6 as built".
 
 - Separate worker on its own ring, which may drop data.
 - FFT at the configured frame rate; emits one row per frame.

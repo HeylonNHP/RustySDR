@@ -379,6 +379,27 @@ config's `audio_output_device` is not read (answer AU: system default only).
 | AY | Smoothing across frames and peak hold? | Later, with the GUI. Step 6 produces plain frames; the config's `spectrum_averaging` and `peak_hold` are not read yet. |
 | AZ | A signal level readout while listening? | Yes, in step 6: the channel's level in dB on the status line, to set the squelch from. |
 
+## Step 6 as built (2026-12-03)
+
+Code: `engine/src/spectrum/` (windows, the frame builder, the worker), `engine/src/runner.rs`, and
+`src/spectrum_view.rs` for the terminal view.
+
+| Choice | Value | Why |
+|---|---|---|
+| Frame | FFT size, window and frame rate from the config (2048, Hann, 30). Bins in dB, lowest frequency first, the radio's centre in the middle. `messages::SpectrumFrame` carries the centre and span it covers. | A frame made before a retune can't be drawn as if made after it. |
+| Pacing | By counting samples, carrying the fraction. | Follows the signal, and tests are exact. |
+| Averaging (answer AX) | At most 8 segments per frame, spread evenly through it, averaged in linear power. | Bounds the work: at 2048 points and 30 frames a second, 240 FFTs a second. Signals between segments are not seen. |
+| Scale | 0 dB is a full-scale complex tone on a bin. | **Not the squelch's scale:** the channel level is the power of the whole channel. Set `--squelch` from the level readout, never from spectrum bins. |
+| Falling behind | Its own fan-out consumer; samples it loses and frames nobody takes are counted apart from the audio's. | Decision AM: only the demodulator and audio must lose nothing. |
+| FFT planner | Not shared with the demodulator. | Each plans once when built; sharing saves nothing measurable. This closes the open question in `CLAUDE.md` section 13.4. |
+| Terminal view (answer AW) | 60 columns, each the strongest of its bins; the scale starts at the median column and covers 50 dB; `^` marks the station. Redrawn about 4 times a second, only on a terminal. | A stand-in until the interface. |
+
+**Done when** ("a test tone lands in the right bin; slowing this worker causes no underruns"): both
+are tests (`engine/tests/spectrum_worker.rs`). Not yet looked at on a real radio, and its processor
+cost is not measured on the target machines (step 8).
+
+**Left for step 7:** smoothing across frames and peak hold (answer AY), colour map, zoom.
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

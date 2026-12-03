@@ -69,6 +69,14 @@ pub enum Command {
     Start,
     Stop,
     SetCenterFrequency(Frequency),
+    /// Move the centre up (or, if negative, down) from where it is now.
+    StepCenterFrequency(i64),
+    /// Move a VFO up or down from where it is now. Relative, so that quick steps are not lost
+    /// while the interface still shows an older frequency.
+    StepVfoFrequency {
+        vfo: VfoId,
+        by_hz: i64,
+    },
     SetSampleRate(SampleRate),
     SetGain(Gain),
     SetTunerAgc(bool),

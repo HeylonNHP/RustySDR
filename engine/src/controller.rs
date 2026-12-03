@@ -9,14 +9,15 @@ use std::time::Duration;
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
-    Command, DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, StateSnapshot, VfoId,
-    VfoSettings, VfoState, Volume,
+    Command, DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, StateSnapshot,
+    VfoId, VfoSettings, VfoState, Volume,
 };
 use ringbuf::HeapCons;
 
 use crate::demod::worker::audio_ring;
 use crate::device::{DeviceError, OpenRadio};
 use crate::runner::{ListenSettings, RunnerError, Session};
+use crate::tuning::{self, Tuning};
 
 /// How often the thread looks at a running session when no command arrives.
 const POLL: Duration = Duration::from_millis(100);
@@ -75,6 +76,12 @@ pub fn spawn<B: Backend>(
     commands: Receiver<Command>,
     events: Sender<Event>,
 ) -> std::io::Result<JoinHandle<()>> {
+    let mut defaults = defaults;
+    let listen = &mut defaults.listen;
+    if listen.center.is_none() {
+        listen.center = tuning::place(listen.frequency, listen.sample_rate, listen.width)
+            .map(|placed| placed.center);
+    }
     let span = tracing::Span::current();
     std::thread::Builder::new()
         .name("controller".into())
@@ -128,7 +135,18 @@ impl<B: Backend> Controller<B> {
     }
 
     fn handle(&mut self, command: Command) {
-        tracing::info!(event = "command", command = ?command, "received");
+        // A scroll wheel sends many tuning commands, so they are only logged when debugging.
+        if matches!(
+            command,
+            Command::SetVfoFrequency { .. }
+                | Command::StepVfoFrequency { .. }
+                | Command::SetCenterFrequency(_)
+                | Command::StepCenterFrequency(_)
+        ) {
+            tracing::debug!(event = "command", command = ?command, "received");
+        } else {
+            tracing::info!(event = "command", command = ?command, "received");
+        }
         match command {
             Command::FindDevices => self.find_devices(),
             Command::SelectDevice(id) => self.select(id),
@@ -139,13 +157,29 @@ impl<B: Backend> Controller<B> {
             },
             // Handled by the loop.
             Command::Quit => {},
-            Command::SetCenterFrequency(_)
-            | Command::SetSampleRate(_)
+            Command::SetVfoFrequency { vfo, frequency } => {
+                if self.known(vfo) {
+                    self.tune_station(frequency);
+                }
+            },
+            Command::StepVfoFrequency { vfo, by_hz } => {
+                if self.known(vfo) {
+                    match stepped(self.defaults.listen.frequency, by_hz) {
+                        Some(frequency) => self.tune_station(frequency),
+                        None => self.refuse_tuning(),
+                    }
+                }
+            },
+            Command::SetCenterFrequency(center) => self.move_center(center),
+            Command::StepCenterFrequency(by_hz) => match stepped(self.tuning().center, by_hz) {
+                Some(center) => self.move_center(center),
+                None => self.refuse_tuning(),
+            },
+            Command::SetSampleRate(_)
             | Command::SetGain(_)
             | Command::SetTunerAgc(_)
             | Command::SetRtlAgc(_)
             | Command::SetDcBlock(_)
-            | Command::SetVfoFrequency { .. }
             | Command::SetMode { .. }
             | Command::SetChannelWidth { .. }
             | Command::SetDeEmphasis { .. }
@@ -156,6 +190,65 @@ impl<B: Backend> Controller<B> {
                 tracing::warn!(event = "command_not_available", command = ?command, "ignored");
             },
         }
+    }
+
+    /// Where the radio and the station are now, or will be at Start.
+    fn tuning(&self) -> Tuning {
+        let listen = self.defaults.listen;
+        Tuning {
+            // Filled in by `spawn`; the station itself stands in if it could not be placed.
+            center: listen.center.unwrap_or(listen.frequency),
+            station: listen.frequency,
+        }
+    }
+
+    /// Whether there is such a VFO; says so if not.
+    fn known(&self, vfo: VfoId) -> bool {
+        let known = vfo == VfoId(0);
+        if !known {
+            self.report(format!("There is no receiver number {}.", vfo.0));
+        }
+        known
+    }
+
+    fn refuse_tuning(&self) {
+        self.report("That frequency is out of range.".to_owned());
+        self.send_state();
+    }
+
+    fn tune_station(&mut self, station: Frequency) {
+        let listen = self.defaults.listen;
+        match tuning::tune_station(self.tuning(), station, listen.sample_rate, listen.width) {
+            Some(new) => self.retune(new),
+            None => self.refuse_tuning(),
+        }
+    }
+
+    fn move_center(&mut self, center: Frequency) {
+        let listen = self.defaults.listen;
+        self.retune(tuning::move_center(
+            self.tuning(),
+            center,
+            listen.sample_rate,
+            listen.width,
+        ));
+    }
+
+    /// Apply a new tuning, live if receiving. If the radio refuses, the old one stands.
+    fn retune(&mut self, new: Tuning) {
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.retune(new.center, new.station)
+        {
+            tracing::warn!(event = "retune_failed", center_hz = new.center.hz(), %error);
+            self.report(format!(
+                "The radio would not tune to {:.3} MHz.",
+                new.station.hz() as f64 / 1e6
+            ));
+        } else {
+            self.defaults.listen.center = Some(new.center);
+            self.defaults.listen.frequency = new.station;
+        }
+        self.send_state();
     }
 
     fn send(&self, event: Event) {
@@ -330,7 +423,7 @@ impl<B: Backend> Controller<B> {
             running: self.running.is_some(),
             selected_device: self.selected.clone(),
             device: DeviceSettings {
-                center: listen.frequency,
+                center: self.tuning().center,
                 sample_rate: listen.sample_rate,
                 gain: listen.gain.unwrap_or_default(),
                 tuner_agc: listen.gain.is_none(),
@@ -376,6 +469,13 @@ fn news(reports: &mut u32, now: u64, before: u64) -> Option<News> {
     } else {
         None
     }
+}
+
+/// `from` moved by `by_hz`, if that is still a frequency.
+fn stepped(from: Frequency, by_hz: i64) -> Option<Frequency> {
+    from.hz()
+        .checked_add_signed(by_hz)
+        .and_then(Frequency::from_hz)
 }
 
 /// A radio error in plain words, with what to do about it.

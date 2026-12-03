@@ -370,6 +370,15 @@ tone sounded clean at 49.6 dB gain; a third station was rougher, probably recept
 **Not yet done:** the squelch threshold has not been tuned against a real receiver's noise floor; the
 config's `audio_output_device` is not read (answer AU: system default only).
 
+## Step 6 decisions (2026-12-03)
+
+| | Question | Answer |
+|---|---|---|
+| AW | How is the spectrum seen before the GUI? | A simple view in the terminal, as an option on `--listen`, updating a few times a second, besides the automated tests. |
+| AX | What is one spectrum frame made from? | The average of the FFTs of the samples since the last frame, up to a fixed limit so slow machines cope. |
+| AY | Smoothing across frames and peak hold? | Later, with the GUI. Step 6 produces plain frames; the config's `spectrum_averaging` and `peak_hold` are not read yet. |
+| AZ | A signal level readout while listening? | Yes, in step 6: the channel's level in dB on the status line, to set the squelch from. |
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

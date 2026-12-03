@@ -33,7 +33,7 @@ pub fn run(commands: Sender<Command>, events: Receiver<Event>) -> Result<(), UiE
     timer.start(TimerMode::Repeated, EVENT_POLL, move || {
         let mut changed = false;
         for event in events.try_iter() {
-            changed |= link.model.borrow_mut().apply(event);
+            changed |= link.take(event);
         }
         if changed {
             link.refresh();
@@ -51,9 +51,31 @@ struct Shown {
     devices: Option<Vec<String>>,
     station: Option<String>,
     center: Option<String>,
+    /// Boxes whose text was sent to the engine, to be rewritten from its answer.
+    station_asked: bool,
+    center_asked: bool,
 }
 
 impl Shown {
+    /// Something was asked for from a box: rewrite it when the answer comes, even if the
+    /// frequency turns out unchanged.
+    fn ask(&mut self, target: Target) {
+        match target {
+            Target::Station => self.station_asked = true,
+            Target::Center => self.center_asked = true,
+        }
+    }
+
+    /// The engine has reported its state.
+    fn answered(&mut self) {
+        if std::mem::take(&mut self.station_asked) {
+            self.forget(Target::Station);
+        }
+        if std::mem::take(&mut self.center_asked) {
+            self.forget(Target::Center);
+        }
+    }
+
     /// Forget what a box shows, so that the next refresh writes it again.
     fn forget(&mut self, target: Target) {
         match target {
@@ -114,10 +136,9 @@ impl Link {
             move |center, text| {
                 let target = target(center);
                 let command = link.model.borrow_mut().submit(target, &text);
-                // Rewrite the box from the engine's answer. Text that was not a frequency is
-                // left to be corrected.
+                // Text that was not a frequency is left to be corrected.
                 if let Some(command) = command {
-                    link.shown.borrow_mut().forget(target);
+                    link.shown.borrow_mut().ask(target);
                     link.send(command);
                 }
                 link.refresh();
@@ -126,7 +147,7 @@ impl Link {
         window.on_step_frequency({
             let link = link.clone();
             move |center, steps| {
-                link.shown.borrow_mut().forget(target(center));
+                link.shown.borrow_mut().ask(target(center));
                 link.act(|model| model.step(target(center), steps));
             }
         });
@@ -151,6 +172,14 @@ impl Link {
             }
         });
         link
+    }
+
+    /// Take an event from the engine. Returns whether the window needs refreshing.
+    fn take(&self, event: Event) -> bool {
+        if matches!(event, Event::State(_)) {
+            self.shown.borrow_mut().answered();
+        }
+        self.model.borrow_mut().apply(event)
     }
 
     fn send(&self, command: Command) {
@@ -362,7 +391,7 @@ mod tests {
         let (commands, sent) = flume::unbounded();
         let link = Link::connect(window, commands);
         let report = |shown: messages::StateSnapshot| {
-            link.model.borrow_mut().apply(Event::State(shown));
+            link.take(Event::State(shown));
             link.refresh();
         };
         report(state(false, None));
@@ -384,6 +413,8 @@ mod tests {
             sent.try_recv(),
             Ok(Command::SetVfoFrequency { .. })
         ));
+        // Until the answer comes, the box does not flash the old frequency back.
+        assert_eq!(window.get_station_text(), "102,3000");
         report(state(false, None));
         assert_eq!(window.get_station_text(), "102.300");
 

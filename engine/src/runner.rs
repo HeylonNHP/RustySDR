@@ -21,6 +21,7 @@ use ringbuf::HeapProd;
 use thiserror::Error;
 
 use crate::demod::DemodError;
+use crate::demod::fm::check_offset;
 use crate::demod::worker::{DemodSettings, DemodWorker, WorkerError, WorkerStats};
 use crate::device::{BLOCK_SAMPLES, DeviceError, OpenRadio, Radio, StopHandle};
 use crate::fanout::{Fanout, FanoutControl, FanoutError};
@@ -29,6 +30,7 @@ use crate::spectrum::Window;
 use crate::spectrum::worker::{
     SpectrumSettings, SpectrumStats, SpectrumWorker, SpectrumWorkerError,
 };
+use crate::tuning::Tuning;
 
 /// The radio's centre sits this fraction of the sample rate away from the station, so the
 /// station is clear of the spike many receivers make at their centre.
@@ -47,6 +49,8 @@ pub struct SpectrumOptions {
 pub struct ListenSettings {
     /// The station's frequency.
     pub frequency: Frequency,
+    /// The radio's centre frequency, or `None` to place it by [`tuning`].
+    pub center: Option<Frequency>,
     pub sample_rate: SampleRate,
     pub mode: DemodMode,
     pub width: ChannelWidth,
@@ -167,7 +171,17 @@ impl Session {
             mut radio,
             mut stream,
         } = open;
-        let (center, offset_hz) = tuning(settings.frequency, settings.sample_rate)?;
+        let (center, offset_hz) = match settings.center {
+            Some(center) => (
+                center,
+                Tuning {
+                    center,
+                    station: settings.frequency,
+                }
+                .offset_hz(),
+            ),
+            None => tuning(settings.frequency, settings.sample_rate)?,
+        };
         radio.set_sample_rate(settings.sample_rate)?;
         radio.set_center_frequency(center)?;
         // A source with no gain control (a recording, a synthetic station) is not an error.
@@ -234,7 +248,10 @@ impl Session {
             "receive chain started",
         );
         Ok(Self {
-            settings,
+            settings: ListenSettings {
+                center: Some(center),
+                ..settings
+            },
             radio,
             stop,
             capture: Some(capture),
@@ -267,6 +284,35 @@ impl Session {
     pub fn latest_spectrum(&self) -> Option<SpectrumFrame> {
         let (_, frames) = self.spectrum.as_ref()?;
         frames.try_iter().last()
+    }
+
+    /// Move the radio's centre and the station while receiving.
+    ///
+    /// Samples already on their way when the centre moves give a very short glitch.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the channel would not be inside the captured band, or the
+    /// radio will not tune to `center`. Nothing is changed in either case.
+    pub fn retune(&mut self, center: Frequency, station: Frequency) -> Result<(), RunnerError> {
+        let offset_hz = Tuning { center, station }.offset_hz();
+        check_offset(
+            offset_hz,
+            self.settings.sample_rate.hz(),
+            self.settings.width.hz(),
+        )?;
+        if self.settings.center != Some(center) {
+            self.radio.set_center_frequency(center)?;
+            if let Some((spectrum, _)) = &mut self.spectrum {
+                spectrum.set_center(center);
+            }
+        }
+        if let Some(worker) = &mut self.worker {
+            worker.set_offset(offset_hz)?;
+        }
+        self.settings.center = Some(center);
+        self.settings.frequency = station;
+        Ok(())
     }
 
     pub fn set_squelch(&mut self, squelch: Option<Squelch>) {

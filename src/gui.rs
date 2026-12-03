@@ -96,6 +96,7 @@ fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
     Ok(Defaults {
         listen: ListenSettings {
             frequency,
+            center: None,
             sample_rate: SampleRate::from_hz(config.device.sample_rate.round() as u32)
                 .context("the config's sample rate")?,
             mode,

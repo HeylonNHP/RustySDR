@@ -18,6 +18,7 @@ use ringbuf::traits::Observer as _;
 fn listen() -> ListenSettings {
     ListenSettings {
         frequency: Frequency::from_hz(100_100_000).expect("frequency"),
+        center: None,
         sample_rate: SampleRate::from_hz(1_024_000).expect("rate"),
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,

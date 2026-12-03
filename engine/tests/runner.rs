@@ -17,6 +17,7 @@ const STATION_HZ: u64 = 100_100_000;
 fn settings(output_rate_hz: u32) -> ListenSettings {
     ListenSettings {
         frequency: Frequency::from_hz(STATION_HZ).expect("frequency"),
+        center: None,
         sample_rate: SampleRate::from_hz(RATE_HZ).expect("rate"),
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,
@@ -197,7 +198,8 @@ fn the_latest_spectrum_is_the_newest_even_after_nobody_collected_for_a_while() {
     // Move the radio up 100 kHz, so the station appears 100 bins lower, and collect nothing
     // for a while: many frames are made and have nowhere to go.
     let moved = Frequency::from_hz(center.hz() + 100_000).expect("frequency");
-    session.radio().set_center_frequency(moved).expect("retune");
+    let station = session.settings().frequency;
+    session.retune(moved, station).expect("retune");
     collect(&mut audio_out, Duration::from_millis(500));
 
     let frame = session.latest_spectrum().expect("a frame");
@@ -209,9 +211,18 @@ fn the_latest_spectrum_is_the_newest_even_after_nobody_collected_for_a_while() {
         .expect("bins");
     let old = 512 + usize::try_from(offset / 1_000).expect("bins");
     assert_eq!(
+        frame.center, moved,
+        "the frame must be labelled with the new centre"
+    );
+    assert_eq!(
         peak,
         old - 100,
         "the frame shows the station where it used to be"
     );
+
+    // A channel outside the captured band is refused and nothing changes.
+    let far = Frequency::from_hz(moved.hz() + 5_000_000).expect("frequency");
+    assert!(session.retune(moved, far).is_err());
+    assert_eq!(session.settings().frequency, station);
     session.stop().expect("clean stop");
 }

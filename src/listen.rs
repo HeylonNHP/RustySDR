@@ -215,6 +215,7 @@ fn listen_settings(
         .map(|db| Gain::from_tenths_db((db * 10.0).round() as i32));
     Ok(ListenSettings {
         frequency,
+        center: None,
         sample_rate: SampleRate::from_hz(config.device.sample_rate.round() as u32)
             .context("the config's sample rate")?,
         mode,

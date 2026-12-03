@@ -60,6 +60,7 @@ struct SharedStats {
 
 enum Control {
     FrameRate(FrameRate),
+    Center(Frequency),
 }
 
 /// A running spectrum thread.
@@ -126,6 +127,13 @@ impl SpectrumWorker {
         let _ = self.control.send(Control::FrameRate(frame_rate));
     }
 
+    /// The radio has been retuned: label the frames from now on with `center`. A frame being
+    /// gathered at that moment may mix the old and new signals.
+    pub fn set_center(&mut self, center: Frequency) {
+        self.settings.center = center;
+        let _ = self.control.send(Control::Center(center));
+    }
+
     pub fn stats(&self) -> SpectrumStats {
         SpectrumStats {
             frames: self.stats.frames.load(Ordering::Relaxed),
@@ -176,9 +184,15 @@ fn run(
         "making the spectrum",
     );
     let mut input = vec![Complex32::default(); BLOCK_SAMPLES];
+    let mut center = settings.center;
     while !stop.load(Ordering::Relaxed) {
-        while let Ok(Control::FrameRate(frame_rate)) = commands.try_recv() {
-            analyzer.set_frame_rate(settings.sample_rate, frame_rate);
+        while let Ok(command) = commands.try_recv() {
+            match command {
+                Control::FrameRate(frame_rate) => {
+                    analyzer.set_frame_rate(settings.sample_rate, frame_rate);
+                },
+                Control::Center(new) => center = new,
+            }
         }
         stats
             .samples_lost
@@ -190,7 +204,7 @@ fn run(
         }
         analyzer.push(&input[..read], |bins| {
             let taken = deliver(SpectrumFrame {
-                center: settings.center,
+                center,
                 span: settings.sample_rate,
                 bins_db: bins.to_vec(),
             });

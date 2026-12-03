@@ -11,6 +11,7 @@
 //! single bins; the squelch compares the power of the whole channel, which is a different scale.
 
 pub mod window;
+pub mod worker;
 
 use std::sync::Arc;
 

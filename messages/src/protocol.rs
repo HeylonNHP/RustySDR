@@ -101,6 +101,18 @@ pub enum Command {
     SetFrameRate(FrameRate),
 }
 
+/// One frame of the spectrum, with what it covers, so a frame made before a retune is not drawn
+/// as if made after it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SpectrumFrame {
+    /// The radio's centre frequency, which is the middle of the frame.
+    pub center: Frequency,
+    /// The width of the frame in frequency: the radio's sample rate.
+    pub span: SampleRate,
+    /// Power in decibels for each bin, lowest frequency first. 0 dB is a full-scale tone.
+    pub bins_db: Vec<f32>,
+}
+
 /// Sent from the engine to the user interface.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
@@ -108,8 +120,7 @@ pub enum Event {
     /// The gain steps the opened radio supports.
     GainSteps(Vec<Gain>),
     State(StateSnapshot),
-    /// Power in decibels for each frequency bin of one display frame.
-    Spectrum(Vec<f32>),
+    Spectrum(SpectrumFrame),
     /// Totals since start.
     Losses {
         samples_lost: u64,

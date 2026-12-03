@@ -84,6 +84,8 @@ pub struct WorkerStats {
     pub audio_out: u64,
     /// Audio samples that did not fit in the audio ring and were dropped.
     pub audio_dropped: u64,
+    /// Radio samples the fan-out dropped because this worker fell behind.
+    pub samples_lost: u64,
 }
 
 #[derive(Debug, Default)]
@@ -91,6 +93,7 @@ struct SharedStats {
     samples_in: AtomicU64,
     audio_out: AtomicU64,
     audio_dropped: AtomicU64,
+    samples_lost: AtomicU64,
 }
 
 /// A change for the worker to apply between blocks.
@@ -200,6 +203,7 @@ impl DemodWorker {
             samples_in: self.stats.samples_in.load(Ordering::Relaxed),
             audio_out: self.stats.audio_out.load(Ordering::Relaxed),
             audio_dropped: self.stats.audio_dropped.load(Ordering::Relaxed),
+            samples_lost: self.stats.samples_lost.load(Ordering::Relaxed),
         }
     }
 
@@ -270,6 +274,9 @@ fn run(
                 Control::Replace(new) => demod = *new,
             }
         }
+        stats
+            .samples_lost
+            .store(consumer.samples_lost(), Ordering::Relaxed);
         let read = consumer.read(&mut input);
         if read == 0 {
             std::thread::sleep(IDLE);
@@ -311,6 +318,9 @@ fn run(
             );
         }
     }
+    stats
+        .samples_lost
+        .store(consumer.samples_lost(), Ordering::Relaxed);
     tracing::info!(
         event = "demod_worker_stopped",
         samples_in = stats.samples_in.load(Ordering::Relaxed),

@@ -11,5 +11,5 @@ pub use domain::{
     VfoId, Volume,
 };
 pub use protocol::{
-    Command, DeviceInfo, DeviceSettings, Event, StateSnapshot, VfoSettings, VfoState,
+    Command, DeviceInfo, DeviceSettings, Event, SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
 };

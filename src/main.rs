@@ -1,3 +1,4 @@
+mod listen;
 mod logging;
 mod probe;
 
@@ -22,6 +23,8 @@ struct Cli {
     /// Read from the radio for this many seconds, report the sample rate and exit.
     #[arg(long, value_name = "SECONDS")]
     probe_radio: Option<u64>,
+    #[command(flatten)]
+    listen: listen::ListenArgs,
 }
 
 fn main() -> ExitCode {
@@ -58,7 +61,7 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli, dir: &std::path::Path) -> Result<()> {
-    settings::load_or_create(dir)
+    let config = settings::load_or_create(dir)
         .with_context(|| format!("loading the config in {}", dir.display()))?;
     tracing::info!(
         event = "startup",
@@ -69,5 +72,6 @@ fn run(cli: &Cli, dir: &std::path::Path) -> Result<()> {
     if let Some(seconds) = cli.probe_radio {
         probe::run(seconds)?;
     }
+    listen::run(&cli.listen, &config)?;
     Ok(())
 }

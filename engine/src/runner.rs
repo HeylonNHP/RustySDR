@@ -1,0 +1,328 @@
+//! Runs a radio through the whole receive chain: capture, front end, fan-out, demodulation.
+//!
+//! A [`Session`] opens the chain on a source, starts the capture thread and the demodulation
+//! worker, and writes audio into a ring for the sound output to play. The interface will drive
+//! the same thing later by sending `messages::Command`s.
+//!
+//! The runner does not touch the sound device: it is given the producer end of the audio ring
+//! and the rate that ring is at, so it runs and is tested with no sound hardware.
+
+use std::ops::ControlFlow;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::thread::JoinHandle;
+
+use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, Gain, SampleRate, Squelch};
+use num_complex::Complex32;
+use ringbuf::HeapProd;
+use thiserror::Error;
+
+use crate::demod::DemodError;
+use crate::demod::worker::{DemodSettings, DemodWorker, WorkerError, WorkerStats};
+use crate::device::{BLOCK_SAMPLES, DeviceError, OpenRadio, Radio, StopHandle};
+use crate::fanout::{Fanout, FanoutControl, FanoutError};
+use crate::frontend::{FrontEnd, FrontEndControl};
+
+/// The radio's centre sits this fraction of the sample rate away from the station, so the
+/// station is clear of the spike many receivers make at their centre.
+const OFFSET_FRACTION: u32 = 8;
+
+/// What to listen to.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ListenSettings {
+    /// The station's frequency.
+    pub frequency: Frequency,
+    pub sample_rate: SampleRate,
+    pub mode: DemodMode,
+    pub width: ChannelWidth,
+    pub de_emphasis: DeEmphasis,
+    pub squelch: Option<Squelch>,
+    /// Remove the receiver's DC spike before anything else sees the samples.
+    pub dc_block: bool,
+    /// A fixed tuner gain, or `None` for the tuner's own automatic gain.
+    pub gain: Option<Gain>,
+    /// The rate of the audio ring, which is the sound device's rate.
+    pub output_rate_hz: u32,
+}
+
+#[derive(Debug, Error)]
+pub enum RunnerError {
+    #[error(transparent)]
+    Device(#[from] DeviceError),
+    #[error(transparent)]
+    Demod(#[from] DemodError),
+    #[error(transparent)]
+    Worker(#[from] WorkerError),
+    #[error(transparent)]
+    Fanout(#[from] FanoutError),
+    #[error(
+        "{frequency_hz} Hz with the radio {offset_hz} Hz away from it is outside what it can tune"
+    )]
+    OutOfRange { frequency_hz: u64, offset_hz: i64 },
+    #[error("could not start the capture thread")]
+    Thread(#[source] std::io::Error),
+    #[error("the capture thread panicked")]
+    CapturePanicked,
+}
+
+/// What a session has counted so far.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Status {
+    /// Radio samples the fan-out dropped because a consumer fell behind.
+    pub samples_lost: u64,
+    pub worker: WorkerStats,
+    /// Whether the capture thread is still delivering samples.
+    pub capture_running: bool,
+}
+
+/// The radio centre and the offset of the station from it, for a station and a sample rate.
+///
+/// # Errors
+///
+/// Returns [`RunnerError::OutOfRange`] if the centre would be at or below zero hertz.
+pub fn tuning(
+    frequency: Frequency,
+    sample_rate: SampleRate,
+) -> Result<(Frequency, i64), RunnerError> {
+    let offset_hz = i64::from(sample_rate.hz() / OFFSET_FRACTION);
+    let out_of_range = || RunnerError::OutOfRange {
+        frequency_hz: frequency.hz(),
+        offset_hz,
+    };
+    let center = frequency
+        .hz()
+        .checked_sub(offset_hz.unsigned_abs())
+        .and_then(Frequency::from_hz)
+        .ok_or_else(out_of_range)?;
+    Ok((center, offset_hz))
+}
+
+/// Treat a source's "not supported" as success, because not every source has every control.
+fn allow_unsupported(result: Result<(), DeviceError>) -> Result<(), DeviceError> {
+    match result {
+        Err(DeviceError::Unsupported(what)) => {
+            tracing::debug!(event = "radio_control_unsupported", what, "skipped");
+            Ok(())
+        },
+        other => other,
+    }
+}
+
+/// A running receive chain.
+#[derive(Debug)]
+pub struct Session {
+    settings: ListenSettings,
+    radio: Box<dyn Radio>,
+    stop: StopHandle,
+    capture: Option<JoinHandle<Result<(), DeviceError>>>,
+    capture_running: Arc<AtomicBool>,
+    /// Taken when the session stops.
+    worker: Option<DemodWorker>,
+    front: FrontEndControl,
+    fanout: FanoutControl,
+}
+
+impl Session {
+    /// Set up the radio and start the capture thread and the demodulation worker.
+    ///
+    /// Audio goes to `audio`, at `settings.output_rate_hz`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the radio rejects a setting, the demodulator cannot be built
+    /// for these settings, or a thread cannot start.
+    pub fn start(
+        open: OpenRadio,
+        settings: ListenSettings,
+        audio: HeapProd<f32>,
+    ) -> Result<Self, RunnerError> {
+        let OpenRadio {
+            mut radio,
+            mut stream,
+        } = open;
+        let (center, offset_hz) = tuning(settings.frequency, settings.sample_rate)?;
+        radio.set_sample_rate(settings.sample_rate)?;
+        radio.set_center_frequency(center)?;
+        // A source with no gain control (a recording, a synthetic station) is not an error.
+        match settings.gain {
+            Some(gain) => {
+                allow_unsupported(radio.set_tuner_agc(false))?;
+                allow_unsupported(radio.set_gain(gain))?;
+            },
+            None => allow_unsupported(radio.set_tuner_agc(true))?,
+        }
+
+        let (mut fanout, fanout_control) = Fanout::create();
+        let consumer = fanout_control.add_consumer()?;
+        let worker = DemodWorker::spawn(
+            consumer,
+            DemodSettings {
+                sample_rate: settings.sample_rate,
+                mode: settings.mode,
+                width: settings.width,
+                de_emphasis: settings.de_emphasis,
+                squelch: settings.squelch,
+                output_rate_hz: settings.output_rate_hz,
+                offset_hz,
+            },
+            audio,
+        )?;
+
+        let (mut front, front_control) = FrontEnd::new(settings.sample_rate, settings.dc_block);
+        let stop = stream.stop_handle();
+        let capture_running = Arc::new(AtomicBool::new(true));
+        let running = Arc::clone(&capture_running);
+        let capture = std::thread::Builder::new()
+            .name("capture".into())
+            .spawn({
+                let span = tracing::Span::current();
+                move || {
+                    let _entered = span.enter();
+                    let mut block: Vec<Complex32> = Vec::with_capacity(BLOCK_SAMPLES);
+                    let result = stream.run(&mut |samples| {
+                        // The front end corrects in place, so work on a copy of the block.
+                        block.clear();
+                        block.extend_from_slice(samples);
+                        front.process(&mut block);
+                        fanout.copy_block(&block);
+                        ControlFlow::Continue(())
+                    });
+                    running.store(false, Ordering::Relaxed);
+                    result
+                }
+            })
+            .map_err(RunnerError::Thread)?;
+        tracing::info!(
+            event = "listening",
+            frequency_hz = settings.frequency.hz(),
+            center_hz = center.hz(),
+            offset_hz,
+            sample_rate_hz = settings.sample_rate.hz(),
+            output_rate_hz = settings.output_rate_hz,
+            "receive chain started",
+        );
+        Ok(Self {
+            settings,
+            radio,
+            stop,
+            capture: Some(capture),
+            capture_running,
+            worker: Some(worker),
+            front: front_control,
+            fanout: fanout_control,
+        })
+    }
+
+    pub fn settings(&self) -> ListenSettings {
+        self.settings
+    }
+
+    pub fn status(&self) -> Status {
+        Status {
+            samples_lost: self.fanout.total_samples_lost(),
+            worker: self
+                .worker
+                .as_ref()
+                .map(DemodWorker::stats)
+                .unwrap_or_default(),
+            capture_running: self.capture_running.load(Ordering::Relaxed),
+        }
+    }
+
+    pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
+        self.settings.squelch = squelch;
+        if let Some(worker) = &mut self.worker {
+            worker.set_squelch(squelch);
+        }
+    }
+
+    pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
+        self.settings.de_emphasis = de_emphasis;
+        if let Some(worker) = &mut self.worker {
+            worker.set_de_emphasis(de_emphasis);
+        }
+    }
+
+    pub fn set_dc_block(&mut self, on: bool) {
+        self.settings.dc_block = on;
+        self.front.set_dc_block(on);
+    }
+
+    /// The radio's own settings, for gain and the like.
+    pub fn radio(&mut self) -> &mut dyn Radio {
+        self.radio.as_mut()
+    }
+
+    /// Stop everything and wait for the threads. Returns the final counts.
+    ///
+    /// # Errors
+    ///
+    /// Returns the error that ended the capture thread, if it ended with one.
+    pub fn stop(mut self) -> Result<Status, RunnerError> {
+        self.stop.stop();
+        let result = match self.capture.take() {
+            Some(thread) => thread.join().map_err(|_| RunnerError::CapturePanicked)?,
+            None => Ok(()),
+        };
+        let samples_lost = self.fanout.total_samples_lost();
+        let worker = self
+            .worker
+            .take()
+            .map(DemodWorker::stop)
+            .unwrap_or_default();
+        tracing::info!(
+            event = "listening_stopped",
+            samples_lost,
+            audio_out = worker.audio_out,
+            audio_dropped = worker.audio_dropped,
+            "receive chain stopped",
+        );
+        result?;
+        Ok(Status {
+            samples_lost,
+            worker,
+            capture_running: false,
+        })
+    }
+}
+
+impl Drop for Session {
+    /// A session dropped without [`Session::stop`] still ends its capture thread.
+    fn drop(&mut self) {
+        self.stop.stop();
+        if let Some(thread) = self.capture.take() {
+            // Its error, if any, has nowhere to go: `stop` is the way to see it.
+            let _ = thread.join();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frequency(hz: u64) -> Frequency {
+        Frequency::from_hz(hz).expect("frequency")
+    }
+
+    fn rate(hz: u32) -> SampleRate {
+        SampleRate::from_hz(hz).expect("rate")
+    }
+
+    #[test]
+    fn the_radio_is_tuned_an_eighth_of_the_rate_below_the_station() {
+        let (center, offset) = tuning(frequency(100_100_000), rate(2_048_000)).expect("tuning");
+        assert_eq!(offset, 256_000);
+        assert_eq!(center.hz(), 99_844_000);
+        let (center, offset) = tuning(frequency(100_100_000), rate(2_400_000)).expect("tuning");
+        assert_eq!((center.hz(), offset), (99_800_000, 300_000));
+    }
+
+    #[test]
+    fn a_station_too_near_zero_cannot_be_tuned() {
+        assert!(matches!(
+            tuning(frequency(100_000), rate(2_048_000)),
+            Err(RunnerError::OutOfRange { .. })
+        ));
+    }
+}

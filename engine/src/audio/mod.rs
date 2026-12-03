@@ -17,7 +17,12 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 
 use messages::Volume;
 use ringbuf::HeapCons;
-use ringbuf::traits::Consumer as _;
+use ringbuf::traits::{Consumer as _, Observer as _};
+
+/// How much audio must be queued before playing starts, or starts again after running dry, in
+/// seconds. The demodulator delivers audio in bursts, and without this cushion any delay in one
+/// of them is heard as a gap.
+pub const PREBUFFER_S: f32 = 0.06;
 
 /// How long the volume takes to follow a change, in seconds. A step would click.
 const GAIN_SMOOTHING_S: f32 = 0.01;
@@ -68,8 +73,12 @@ pub struct Playback {
     gain: f32,
     /// How far the gain moves toward the target on each frame.
     smoothing: f32,
-    /// Whether any audio has arrived yet.
+    /// Whether any audio has been played yet.
     started: bool,
+    /// Queued samples needed before playing.
+    prebuffer: usize,
+    /// Waiting for `prebuffer` samples: silence is played and not counted as an underrun.
+    buffering: bool,
 }
 
 impl std::fmt::Debug for Playback {
@@ -82,12 +91,14 @@ impl std::fmt::Debug for Playback {
 }
 
 impl Playback {
-    /// `rate_hz` is the rate of the ring and of the sound device.
+    /// `rate_hz` is the rate of the ring and of the sound device. Playing waits until `prebuffer`
+    /// samples are queued (see [`PREBUFFER_S`]).
     pub fn new(
         ring: HeapCons<f32>,
         rate_hz: u32,
         volume: Volume,
         muted: bool,
+        prebuffer: usize,
     ) -> (Self, AudioControl) {
         let shared = Arc::new(Shared::default());
         let control = AudioControl {
@@ -101,6 +112,8 @@ impl Playback {
             smoothing: 1.0 - (-1.0 / (GAIN_SMOOTHING_S * rate_hz as f32)).exp(),
             shared,
             started: false,
+            prebuffer,
+            buffering: true,
         };
         (playback, control)
     }
@@ -112,15 +125,23 @@ impl Playback {
             f32::from_bits(self.shared.volume_bits.load(Ordering::Relaxed)),
             self.shared.muted.load(Ordering::Relaxed),
         );
+        if self.buffering && self.ring.occupied_len() >= self.prebuffer {
+            self.buffering = false;
+        }
         let mut starved = false;
         for _ in 0..frames {
-            let sample = match self.ring.try_pop() {
+            let popped = if self.buffering {
+                None
+            } else {
+                self.ring.try_pop()
+            };
+            let sample = match popped {
                 Some(sample) => {
                     self.started = true;
                     sample
                 },
                 None => {
-                    starved = true;
+                    starved = !self.buffering;
                     0.0
                 },
             };
@@ -138,6 +159,10 @@ impl Playback {
             .fetch_add(frames as u64, Ordering::Relaxed);
         if starved && self.started {
             self.shared.underruns.fetch_add(1, Ordering::Relaxed);
+        }
+        if starved {
+            // Wait for the cushion to refill rather than play the audio in scraps.
+            self.buffering = true;
         }
     }
 }
@@ -167,7 +192,7 @@ mod tests {
 
     fn playback(level: f32, muted: bool) -> (HeapProd<f32>, Playback, AudioControl) {
         let (producer, consumer) = HeapRb::<f32>::new(10_000).split();
-        let (playback, control) = Playback::new(consumer, RATE, volume(level), muted);
+        let (playback, control) = Playback::new(consumer, RATE, volume(level), muted, 0);
         (producer, playback, control)
     }
 
@@ -264,5 +289,27 @@ mod tests {
         assert!(out[0].abs() < 1e-6 && out[1].abs() < 1e-6);
         assert!((out[2] - 1.0).abs() < 1e-6 && (out[3] + 1.0).abs() < 1e-6);
         assert!((out[4] - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn it_waits_for_the_cushion_to_fill_and_again_after_running_dry() {
+        let (mut producer, consumer) = HeapRb::<f32>::new(10_000).split();
+        let (mut playback, control) = Playback::new(consumer, RATE, volume(1.0), false, 1_000);
+        // Not enough queued yet: silence, and not an underrun.
+        producer.push_slice(&vec![0.5; 600]);
+        assert!(pull(&mut playback, 300).iter().all(|s| s.abs() < 1e-6));
+        assert_eq!(control.underruns(), 0);
+        // Enough: it plays, from the start of the queue.
+        producer.push_slice(&vec![0.5; 600]);
+        let out = pull(&mut playback, 100);
+        assert!(out.iter().all(|s| *s > 0.4));
+        // Run dry: one underrun, then silence while the cushion refills, with no more counted.
+        pull(&mut playback, 2_000);
+        assert_eq!(control.underruns(), 1);
+        producer.push_slice(&vec![0.5; 500]);
+        assert!(pull(&mut playback, 100).iter().all(|s| s.abs() < 1e-6));
+        assert_eq!(control.underruns(), 1);
+        producer.push_slice(&vec![0.5; 600]);
+        assert!(pull(&mut playback, 100).iter().all(|s| *s > 0.4));
     }
 }

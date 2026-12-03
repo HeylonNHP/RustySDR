@@ -12,7 +12,8 @@ repository = "https://github.com/HeylonNHP/RustySDR"
 [workspace.dependencies]
 messages = { path = "messages" }
 settings = { path = "settings" }
-engine = { path = "engine" }
+# No default features: the binary decides, through its own `rtlsdr` and `audio_output` features.
+engine = { path = "engine", default-features = false }
 # No default features: `#[instrument]` is not used yet, and it would pull in a second `syn`.
 # `release_max_level_info` compiles `debug!` and `trace!` out of release builds, so the capture
 # and DSP loops carry no logging code there (docs/LOGGING_PLAN.md section 7).
@@ -57,9 +58,12 @@ signal-hook = "0.3"
 serde_json = "1"
 
 [features]
-default = ["rtlsdr"]
+default = ["rtlsdr", "audio_output"]
 # Real RTL-SDR radios. Build with --no-default-features where `librtlsdr` is not installed.
 rtlsdr = ["engine/rtlsdr"]
+# Play audio. Needs the ALSA development files on Linux. Build with --no-default-features on a
+# machine without them.
+audio_output = ["engine/audio_output"]
 
 [lints]
 workspace = true

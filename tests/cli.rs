@@ -63,3 +63,43 @@ fn a_bad_log_level_is_reported() {
     assert!(!out.status.success());
     assert!(String::from_utf8_lossy(&out.stderr).contains("log level"));
 }
+
+/// Run the program with `--listen` and some options, in a throwaway config directory.
+fn listen(name: &str, args: &[&str]) -> std::process::Output {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+    let _ = std::fs::remove_dir_all(&dir);
+    std::process::Command::new(env!("CARGO_BIN_EXE_RustySDR"))
+        .arg("--config-dir")
+        .arg(&dir)
+        .args(args)
+        .output()
+        .expect("run the program")
+}
+
+#[test]
+fn listen_options_need_listen() {
+    let out = listen("cli_listen_needs", &["--synthetic"]);
+    assert!(!out.status.success());
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("--listen"),
+        "{out:?}"
+    );
+}
+
+#[test]
+fn a_bad_frequency_or_volume_is_refused_before_any_sound_device_is_opened() {
+    let out = listen("cli_listen_freq", &["--listen", "-5", "--synthetic"]);
+    assert!(!out.status.success());
+    let out = listen(
+        "cli_listen_volume",
+        &["--listen", "100.1", "--synthetic", "--volume", "2"],
+    );
+    assert!(!out.status.success());
+    // A build without sound output refuses --listen for that reason first.
+    #[cfg(feature = "audio_output")]
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("volume 2"),
+        "stderr was: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}

@@ -1,0 +1,133 @@
+//! The whole receive chain through a [`Session`], from a real-time synthetic station to audio.
+
+use std::f64::consts::TAU;
+use std::time::{Duration, Instant};
+
+use engine::demod::worker::audio_ring;
+use engine::device::synthetic;
+use engine::runner::{ListenSettings, Session, tuning};
+use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate};
+use ringbuf::HeapCons;
+use ringbuf::traits::Consumer as _;
+
+const RATE_HZ: u32 = 1_024_000;
+const STATION_HZ: u64 = 100_100_000;
+
+fn settings(output_rate_hz: u32) -> ListenSettings {
+    ListenSettings {
+        frequency: Frequency::from_hz(STATION_HZ).expect("frequency"),
+        sample_rate: SampleRate::from_hz(RATE_HZ).expect("rate"),
+        mode: DemodMode::FmWide,
+        width: ChannelWidth::WIDE_200_KHZ,
+        de_emphasis: DeEmphasis::Off,
+        squelch: None,
+        dc_block: true,
+        gain: None,
+        output_rate_hz,
+    }
+}
+
+fn start(output_rate_hz: u32) -> (Session, HeapCons<f32>) {
+    let settings = settings(output_rate_hz);
+    let station = synthetic::Station {
+        frequency: settings.frequency,
+        tone_hz: 1_000.0,
+        deviation_hz: 75_000.0,
+    };
+    let (center, _) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
+    let open = synthetic::open(station, center, settings.sample_rate, true);
+    let (producer, consumer) = audio_ring(output_rate_hz as usize / 2).expect("ring");
+    (
+        Session::start(open, settings, producer).expect("session"),
+        consumer,
+    )
+}
+
+fn collect(audio: &mut HeapCons<f32>, duration: Duration) -> Vec<f32> {
+    let end = Instant::now() + duration;
+    let mut out = Vec::new();
+    let mut chunk = [0.0_f32; 2_048];
+    while Instant::now() < end {
+        let n = audio.pop_slice(&mut chunk);
+        out.extend_from_slice(&chunk[..n]);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    out
+}
+
+fn level(audio: &[f32], frequency_hz: f64, rate_hz: f64) -> f64 {
+    let (mut re, mut im) = (0.0, 0.0);
+    for (n, sample) in audio.iter().enumerate() {
+        let angle = -TAU * frequency_hz * n as f64 / rate_hz;
+        re += f64::from(*sample) * angle.cos();
+        im += f64::from(*sample) * angle.sin();
+    }
+    2.0 * re.hypot(im) / audio.len() as f64
+}
+
+#[test]
+fn a_station_comes_out_as_its_tone_at_the_requested_rate_and_nothing_is_lost() {
+    for output_hz in [48_000_u32, 44_100] {
+        let (session, mut audio_out) = start(output_hz);
+        let audio = collect(&mut audio_out, Duration::from_millis(2_000));
+        let status = session.status();
+        assert!(status.capture_running);
+        let end = session.stop().expect("clean stop");
+
+        assert_eq!(end.samples_lost, 0, "at {output_hz} Hz");
+        assert_eq!(end.worker.audio_dropped, 0);
+        assert!(
+            audio.len() > output_hz as usize,
+            "only {} samples",
+            audio.len()
+        );
+        let settled = &audio[output_hz as usize / 2..];
+        let tone = level(settled, 1_000.0, f64::from(output_hz));
+        assert!(
+            (tone - 1.0).abs() < 0.03,
+            "at {output_hz} Hz the tone was {tone}"
+        );
+    }
+}
+
+#[test]
+fn changes_made_while_running_take_effect() {
+    let (mut session, mut audio_out) = start(48_000);
+    collect(&mut audio_out, Duration::from_millis(1_200));
+    // Switching the DC blocker and the de-emphasis on a live session must not disturb the tone.
+    session.set_dc_block(false);
+    session.set_de_emphasis(DeEmphasis::Off);
+    session.set_squelch(None);
+    collect(&mut audio_out, Duration::from_millis(500));
+    let audio = collect(&mut audio_out, Duration::from_millis(1_000));
+    assert!((level(&audio, 1_000.0, 48_000.0) - 1.0).abs() < 0.03);
+    assert!(!session.settings().dc_block);
+    session.stop().expect("clean stop");
+}
+
+#[test]
+fn dropping_a_session_stops_its_threads() {
+    let (session, _audio_out) = start(48_000);
+    let started = Instant::now();
+    drop(session);
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+#[test]
+fn a_station_the_radio_cannot_reach_is_refused_before_anything_starts() {
+    let mut settings = settings(48_000);
+    settings.frequency = Frequency::from_hz(50_000).expect("frequency");
+    let station = synthetic::Station {
+        frequency: settings.frequency,
+        tone_hz: 1_000.0,
+        deviation_hz: 75_000.0,
+    };
+    let open = synthetic::open(
+        station,
+        Frequency::from_hz(100_000_000).expect("frequency"),
+        settings.sample_rate,
+        true,
+    );
+    let (producer, _consumer) = audio_ring(1_000).expect("ring");
+    assert!(Session::start(open, settings, producer).is_err());
+}

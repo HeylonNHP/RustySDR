@@ -13,7 +13,7 @@ use messages::Volume;
 use ringbuf::HeapCons;
 use thiserror::Error;
 
-use super::{AudioControl, Playback};
+use super::{AudioControl, PREBUFFER_S, Playback};
 use crate::demod::AUDIO_RATE_HZ;
 
 #[derive(Debug, Error)]
@@ -95,7 +95,8 @@ impl AudioDevice {
         volume: Volume,
         muted: bool,
     ) -> Result<AudioOutput, AudioError> {
-        let (playback, control) = Playback::new(ring, self.rate_hz(), volume, muted);
+        let prebuffer = (self.rate_hz() as f32 * PREBUFFER_S) as usize;
+        let (playback, control) = Playback::new(ring, self.rate_hz(), volume, muted, prebuffer);
         let stream_errors = Arc::new(AtomicU64::new(0));
         let config = self.config.config();
         let channels = usize::from(config.channels);

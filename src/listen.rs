@@ -1,0 +1,395 @@
+//! `--listen`: tune to a station and play it.
+//!
+//! Until the interface exists, this is the way to hear the receiver. It runs the whole chain:
+//! the radio (or a synthetic station), the front end, the demodulator and the sound output.
+// Without sound output most of this has nothing to call it.
+#![cfg_attr(not(feature = "audio_output"), allow(dead_code, unused_imports))]
+
+use std::io::Read;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use clap::{Args, ValueEnum};
+use engine::device::{self, OpenRadio, synthetic};
+use engine::runner::{ListenSettings, Session, Status, tuning};
+use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, Gain, SampleRate, Squelch, Volume};
+use settings::Config;
+
+/// Until a squelch has been tuned to a real receiver, start quiet: an empty channel is loud.
+const DEFAULT_VOLUME: f32 = 0.3;
+const NARROW_DEFAULT_WIDTH_HZ: u32 = 12_500;
+/// How often the status is checked while listening.
+const POLL: Duration = Duration::from_millis(500);
+
+#[derive(Debug, Args)]
+pub(crate) struct ListenArgs {
+    /// Play a station: its frequency in MHz, for example 100.1. Press Enter to stop.
+    #[arg(long, value_name = "MHZ")]
+    pub listen: Option<f64>,
+    /// With --listen: play a made-up station with a 1 kHz tone instead of using a radio.
+    #[arg(long, requires = "listen")]
+    synthetic: bool,
+    /// With --listen: wide or narrow FM. The default is the config's `default_mode`.
+    #[arg(long, value_enum, requires = "listen")]
+    mode: Option<ModeArg>,
+    /// With --listen: channel width in kHz. The default is 200 for wide FM, 12.5 for narrow.
+    #[arg(long, value_name = "KHZ", requires = "listen")]
+    width: Option<f64>,
+    /// With --listen: de-emphasis. The default is the config's `de_emphasis`.
+    #[arg(long, value_enum, requires = "listen")]
+    de_emphasis: Option<DeEmphasisArg>,
+    /// With --listen: squelch in dB (-120 to 0), or `off`. The default is the config's
+    /// `default_squelch`.
+    #[arg(long, value_name = "DB", requires = "listen")]
+    squelch: Option<String>,
+    /// With --listen: volume from 0 to 1. The default is 0.3.
+    #[arg(long, value_name = "LEVEL", requires = "listen")]
+    volume: Option<f32>,
+    /// With --listen: fixed tuner gain in dB. The default is the tuner's automatic gain.
+    #[arg(long, value_name = "DB", requires = "listen")]
+    gain: Option<f64>,
+    /// With --listen: remove the radio's DC spike. The default is the config's `dc_block`.
+    #[arg(long, requires = "listen")]
+    dc_block: bool,
+    /// With --listen: stop after this many seconds instead of waiting for Enter.
+    #[arg(long, value_name = "SECONDS", requires = "listen")]
+    seconds: Option<u64>,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ModeArg {
+    /// Broadcast FM, 200 kHz wide.
+    #[value(name = "fm-wide")]
+    FmWide,
+    /// Narrow FM: two-way radio, 12.5 or 25 kHz.
+    #[value(name = "fm-narrow")]
+    FmNarrow,
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum DeEmphasisArg {
+    #[value(name = "off")]
+    Off,
+    #[value(name = "50us")]
+    Us50,
+    #[value(name = "75us")]
+    Us75,
+}
+
+impl From<ModeArg> for DemodMode {
+    fn from(mode: ModeArg) -> Self {
+        match mode {
+            ModeArg::FmWide => Self::FmWide,
+            ModeArg::FmNarrow => Self::FmNarrow,
+        }
+    }
+}
+
+impl From<DeEmphasisArg> for DeEmphasis {
+    fn from(arg: DeEmphasisArg) -> Self {
+        match arg {
+            DeEmphasisArg::Off => Self::Off,
+            DeEmphasisArg::Us50 => Self::Us50,
+            DeEmphasisArg::Us75 => Self::Us75,
+        }
+    }
+}
+
+/// The mode the config names, if this build can demodulate it.
+fn mode_from_config(name: &str) -> Option<DemodMode> {
+    match name {
+        "fm_w" => Some(DemodMode::FmWide),
+        "fm_n" => Some(DemodMode::FmNarrow),
+        _ => None,
+    }
+}
+
+fn de_emphasis_from_config(name: &str) -> Option<DeEmphasis> {
+    match name {
+        "off" | "none" => Some(DeEmphasis::Off),
+        "50us" => Some(DeEmphasis::Us50),
+        "75us" => Some(DeEmphasis::Us75),
+        _ => None,
+    }
+}
+
+/// `off`, or a level in decibels.
+fn parse_squelch(text: &str) -> Result<Option<Squelch>> {
+    if text.eq_ignore_ascii_case("off") {
+        return Ok(None);
+    }
+    let db: f32 = text
+        .parse()
+        .with_context(|| format!("squelch must be `off` or a number of dB, not `{text}`"))?;
+    Squelch::from_db(db)
+        .map(Some)
+        .with_context(|| format!("squelch {db} dB is outside -120 to 0"))
+}
+
+fn frequency_from_mhz(mhz: f64) -> Result<Frequency> {
+    if !mhz.is_finite() || mhz <= 0.0 {
+        bail!("{mhz} MHz is not a frequency");
+    }
+    Frequency::from_hz((mhz * 1e6).round() as u64)
+        .with_context(|| format!("{mhz} MHz is not a frequency"))
+}
+
+fn width_from_khz(khz: f64) -> Result<ChannelWidth> {
+    ChannelWidth::from_hz((khz * 1e3).round() as u32)
+        .with_context(|| format!("a channel {khz} kHz wide is outside what is supported"))
+}
+
+/// Work out what to play from the options, falling back to the config.
+fn listen_settings(
+    args: &ListenArgs,
+    config: &Config,
+    frequency: Frequency,
+    output_rate_hz: u32,
+) -> Result<ListenSettings> {
+    let mode = match args.mode {
+        Some(mode) => mode.into(),
+        None => mode_from_config(&config.demod.default_mode).unwrap_or_else(|| {
+            tracing::warn!(
+                event = "mode_unsupported",
+                mode = %config.demod.default_mode,
+                "the config's default mode is not available yet; using wide FM",
+            );
+            DemodMode::FmWide
+        }),
+    };
+    let width = match (args.width, mode) {
+        (Some(khz), _) => width_from_khz(khz)?,
+        (None, DemodMode::FmWide) => ChannelWidth::WIDE_200_KHZ,
+        (None, DemodMode::FmNarrow) => {
+            ChannelWidth::from_hz(NARROW_DEFAULT_WIDTH_HZ).context("default width")?
+        },
+    };
+    let de_emphasis = match args.de_emphasis {
+        Some(arg) => arg.into(),
+        None => de_emphasis_from_config(&config.demod.de_emphasis).unwrap_or(DeEmphasis::Off),
+    };
+    let squelch = match &args.squelch {
+        Some(text) => parse_squelch(text)?,
+        None => Squelch::from_db(config.demod.default_squelch as f32),
+    };
+    let gain = args
+        .gain
+        .map(|db| Gain::from_tenths_db((db * 10.0).round() as i32));
+    Ok(ListenSettings {
+        frequency,
+        sample_rate: SampleRate::from_hz(config.device.sample_rate.round() as u32)
+            .context("the config's sample rate")?,
+        mode,
+        width,
+        de_emphasis,
+        squelch,
+        dc_block: args.dc_block || config.device.dc_block,
+        gain,
+        output_rate_hz,
+    })
+}
+
+fn open_source(args: &ListenArgs, settings: ListenSettings) -> Result<OpenRadio> {
+    if args.synthetic {
+        let (center, _) = tuning(settings.frequency, settings.sample_rate)?;
+        let station = synthetic::Station {
+            frequency: settings.frequency,
+            tone_hz: 1_000.0,
+            deviation_hz: messages_deviation(settings),
+        };
+        return Ok(synthetic::open(station, center, settings.sample_rate, true));
+    }
+    let devices = device::list_devices();
+    for found in &devices {
+        println!("found {}: {}", found.id.0, found.name);
+    }
+    if devices.len() > 1 {
+        bail!("several radios are attached; leave one plugged in");
+    }
+    let chosen = device::only_device(&devices)
+        .context("no radio found (use --synthetic to hear a made-up station)")?;
+    Ok(device::open(&chosen.id)?)
+}
+
+fn messages_deviation(settings: ListenSettings) -> f32 {
+    engine::demod::peak_deviation_hz(settings.mode, settings.width) as f32
+}
+
+/// Set when the user asks to stop: Enter, or Ctrl-C on Unix.
+fn stop_requested() -> Arc<AtomicBool> {
+    let flag = Arc::new(AtomicBool::new(false));
+    #[cfg(unix)]
+    for signal in [signal_hook::consts::SIGINT, signal_hook::consts::SIGTERM] {
+        if let Err(error) = signal_hook::flag::register(signal, Arc::clone(&flag)) {
+            tracing::warn!(event = "signal_unavailable", signal, %error, "Ctrl-C will not stop cleanly");
+        }
+    }
+    let on_enter = Arc::clone(&flag);
+    let reader = std::thread::Builder::new()
+        .name("stdin".into())
+        .spawn(move || {
+            let mut byte = [0_u8; 1];
+            // End of input (a closed stdin) is not a request to stop.
+            if matches!(std::io::stdin().read(&mut byte), Ok(1)) {
+                on_enter.store(true, Ordering::Relaxed);
+            }
+        });
+    if let Err(error) = reader {
+        tracing::warn!(event = "stdin_thread_failed", %error, "Enter will not stop it");
+    }
+    flag
+}
+
+#[cfg(feature = "audio_output")]
+pub(crate) fn run(args: &ListenArgs, config: &Config) -> Result<()> {
+    use engine::audio::device::AudioDevice;
+    use engine::demod::worker::audio_ring;
+
+    let Some(mhz) = args.listen else {
+        return Ok(());
+    };
+    let frequency = frequency_from_mhz(mhz)?;
+    let volume = {
+        let level = args.volume.unwrap_or(DEFAULT_VOLUME);
+        Volume::new(level).with_context(|| format!("volume {level} is outside 0 to 1"))?
+    };
+
+    let audio = AudioDevice::default_output().context("opening the sound output")?;
+    let settings = listen_settings(args, config, frequency, audio.rate_hz())?;
+    let open = open_source(args, settings)?;
+    let (producer, consumer) = audio_ring(audio.rate_hz() as usize / 2)?;
+    let session = Session::start(open, settings, producer).context("starting the receiver")?;
+    // The sound output belongs to this thread; dropping it stops the sound.
+    let output = audio
+        .start(consumer, volume, false)
+        .context("starting the sound output")?;
+    let control = output.control();
+
+    println!(
+        "Listening to {mhz} MHz ({:?}, {} kHz wide), volume {:.1}. {}",
+        settings.mode,
+        f64::from(settings.width.hz()) / 1e3,
+        volume.level(),
+        match args.seconds {
+            Some(seconds) => format!("Stopping in {seconds} s."),
+            None => "Press Enter to stop.".to_owned(),
+        },
+    );
+    let stop = stop_requested();
+    let started = Instant::now();
+    let deadline = args.seconds.map(Duration::from_secs);
+    let mut reported_underruns = 0_u64;
+    let mut reported_lost = 0_u64;
+    let mut ended_early = false;
+    while !stop.load(Ordering::Relaxed) && deadline.is_none_or(|limit| started.elapsed() < limit) {
+        std::thread::sleep(POLL);
+        let status = session.status();
+        report(
+            status,
+            &control,
+            &mut reported_underruns,
+            &mut reported_lost,
+        );
+        if !status.capture_running {
+            ended_early = true;
+            break;
+        }
+    }
+
+    drop(output);
+    let end = session.stop();
+    println!(
+        "Stopped. {} audio underruns, {} radio samples lost.",
+        control.underruns(),
+        end.as_ref().map_or(0, |status| status.samples_lost),
+    );
+    end.context("the receiver stopped with an error")?;
+    if ended_early {
+        bail!("the radio stopped sending samples");
+    }
+    Ok(())
+}
+
+/// Log anything new that went wrong since the last check.
+#[cfg(feature = "audio_output")]
+fn report(
+    status: Status,
+    control: &engine::audio::AudioControl,
+    reported_underruns: &mut u64,
+    reported_lost: &mut u64,
+) {
+    let underruns = control.underruns();
+    if underruns > *reported_underruns {
+        // The first few are a warning; after that it is a steady fault, so say less.
+        if *reported_underruns < 5 {
+            tracing::warn!(
+                event = "audio_underrun",
+                underruns,
+                "the sound output ran out of audio"
+            );
+        } else if underruns / 50 > *reported_underruns / 50 {
+            tracing::info!(
+                event = "audio_underrun",
+                underruns,
+                "the sound output is still running dry"
+            );
+        }
+        *reported_underruns = underruns;
+    }
+    if status.samples_lost > *reported_lost {
+        tracing::warn!(
+            event = "samples_lost",
+            samples_lost = status.samples_lost,
+            "the demodulator is not keeping up with the radio",
+        );
+        *reported_lost = status.samples_lost;
+    }
+}
+
+#[cfg(not(feature = "audio_output"))]
+pub(crate) fn run(args: &ListenArgs, _config: &Config) -> Result<()> {
+    if args.listen.is_some() {
+        bail!("this build has no sound output; rebuild with the `audio_output` feature");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn squelch_is_off_or_a_level_in_range() {
+        assert!(parse_squelch("off").expect("off").is_none());
+        assert!(parse_squelch("OFF").expect("off").is_none());
+        assert_eq!(
+            parse_squelch("-45").expect("level").map(Squelch::db),
+            Some(-45.0)
+        );
+        assert!(parse_squelch("5").is_err());
+        assert!(parse_squelch("loud").is_err());
+    }
+
+    #[test]
+    fn frequencies_and_widths_are_checked() {
+        assert_eq!(frequency_from_mhz(100.1).expect("ok").hz(), 100_100_000);
+        assert!(frequency_from_mhz(0.0).is_err());
+        assert!(frequency_from_mhz(-3.0).is_err());
+        assert!(frequency_from_mhz(f64::NAN).is_err());
+        assert_eq!(width_from_khz(12.5).expect("ok").hz(), 12_500);
+        assert!(width_from_khz(0.1).is_err());
+    }
+
+    #[test]
+    fn the_config_names_are_understood() {
+        assert_eq!(mode_from_config("fm_w"), Some(DemodMode::FmWide));
+        assert_eq!(mode_from_config("fm_n"), Some(DemodMode::FmNarrow));
+        assert_eq!(mode_from_config("am"), None);
+        assert_eq!(de_emphasis_from_config("50us"), Some(DeEmphasis::Us50));
+        assert_eq!(de_emphasis_from_config("75us"), Some(DeEmphasis::Us75));
+        assert_eq!(de_emphasis_from_config("none"), Some(DeEmphasis::Off));
+        assert_eq!(de_emphasis_from_config("what"), None);
+    }
+}

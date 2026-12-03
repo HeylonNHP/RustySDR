@@ -6,7 +6,7 @@
 //! `docs/DSP_ARCH_DECISIONS.md`, "Threading".
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -94,6 +94,9 @@ struct SharedStats {
     audio_out: AtomicU64,
     audio_dropped: AtomicU64,
     samples_lost: AtomicU64,
+    /// The channel level as `f32` bits; NaN until the first block.
+    level_bits: AtomicU32,
+    squelch_closed: AtomicBool,
 }
 
 /// A change for the worker to apply between blocks.
@@ -139,7 +142,10 @@ impl DemodWorker {
         let demod = settings.build()?;
         let (control, commands) = flume::unbounded();
         let stop = Arc::new(AtomicBool::new(false));
-        let stats = Arc::new(SharedStats::default());
+        let stats = Arc::new(SharedStats {
+            level_bits: AtomicU32::new(f32::NAN.to_bits()),
+            ..SharedStats::default()
+        });
         let thread = std::thread::Builder::new()
             .name("demod".into())
             .spawn({
@@ -205,6 +211,17 @@ impl DemodWorker {
             audio_dropped: self.stats.audio_dropped.load(Ordering::Relaxed),
             samples_lost: self.stats.samples_lost.load(Ordering::Relaxed),
         }
+    }
+
+    /// The channel's level in dB below full scale, once there has been a block to measure.
+    pub fn channel_level_db(&self) -> Option<f32> {
+        let level = f32::from_bits(self.stats.level_bits.load(Ordering::Relaxed));
+        (!level.is_nan()).then_some(level)
+    }
+
+    /// Whether the squelch is passing audio.
+    pub fn squelch_open(&self) -> bool {
+        !self.stats.squelch_closed.load(Ordering::Relaxed)
     }
 
     /// Stop the thread and wait for it. Returns what it did.
@@ -285,6 +302,12 @@ fn run(
         stats.samples_in.fetch_add(read as u64, Ordering::Relaxed);
         output.clear();
         demod.process(&input[..read], &mut output);
+        if let Some(level) = demod.channel_level_db() {
+            stats.level_bits.store(level.to_bits(), Ordering::Relaxed);
+        }
+        stats
+            .squelch_closed
+            .store(!demod.squelch_open(), Ordering::Relaxed);
         let written = audio.push_slice(&output);
         stats
             .audio_out

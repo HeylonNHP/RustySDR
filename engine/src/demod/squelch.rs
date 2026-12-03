@@ -22,6 +22,8 @@ pub struct SquelchGate {
     threshold_db: Option<f32>,
     audio_rate_hz: f32,
     open: bool,
+    /// The channel's level at the last block, whether or not the squelch is on.
+    level_db: Option<f32>,
     /// Samples the level has been below the closing level.
     below_for: f32,
     /// The gain applied now: 0.0 muted, 1.0 passing.
@@ -34,6 +36,7 @@ impl SquelchGate {
             threshold_db: None,
             audio_rate_hz: audio_rate_hz as f32,
             open: true,
+            level_db: None,
             below_for: 0.0,
             gain: 1.0,
         }
@@ -53,14 +56,26 @@ impl SquelchGate {
         self.open
     }
 
+    /// The channel's power at the last block with samples, in dB below full scale. It is the
+    /// number the threshold is compared with.
+    pub fn level_db(&self) -> Option<f32> {
+        self.level_db
+    }
+
     /// Update the gate from the channel's samples and apply it to the audio made from them.
     pub fn process(&mut self, channel: &[Complex32], audio: &mut [f32]) {
+        // Measured whether or not the squelch is on, so it can be set from what is seen.
+        let measured = (!channel.is_empty()).then(|| {
+            let power = channel.iter().map(Complex32::norm_sqr).sum::<f32>() / channel.len() as f32;
+            10.0 * power.max(1e-12).log10()
+        });
+        if measured.is_some() {
+            self.level_db = measured;
+        }
         let Some(threshold_db) = self.threshold_db else {
             return;
         };
-        if !channel.is_empty() {
-            let power = channel.iter().map(Complex32::norm_sqr).sum::<f32>() / channel.len() as f32;
-            let level_db = 10.0 * power.max(1e-12).log10();
+        if let Some(level_db) = measured {
             if level_db >= threshold_db {
                 self.open = true;
                 self.below_for = 0.0;
@@ -175,5 +190,16 @@ mod tests {
         assert!(!gate.is_open());
         gate.set(None);
         assert!(gate.is_open());
+    }
+
+    #[test]
+    fn the_level_is_measured_with_the_squelch_off_and_kept_over_an_empty_block() {
+        let mut gate = SquelchGate::new(RATE);
+        assert_eq!(gate.level_db(), None);
+        run(&mut gate, -33.0, 480);
+        let seen = gate.level_db().expect("a level");
+        assert!((seen + 33.0).abs() < 0.01, "{seen}");
+        gate.process(&[], &mut []);
+        assert_eq!(gate.level_db(), Some(seen));
     }
 }

@@ -127,6 +127,8 @@ fn the_worker_turns_a_live_stream_into_the_tone_without_losing_anything() {
 
     let mut audio = Vec::new();
     collect(&mut audio_out, &mut audio, Duration::from_millis(2_500));
+    let level_db = worker.channel_level_db();
+    assert!(worker.squelch_open());
     let fanout_lost = capture.stop();
     let stats = worker.stop();
     assert_eq!(
@@ -144,6 +146,9 @@ fn the_worker_turns_a_live_stream_into_the_tone_without_losing_anything() {
     let tone = level(settled, 1_000.0);
     assert!((tone - 1.0).abs() < 0.03, "the tone was {tone}");
     assert_eq!(stats.audio_dropped, 0);
+    // The synthetic carrier has amplitude 0.5: -6 dB in its channel.
+    let level = level_db.expect("a level");
+    assert!((level + 6.0).abs() < 0.5, "channel level {level} dB");
     assert!(stats.samples_in > u64::from(RATE_HZ));
 }
 

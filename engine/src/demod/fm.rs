@@ -158,6 +158,12 @@ impl FmDemodulator {
         self.squelch.set(squelch);
     }
 
+    /// The channel's power at the last block, in dB below full scale: the number the squelch
+    /// threshold is compared with.
+    pub fn channel_level_db(&self) -> Option<f32> {
+        self.squelch.level_db()
+    }
+
     /// Whether the squelch is passing audio now.
     pub fn squelch_open(&self) -> bool {
         self.squelch.is_open()

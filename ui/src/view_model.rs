@@ -1,13 +1,35 @@
 //! What the window shows, worked out from the engine's events. Plain Rust, so it is tested
 //! without a window.
 
-use messages::{Command, DeviceId, DeviceInfo, Event, StateSnapshot};
+use messages::{Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, StateSnapshot};
+
+/// The step sizes offered, in hertz (answer BG).
+pub(crate) const STEPS_HZ: [i64; 8] = [
+    1_000, 5_000, 10_000, 12_500, 25_000, 50_000, 100_000, 200_000,
+];
+const NARROW_STEP: usize = 3; // 12.5 kHz
+const WIDE_STEP: usize = 6; // 100 kHz
+
+/// How far the scroll wheel moves for one notch, in the toolkit's logical pixels. A trackpad
+/// sends many smaller amounts, which are added up.
+const NOTCH: f32 = 60.0;
+
+/// Which of the two frequencies is being changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Target {
+    Station,
+    Center,
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct ViewModel {
     devices: Vec<DeviceInfo>,
     state: Option<StateSnapshot>,
     error: Option<String>,
+    /// The step the user chose; until then it suits the mode.
+    chosen_step: Option<usize>,
+    /// Scrolling not yet amounting to a notch, and over which box.
+    scrolled: Option<(Target, f32)>,
 }
 
 impl ViewModel {
@@ -58,12 +80,7 @@ impl ViewModel {
         if state.running {
             return state.active().map_or_else(
                 || "Receiving.".to_owned(),
-                |vfo| {
-                    format!(
-                        "Receiving on {:.3} MHz.",
-                        vfo.settings.frequency.hz() as f64 / 1e6
-                    )
-                },
+                |vfo| format!("Receiving on {} MHz.", format_mhz(vfo.settings.frequency)),
             );
         }
         if self.devices.is_empty() {
@@ -73,6 +90,84 @@ impl ViewModel {
         } else {
             "Ready. Press Start to listen.".to_owned()
         }
+    }
+
+    /// A frequency in megahertz, as shown in its box. Empty until it is known.
+    pub(crate) fn text_of(&self, target: Target) -> String {
+        let Some(state) = &self.state else {
+            return String::new();
+        };
+        let frequency = match target {
+            Target::Station => state.active().map(|vfo| vfo.settings.frequency),
+            Target::Center => Some(state.device.center),
+        };
+        frequency.map(format_mhz).unwrap_or_default()
+    }
+
+    pub(crate) fn step_names() -> Vec<String> {
+        STEPS_HZ
+            .iter()
+            .map(|hz| format!("{} kHz", *hz as f64 / 1e3))
+            .collect()
+    }
+
+    pub(crate) fn step_index(&self) -> usize {
+        self.chosen_step.unwrap_or_else(|| {
+            match self.state.as_ref().and_then(StateSnapshot::active) {
+                Some(vfo) if vfo.settings.mode == DemodMode::FmNarrow => NARROW_STEP,
+                _ => WIDE_STEP,
+            }
+        })
+    }
+
+    pub(crate) fn choose_step(&mut self, index: i32) {
+        if let Ok(index) = usize::try_from(index)
+            && index < STEPS_HZ.len()
+        {
+            self.chosen_step = Some(index);
+        }
+    }
+
+    /// A frequency was typed and Enter pressed.
+    pub(crate) fn submit(&mut self, target: Target, text: &str) -> Option<Command> {
+        let Some(frequency) = parse_mhz(text) else {
+            self.error = Some(format!("\u{201c}{text}\u{201d} is not a frequency in MHz."));
+            return None;
+        };
+        self.error = None;
+        let vfo = self.state.as_ref()?.active_vfo;
+        Some(match target {
+            Target::Station => Command::SetVfoFrequency { vfo, frequency },
+            Target::Center => Command::SetCenterFrequency(frequency),
+        })
+    }
+
+    /// Step up (positive) or down by that many steps.
+    pub(crate) fn step(&mut self, target: Target, steps: i32) -> Option<Command> {
+        let by_hz = i64::from(steps) * STEPS_HZ[self.step_index()];
+        let vfo = self.state.as_ref()?.active_vfo;
+        if by_hz == 0 {
+            return None;
+        }
+        self.error = None;
+        Some(match target {
+            Target::Station => Command::StepVfoFrequency { vfo, by_hz },
+            Target::Center => Command::StepCenterFrequency(by_hz),
+        })
+    }
+
+    /// The scroll wheel moved over a box; away from the user, which is up, is positive.
+    pub(crate) fn scroll(&mut self, target: Target, delta: f32) -> Option<Command> {
+        let so_far = match self.scrolled {
+            // Turning back starts afresh, so the first notch the other way is not eaten.
+            Some((over, amount)) if over == target && amount * delta >= 0.0 => amount,
+            _ => 0.0,
+        };
+        let total = so_far + delta;
+        let notches = (total / NOTCH).trunc();
+        self.scrolled = Some((target, total - notches * NOTCH));
+        // A single event is never more than a few notches.
+        self.step(target, notches.clamp(-100.0, 100.0) as i32)
     }
 
     /// The Start/Stop button was pressed.
@@ -102,8 +197,28 @@ impl ViewModel {
     }
 }
 
+/// Megahertz with at least three decimals, and as many as the frequency needs.
+fn format_mhz(frequency: Frequency) -> String {
+    let mut text = format!("{:.6}", frequency.hz() as f64 / 1e6);
+    let shortest = text.find('.').map_or(text.len(), |point| point + 4);
+    while text.len() > shortest && text.ends_with('0') {
+        text.pop();
+    }
+    text
+}
+
+/// Megahertz as typed; a decimal comma is accepted.
+fn parse_mhz(text: &str) -> Option<Frequency> {
+    let mhz: f64 = text.trim().replace(',', ".").parse().ok()?;
+    // The upper limit only rejects nonsense; the radio says what it can really tune.
+    if !(mhz > 0.0 && mhz <= 1_000_000.0) {
+        return None;
+    }
+    Frequency::from_hz((mhz * 1e6).round() as u64)
+}
+
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use messages::{
         ChannelWidth, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Frequency, Gain,
         SampleRate, VfoId, VfoSettings, VfoState, Volume,
@@ -120,7 +235,7 @@ mod tests {
             .collect()
     }
 
-    fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
+    pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
         let frequency = Frequency::from_hz(102_300_000).expect("frequency");
         StateSnapshot {
             running,
@@ -206,5 +321,101 @@ mod tests {
         model.apply(Event::Error("again".into()));
         model.start_stop();
         assert_eq!(model.error(), "");
+    }
+
+    fn hz(hz: u64) -> Frequency {
+        Frequency::from_hz(hz).expect("frequency")
+    }
+
+    #[test]
+    fn frequencies_are_shown_and_read_in_megahertz() {
+        assert_eq!(format_mhz(hz(102_300_000)), "102.300");
+        assert_eq!(format_mhz(hz(102_312_500)), "102.3125");
+        assert_eq!(format_mhz(hz(94_000_001)), "94.000001");
+        assert_eq!(parse_mhz(" 102.3 "), Some(hz(102_300_000)));
+        assert_eq!(parse_mhz("102,3125"), Some(hz(102_312_500)));
+        for bad in ["", "loud", "-3", "0", "inf", "1e30"] {
+            assert_eq!(parse_mhz(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_boxes_show_the_station_and_the_centre() {
+        let mut shown = state(false, None);
+        shown.device.center = hz(102_044_000);
+        let model = model(1, shown);
+        assert_eq!(model.text_of(Target::Station), "102.300");
+        assert_eq!(model.text_of(Target::Center), "102.044");
+        assert_eq!(ViewModel::default().text_of(Target::Station), "");
+    }
+
+    #[test]
+    fn typing_sends_the_frequency_or_says_it_is_not_one() {
+        let mut model = model(1, state(false, Some("r0")));
+        assert_eq!(
+            model.submit(Target::Station, "94.3"),
+            Some(Command::SetVfoFrequency {
+                vfo: VfoId(0),
+                frequency: hz(94_300_000)
+            })
+        );
+        assert_eq!(
+            model.submit(Target::Center, "94"),
+            Some(Command::SetCenterFrequency(hz(94_000_000)))
+        );
+        assert_eq!(model.submit(Target::Station, "abc"), None);
+        assert!(model.error().contains("abc"));
+        assert!(model.submit(Target::Station, "94.3").is_some());
+        assert_eq!(model.error(), "");
+    }
+
+    #[test]
+    fn the_step_suits_the_mode_until_one_is_chosen() {
+        let mut wide = model(1, state(false, None));
+        assert_eq!(
+            wide.step(Target::Station, 1),
+            Some(Command::StepVfoFrequency {
+                vfo: VfoId(0),
+                by_hz: 100_000
+            })
+        );
+        let mut narrow = state(false, None);
+        narrow.vfos[0].settings.mode = DemodMode::FmNarrow;
+        let mut narrow = model(1, narrow);
+        assert_eq!(
+            narrow.step(Target::Center, -1),
+            Some(Command::StepCenterFrequency(-12_500))
+        );
+        narrow.choose_step(0);
+        assert_eq!(
+            narrow.step(Target::Center, 2),
+            Some(Command::StepCenterFrequency(2_000))
+        );
+        narrow.choose_step(99);
+        assert_eq!(narrow.step_index(), 0);
+        assert_eq!(ViewModel::step_names()[3], "12.5 kHz");
+    }
+
+    #[test]
+    fn scrolling_adds_up_to_notches() {
+        let mut model = model(1, state(false, None));
+        let up = |by_hz| {
+            Some(Command::StepVfoFrequency {
+                vfo: VfoId(0),
+                by_hz,
+            })
+        };
+        assert_eq!(model.scroll(Target::Station, 60.0), up(100_000));
+        assert_eq!(model.scroll(Target::Station, 120.0), up(200_000));
+        // A trackpad: four small amounts make one notch.
+        for _ in 0..3 {
+            assert_eq!(model.scroll(Target::Station, 15.0), None);
+        }
+        assert_eq!(model.scroll(Target::Station, 15.0), up(100_000));
+        // Turning back, or moving to the other box, starts afresh.
+        assert_eq!(model.scroll(Target::Station, 40.0), None);
+        assert_eq!(model.scroll(Target::Station, -60.0), up(-100_000));
+        assert_eq!(model.scroll(Target::Station, 40.0), None);
+        assert_eq!(model.scroll(Target::Center, 40.0), None);
     }
 }

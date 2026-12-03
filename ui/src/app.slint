@@ -1,13 +1,54 @@
-// The main window. It only shows what it is given and says what was pressed; the logic is in
+// The main window. It only shows what it is given and says what was done; the logic is in
 // view_model.rs.
-import { Button, ComboBox, HorizontalBox, VerticalBox } from "std-widgets.slint";
+import { Button, ComboBox, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+
+// A frequency in MHz: type and press Enter, or step with Up, Down or the scroll wheel.
+component FrequencyBox inherits TouchArea {
+    in-out property <string> text <=> edit.text;
+
+    callback submit(string);
+    callback step(int);
+    callback scrolled(float);
+    // The box was left without pressing Enter.
+    callback abandon();
+
+    forward-focus: edit;
+    horizontal-stretch: 1;
+
+    scroll-event(event) => {
+        root.scrolled(event.delta-y / 1px);
+        accept
+    }
+
+    HorizontalLayout {
+        edit := LineEdit {
+            accepted(value) => { root.submit(value); }
+            key-pressed(event) => {
+                if event.text == Key.UpArrow {
+                    root.step(1);
+                    return accept;
+                }
+                if event.text == Key.DownArrow {
+                    root.step(-1);
+                    return accept;
+                }
+                reject
+            }
+            changed has-focus => {
+                if !self.has-focus {
+                    root.abandon();
+                }
+            }
+        }
+    }
+}
 
 export component MainWindow inherits Window {
     title: "RustySDR";
     min-width: 460px;
-    min-height: 200px;
+    min-height: 290px;
     preferred-width: 560px;
-    preferred-height: 240px;
+    preferred-height: 320px;
 
     in-out property <[string]> devices;
     in-out property <int> selected-device: -1;
@@ -15,11 +56,21 @@ export component MainWindow inherits Window {
     in property <bool> can-start;
     in property <string> status;
     in property <string> error;
+    in-out property <string> station-text;
+    in-out property <string> center-text;
+    in property <[string]> steps;
+    in-out property <int> step-index;
 
     callback start-stop();
     callback choose-device(int);
     callback rescan();
     callback dismiss-error();
+    // The first argument is whether it is the centre rather than the station.
+    callback submit-frequency(bool, string);
+    callback step-frequency(bool, int);
+    callback scroll-frequency(bool, float);
+    callback abandon-frequency(bool);
+    callback choose-step(int);
 
     // Start is disabled until the radios have been listed, so it is given the keyboard when it
     // becomes usable.
@@ -35,6 +86,7 @@ export component MainWindow inherits Window {
             padding: 0px;
             Text {
                 text: "Radio";
+                min-width: 90px;
                 vertical-alignment: center;
             }
             ComboBox {
@@ -49,6 +101,54 @@ export component MainWindow inherits Window {
                 enabled: !root.running;
                 clicked => { root.rescan(); }
             }
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            Text {
+                text: "Station MHz";
+                min-width: 90px;
+                vertical-alignment: center;
+            }
+            FrequencyBox {
+                text <=> root.station-text;
+                submit(value) => { root.submit-frequency(false, value); }
+                step(direction) => { root.step-frequency(false, direction); }
+                scrolled(delta) => { root.scroll-frequency(false, delta); }
+                abandon => { root.abandon-frequency(false); }
+            }
+            Text {
+                text: "Step";
+                vertical-alignment: center;
+            }
+            ComboBox {
+                width: 120px;
+                model: root.steps;
+                current-index <=> root.step-index;
+                selected => { root.choose-step(self.current-index); }
+            }
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            Text {
+                text: "Center MHz";
+                min-width: 90px;
+                vertical-alignment: center;
+            }
+            FrequencyBox {
+                text <=> root.center-text;
+                submit(value) => { root.submit-frequency(true, value); }
+                step(direction) => { root.step-frequency(true, direction); }
+                scrolled(delta) => { root.scroll-frequency(true, delta); }
+                abandon => { root.abandon-frequency(true); }
+            }
+        }
+
+        Text {
+            text: "Type a frequency and press Enter, or step with Up, Down or the scroll wheel.";
+            wrap: word-wrap;
+            font-size: 11px;
         }
 
         start-button := Button {

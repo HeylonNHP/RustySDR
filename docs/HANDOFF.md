@@ -1,14 +1,17 @@
 # Where we are up to
 
-Written 2026-12-01, for picking the work up on another PC. [MVP_PLAN.md](MVP_PLAN.md) has the full
+Written 2026-12-01, updated 2026-12-04, for picking the work up on another PC. [MVP_PLAN.md](MVP_PLAN.md) has the full
 detail of each step; this file says what is done, what is next and what to set up. Update it, or
 delete it, as the work moves on.
 
+**Continuing step 7? Read [STEP7_PLAN.md](STEP7_PLAN.md) next:** what is built, what to ask the
+user, and the detail for the parts that are left.
+
 ## State
 
-- Branch `docs/arch-todo-gaps` carries steps 3b and 4 as local commits: nothing from them is pushed
-  and CI has not seen them. Step 3 (fan-out) is commit `5599113` on `master`, pushed; its CI result
-  is unverified — the repository is private, so the GitHub API reports nothing without a token.
+- All work since step 3 is on branch `docs/arch-todo-gaps`, not `master`. The user pushes; check
+  the branch is up to date with GitHub before relying on another machine's copy. The CI results
+  for this branch have not been checked from here.
 - **MVP steps 1, 2, 3, 3b (logging), 4 (FM demodulation), 5 (audio) and 6 (spectrum) are built.** Played with the RTL-SDR on
   2026-12-03, all at volume 1: a mono station (94.3 MHz) and a low-power stereo transmitter with a
   pilot tone (106.6 MHz) sounded clean at `--gain 49.6`; 102.3 MHz was less clean on music, put
@@ -20,11 +23,11 @@ delete it, as the work moves on.
 | Crate | Has |
 |---|---|
 | `messages` | Checked value types, commands, events, state snapshot |
-| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM demodulator and its worker thread. `frontend.rs`: the switchable DC blocker |
+| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM demodulator and its worker thread. `frontend.rs`: the switchable DC blocker. `audio/`, `spectrum/`, `runner.rs` (the receive chain), `tuning.rs`, `controller.rs` (carries out the window's commands) |
 | `settings` | Config loading, saving, migration (used by the program only) |
 | `ui` | The window: `app.slint`, its view model, and the link to the message channels |
 | root (`src/logging.rs`) | The NDJSON file, quiet terminal and the verbosity toggle; see [LOGGING_PLAN.md](LOGGING_PLAN.md) "As built" |
-| root (`src/`) | `main.rs`, and `probe.rs` for `--probe-radio` |
+| root (`src/`) | `main.rs`; `gui.rs` (opens the window); `listen.rs` and `spectrum_view.rs` for `--listen`; `probe.rs` for `--probe-radio` |
 
 ## Setting up the other PC
 
@@ -33,10 +36,12 @@ delete it, as the work moves on.
    Debian, Ubuntu or Raspberry Pi OS. [BUILD.md](BUILD.md) has the full instructions for each
    platform. On Windows the short version is that the radio needs the WinUSB driver, and the
    library needs to be on the linker's search path.
-3. Clone and check:
+3. Clone, switch to the working branch and check:
 
 ```bash
 git clone https://github.com/HeylonNHP/RustySDR.git
+cd RustySDR
+git switch docs/arch-todo-gaps
 ```
 
 ```bash
@@ -61,6 +66,8 @@ Later steps need more system packages: ALSA development files for step 5 (`alsa-
 (`fontconfig`, or `libfontconfig1-dev`).
 
 Config lives outside the repository (`~/.config/RustySDR/` on Linux), so it does not travel with it.
+
+For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 ## Remaining steps
 
@@ -144,15 +151,14 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 - One build warning is expected: `package.homepage` in `Cargo.toml` is redundant.
 - Duplicate crate versions are allowed since `slint` was added.
 - [TOOLING_PLAN.md](TOOLING_PLAN.md) holds a copy of the CI workflow. Change both together.
-- Before calling a change done, run the gates in [CLAUDE.md](../CLAUDE.md) §2. `cargo deny`,
-  `typos` and `lychee` have only been run by CI.
-- The CI result for the last two commits has not been seen. The repository is private, so the
-  GitHub API reports nothing without a token, and `gh` is not installed here. Check the Actions
-  page before assuming they passed.
+- Before calling a change done, run the gates in [CLAUDE.md](../CLAUDE.md) §2, and also clippy
+  and test with `--no-default-features`. The script is at the end of [STEP7_PLAN.md](STEP7_PLAN.md).
+- CI results for this branch have not been seen: the repository is private and `gh` is not
+  installed on the first PC. Check the Actions page before assuming they passed.
 
 ## How we have been working
 
 - Decisions are asked as short plain-English questions with a suggested answer, limited to what the
   MVP needs, and the answers are recorded in `docs/`.
-- Work is committed and pushed when asked.
+- Each tested piece is committed without asking. Nothing is pushed unless the user asks.
 - Notes Claude Code saved on the first PC do not travel; this file and `docs/` are the record.

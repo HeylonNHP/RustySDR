@@ -26,6 +26,7 @@ designed and documented; implementation is in progress.
 | [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) | Settled decisions: threading, buffering, VFOs, minimum spec, MVP scope |
 | [`HANDOFF.md`](./docs/HANDOFF.md) | Where the work is up to, and setup on a new machine |
 | [`MVP_PLAN.md`](./docs/MVP_PLAN.md) | Draft build order for the first working version |
+| [`STEP7_PLAN.md`](./docs/STEP7_PLAN.md) | The window: what is built and the detail for what is left |
 | [`BUILD.md`](./docs/BUILD.md) | Build instructions, per platform |
 | [`CLAUDE.md`](./CLAUDE.md) | Coding conventions, build/test/lint gate, dependency policy, anti-patterns |
 

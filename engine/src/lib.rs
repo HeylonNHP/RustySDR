@@ -7,3 +7,4 @@ pub mod dsp;
 pub mod fanout;
 pub mod frontend;
 pub mod runner;
+pub mod spectrum;

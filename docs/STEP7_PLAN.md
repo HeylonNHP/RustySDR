@@ -4,6 +4,9 @@ Written 2026-12-04 so the work can continue on another PC. [HANDOFF.md](HANDOFF.
 setup, [MVP_PLAN.md](MVP_PLAN.md) the build order, and
 [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md) every decision so far ("Step 7 decisions" onwards).
 
+**On Windows:** set up the radio library as in [BUILD.md](BUILD.md#windows) first. The window and
+the sound output have not been tried there, and the gate script at the end needs Git Bash.
+
 In this file, **Decided** means the user has answered. **Proposed** is an implementation idea that
 nobody has approved or tried. **Ask** is a question to put to the user before that part starts.
 

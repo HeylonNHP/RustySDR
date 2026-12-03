@@ -100,6 +100,8 @@ struct Running {
     /// What has been logged so far, so only news is logged.
     underruns: u64,
     samples_lost: u64,
+    underrun_reports: u32,
+    loss_reports: u32,
 }
 
 struct Controller<B> {
@@ -241,6 +243,8 @@ impl<B: Backend> Controller<B> {
             session,
             underruns: 0,
             samples_lost: 0,
+            underrun_reports: 0,
+            loss_reports: 0,
         })
     }
 
@@ -268,21 +272,49 @@ impl<B: Backend> Controller<B> {
         };
         let status = running.session.status();
         let underruns = running.sound.underruns();
+        // A few are warnings; after that it is a steady fault, so say less (CLAUDE.md 4.3).
         if underruns > running.underruns {
-            tracing::warn!(
-                event = "audio_underrun",
-                underruns,
-                "the sound ran out of audio"
-            );
+            match news(&mut running.underrun_reports, underruns, running.underruns) {
+                Some(News::Warn) => {
+                    tracing::warn!(
+                        event = "audio_underrun",
+                        underruns,
+                        "the sound ran out of audio"
+                    );
+                },
+                Some(News::Info) => {
+                    tracing::info!(
+                        event = "audio_underrun",
+                        underruns,
+                        "still running out of audio"
+                    );
+                },
+                None => {},
+            }
             running.underruns = underruns;
         }
-        if status.samples_lost > running.samples_lost {
-            tracing::warn!(
-                event = "samples_lost",
-                samples_lost = status.samples_lost,
-                "the demodulator is not keeping up with the radio",
-            );
-            running.samples_lost = status.samples_lost;
+        let samples_lost = status.samples_lost;
+        if samples_lost > running.samples_lost {
+            // Counted in samples, so a "step" is about a second of them.
+            let step = u64::from(self.defaults.listen.sample_rate.hz());
+            match news(
+                &mut running.loss_reports,
+                samples_lost / step * NEWS_EVERY,
+                running.samples_lost / step * NEWS_EVERY,
+            ) {
+                Some(News::Warn) => tracing::warn!(
+                    event = "samples_lost",
+                    samples_lost,
+                    "the demodulator is not keeping up with the radio",
+                ),
+                Some(News::Info) => tracing::info!(
+                    event = "samples_lost",
+                    samples_lost,
+                    "the demodulator is still not keeping up",
+                ),
+                None => {},
+            }
+            running.samples_lost = samples_lost;
         }
         if !status.capture_running {
             if !self.stop() {
@@ -323,6 +355,29 @@ impl<B: Backend> Controller<B> {
     }
 }
 
+/// How many new faults are logged as warnings before they count as a steady state.
+const NEWS_WARNINGS: u32 = 5;
+/// After that, one line each time the count passes a multiple of this.
+const NEWS_EVERY: u64 = 50;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum News {
+    Warn,
+    Info,
+}
+
+/// Whether a count that has just risen from `before` to `now` is worth a log line.
+fn news(reports: &mut u32, now: u64, before: u64) -> Option<News> {
+    if *reports < NEWS_WARNINGS {
+        *reports += 1;
+        Some(News::Warn)
+    } else if now / NEWS_EVERY > before / NEWS_EVERY {
+        Some(News::Info)
+    } else {
+        None
+    }
+}
+
 /// A radio error in plain words, with what to do about it.
 fn device_message(error: &DeviceError) -> String {
     match error {
@@ -344,5 +399,20 @@ fn device_message(error: &DeviceError) -> String {
         | DeviceError::Control { .. }
         | DeviceError::Unsupported(_)
         | DeviceError::Io(_) => format!("The radio reported a problem: {error}."),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_steady_fault_is_logged_less_and_less() {
+        let mut reports = 0;
+        let lines: Vec<_> = (1..=500_u64)
+            .filter_map(|count| news(&mut reports, count, count - 1))
+            .collect();
+        assert_eq!(lines.iter().filter(|n| **n == News::Warn).count(), 5);
+        assert_eq!(lines.iter().filter(|n| **n == News::Info).count(), 10);
     }
 }

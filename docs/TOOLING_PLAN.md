@@ -979,9 +979,10 @@ jobs:
             . -> target
           cache-on-failure: "true"
 
-      # engine's `rtlsdr` feature, on by default, links against librtlsdr.
-      - name: Install librtlsdr
-        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev
+      # engine's `rtlsdr` feature, on by default, links against librtlsdr, and its
+      # `audio_output` feature, also on by default, needs the ALSA headers.
+      - name: Install librtlsdr and the ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev
 
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
@@ -1072,10 +1073,11 @@ jobs:
             . -> target
           cache-on-failure: "true"
 
-      # engine's `rtlsdr` feature, on by default, links against librtlsdr.
-      - name: Install librtlsdr
+      # engine's `rtlsdr` feature, on by default, links against librtlsdr, and its
+      # `audio_output` feature, also on by default, needs the ALSA headers.
+      - name: Install librtlsdr and the ALSA headers
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev
 
       # --workspace covers every crate, not only the default members.
       - run: cargo test --workspace --all-targets ${{ matrix.features }}
@@ -1108,9 +1110,10 @@ jobs:
             . -> target
           cache-on-failure: "true"
 
-      # engine's `rtlsdr` feature, on by default, links against librtlsdr.
-      - name: Install librtlsdr
-        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev
+      # engine's `rtlsdr` feature, on by default, links against librtlsdr, and its
+      # `audio_output` feature, also on by default, needs the ALSA headers.
+      - name: Install librtlsdr and the ALSA headers
+        run: sudo apt-get update && sudo apt-get install -y librtlsdr-dev libasound2-dev
 
       - run: cargo build --workspace --all-targets
 

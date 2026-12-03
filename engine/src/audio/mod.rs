@@ -1,0 +1,268 @@
+//! Audio output: plays the demodulator's audio on the sound device.
+//!
+//! [`Playback`] is what the sound device's callback runs. It only pops samples from the ring the
+//! demodulation worker fills, applies the volume and copies them out. It never allocates, locks,
+//! logs or waits, and it never panics: if the ring is empty it plays silence and counts an
+//! underrun, which another thread reads through [`AudioControl`] and reports. See
+//! `docs/AUDIO_PLAN.md` section 8.3.
+//!
+//! [`Playback`] has no dependency on the sound library, so its rules are tested without a device.
+//! The device itself is in [`device`], behind the `audio_output` feature.
+
+#[cfg(feature = "audio_output")]
+pub mod device;
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+
+use messages::Volume;
+use ringbuf::HeapCons;
+use ringbuf::traits::Consumer as _;
+
+/// How long the volume takes to follow a change, in seconds. A step would click.
+const GAIN_SMOOTHING_S: f32 = 0.01;
+
+/// Shared between the callback and the threads that control and watch it.
+#[derive(Debug, Default)]
+struct Shared {
+    volume_bits: AtomicU32,
+    muted: AtomicBool,
+    underruns: AtomicU64,
+    frames_played: AtomicU64,
+}
+
+/// Changes the volume and mute of a [`Playback`], and reads what it has counted.
+#[derive(Debug, Clone)]
+pub struct AudioControl {
+    shared: Arc<Shared>,
+}
+
+impl AudioControl {
+    pub fn set_volume(&self, volume: Volume) {
+        self.shared
+            .volume_bits
+            .store(volume.level().to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        self.shared.muted.store(muted, Ordering::Relaxed);
+    }
+
+    /// Callbacks that found the ring short of audio since playback began. Starting up, before
+    /// the first audio arrives, is not counted.
+    pub fn underruns(&self) -> u64 {
+        self.shared.underruns.load(Ordering::Relaxed)
+    }
+
+    /// Frames handed to the sound device, silent or not.
+    pub fn frames_played(&self) -> u64 {
+        self.shared.frames_played.load(Ordering::Relaxed)
+    }
+}
+
+/// The sound device's side: turns the ring into frames.
+pub struct Playback {
+    ring: HeapCons<f32>,
+    shared: Arc<Shared>,
+    /// The gain now, moving toward the target.
+    gain: f32,
+    /// How far the gain moves toward the target on each frame.
+    smoothing: f32,
+    /// Whether any audio has arrived yet.
+    started: bool,
+}
+
+impl std::fmt::Debug for Playback {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Playback")
+            .field("gain", &self.gain)
+            .field("started", &self.started)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Playback {
+    /// `rate_hz` is the rate of the ring and of the sound device.
+    pub fn new(
+        ring: HeapCons<f32>,
+        rate_hz: u32,
+        volume: Volume,
+        muted: bool,
+    ) -> (Self, AudioControl) {
+        let shared = Arc::new(Shared::default());
+        let control = AudioControl {
+            shared: Arc::clone(&shared),
+        };
+        control.set_volume(volume);
+        control.set_muted(muted);
+        let playback = Self {
+            ring,
+            gain: target_gain(volume.level(), muted),
+            smoothing: 1.0 - (-1.0 / (GAIN_SMOOTHING_S * rate_hz as f32)).exp(),
+            shared,
+            started: false,
+        };
+        (playback, control)
+    }
+
+    /// Produce `frames` mono samples, calling `emit` once for each, in order. The device's
+    /// callback copies each into every channel of a frame.
+    pub fn fill_frames(&mut self, frames: usize, mut emit: impl FnMut(f32)) {
+        let target = target_gain(
+            f32::from_bits(self.shared.volume_bits.load(Ordering::Relaxed)),
+            self.shared.muted.load(Ordering::Relaxed),
+        );
+        let mut starved = false;
+        for _ in 0..frames {
+            let sample = match self.ring.try_pop() {
+                Some(sample) => {
+                    self.started = true;
+                    sample
+                },
+                None => {
+                    starved = true;
+                    0.0
+                },
+            };
+            self.gain += (target - self.gain) * self.smoothing;
+            // A bad sample must not reach the speakers: NaN or a spike would be a loud pop.
+            let sample = if sample.is_finite() {
+                sample.clamp(-1.0, 1.0)
+            } else {
+                0.0
+            };
+            emit(sample * self.gain);
+        }
+        self.shared
+            .frames_played
+            .fetch_add(frames as u64, Ordering::Relaxed);
+        if starved && self.started {
+            self.shared.underruns.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+}
+
+/// The gain for a volume: a square, so the control follows loudness more closely than a straight
+/// line does. Muted is silence.
+fn target_gain(volume: f32, muted: bool) -> f32 {
+    if muted || !volume.is_finite() {
+        0.0
+    } else {
+        volume.clamp(0.0, 1.0).powi(2)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ringbuf::traits::{Producer as _, Split};
+    use ringbuf::{HeapProd, HeapRb};
+
+    use super::*;
+
+    const RATE: u32 = 48_000;
+
+    fn volume(level: f32) -> Volume {
+        Volume::new(level).expect("volume")
+    }
+
+    fn playback(level: f32, muted: bool) -> (HeapProd<f32>, Playback, AudioControl) {
+        let (producer, consumer) = HeapRb::<f32>::new(10_000).split();
+        let (playback, control) = Playback::new(consumer, RATE, volume(level), muted);
+        (producer, playback, control)
+    }
+
+    fn pull(playback: &mut Playback, frames: usize) -> Vec<f32> {
+        let mut out = Vec::new();
+        playback.fill_frames(frames, |sample| out.push(sample));
+        out
+    }
+
+    #[test]
+    fn samples_come_out_in_order_at_full_volume() {
+        let (mut producer, mut playback, control) = playback(1.0, false);
+        producer.push_slice(&[0.1, 0.2, 0.3, 0.4]);
+        let out = pull(&mut playback, 4);
+        for (got, want) in out.iter().zip([0.1, 0.2, 0.3, 0.4]) {
+            assert!((got - want).abs() < 1e-6, "{out:?}");
+        }
+        assert_eq!(control.frames_played(), 4);
+        assert_eq!(control.underruns(), 0);
+    }
+
+    #[test]
+    fn an_empty_ring_plays_silence_and_counts_one_underrun_per_callback() {
+        let (mut producer, mut playback, control) = playback(1.0, false);
+        // Before the first audio arrives, silence is not an underrun.
+        assert_eq!(pull(&mut playback, 100), vec![0.0; 100]);
+        assert_eq!(control.underruns(), 0);
+
+        producer.push_slice(&[0.5; 10]);
+        let out = pull(&mut playback, 50);
+        assert_eq!(out.len(), 50);
+        assert!(out[..10].iter().all(|s| *s > 0.4));
+        assert!(out[10..].iter().all(|s| s.abs() < 1e-6));
+        assert_eq!(control.underruns(), 1);
+        pull(&mut playback, 50);
+        assert_eq!(control.underruns(), 2);
+        // A callback that is fully served adds none.
+        producer.push_slice(&[0.5; 50]);
+        pull(&mut playback, 50);
+        assert_eq!(control.underruns(), 2);
+    }
+
+    #[test]
+    fn volume_is_a_square_and_follows_without_a_step() {
+        let (mut producer, mut playback, control) = playback(1.0, false);
+        producer.push_slice(&vec![1.0; 5_000]);
+        pull(&mut playback, 100);
+        control.set_volume(volume(0.5));
+        let out = pull(&mut playback, 4_000);
+        // Settles at 0.5 squared.
+        assert!((out[3_999] - 0.25).abs() < 0.001, "{}", out[3_999]);
+        // Smoothly: no step bigger than a small fraction of the change.
+        let biggest = out
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0_f32, f32::max);
+        assert!(biggest < 0.005, "step of {biggest}");
+    }
+
+    #[test]
+    fn mute_fades_to_silence_and_back() {
+        let (mut producer, mut playback, control) = playback(1.0, false);
+        producer.push_slice(&vec![1.0; 9_000]);
+        control.set_muted(true);
+        let out = pull(&mut playback, 4_000);
+        assert!(
+            out[0] > 0.9,
+            "the first sample is still near full: {}",
+            out[0]
+        );
+        assert!(out[3_999].abs() < 0.001, "muted: {}", out[3_999]);
+        control.set_muted(false);
+        let out = pull(&mut playback, 4_000);
+        assert!(out[3_999] > 0.99, "unmuted: {}", out[3_999]);
+        assert_eq!(control.underruns(), 0);
+    }
+
+    #[test]
+    fn starting_muted_or_at_a_volume_does_not_fade_in_from_nothing() {
+        let (mut producer, mut playback, _control) = playback(0.5, false);
+        producer.push_slice(&[1.0; 10]);
+        let out = pull(&mut playback, 10);
+        assert!((out[0] - 0.25).abs() < 1e-3, "{}", out[0]);
+        let (mut producer, mut playback, _control) = self::playback(1.0, true);
+        producer.push_slice(&[1.0; 10]);
+        assert!(pull(&mut playback, 10).iter().all(|s| s.abs() < 1e-6));
+    }
+
+    #[test]
+    fn bad_samples_are_silenced_or_limited() {
+        let (mut producer, mut playback, _control) = playback(1.0, false);
+        producer.push_slice(&[f32::NAN, f32::INFINITY, 7.0, -7.0, 0.5]);
+        let out = pull(&mut playback, 5);
+        assert!(out[0].abs() < 1e-6 && out[1].abs() < 1e-6);
+        assert!((out[2] - 1.0).abs() < 1e-6 && (out[3] + 1.0).abs() < 1e-6);
+        assert!((out[4] - 0.5).abs() < 1e-6);
+    }
+}

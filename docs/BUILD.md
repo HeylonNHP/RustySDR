@@ -22,6 +22,8 @@ release build, and `cargo deny`.
 | `librtlsdr` and its import library | Radio support. It is the `rtlsdr` feature, on by default. |
 | Zadig | Installs the WinUSB driver the radio needs. |
 
+Sound output is the `audio_output` feature, on by default. Windows needs nothing extra for it. On Linux it needs the ALSA development files: `alsa-lib` on Arch, `libasound2-dev` on Debian, Ubuntu or Raspberry Pi OS. Build with `--no-default-features` on a machine without them.
+
 Check what is already there:
 
 ```powershell

@@ -364,8 +364,9 @@ Code: `engine/src/audio/` (the callback logic and, behind `audio_output`, the `c
 | Radio centre | An eighth of the sample rate below the station. | Keeps the station clear of the receiver's DC spike. |
 | Volume at `--listen` | 0.3 unless `--volume` is given. The config's `default_volume` (0.8) is not used yet. | An empty channel is loud until the squelch is tuned on a real receiver. |
 
-**Not yet done:** a real station on a real radio (only the synthetic station and a tone have been
-heard); the squelch threshold has not been tuned against a real receiver's noise floor; the
+**Tried:** a real FM station on an RTL-SDR played, 2026-12-03, quietly at volume 0.3.
+
+**Not yet done:** the squelch threshold has not been tuned against a real receiver's noise floor; the
 config's `audio_output_device` is not read (answer AU: system default only).
 
 ## Front-end corrections (2026-12-02)

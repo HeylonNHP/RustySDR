@@ -9,8 +9,9 @@ delete it, as the work moves on.
 - Branch `docs/arch-todo-gaps` carries steps 3b and 4 as local commits: nothing from them is pushed
   and CI has not seen them. Step 3 (fan-out) is commit `5599113` on `master`, pushed; its CI result
   is unverified — the repository is private, so the GitHub API reports nothing without a token.
-- **MVP steps 1, 2, 3, 3b (logging), 4 (FM demodulation) and 5 (audio) are built.** Step 5's "a real
-  station plays cleanly" has not been tried: no radio was available, only the synthetic station.
+- **MVP steps 1, 2, 3, 3b (logging), 4 (FM demodulation) and 5 (audio) are built.** A real FM station (102.3 MHz)
+  played with the RTL-SDR on 2026-12-03: music was heard, quietly at the default volume of 0.3.
+  Not yet checked: how clean it is over time, squelch levels, Windows and the Pi.
 - The program loads the config, logs a startup line and can check a radio. There is no audio or GUI
   yet.
 

@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate};
+use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
 use num_complex::Complex32;
 use ringbuf::traits::{Producer as _, Split};
 use ringbuf::{CreateError, HeapCons, HeapProd, HeapRb};
@@ -31,25 +31,32 @@ const IDLE: Duration = Duration::from_millis(1);
 const DROP_REPORT_BLOCKS: u64 = 64;
 
 /// What the worker listens to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DemodSettings {
     pub sample_rate: SampleRate,
     pub mode: DemodMode,
     pub width: ChannelWidth,
     pub de_emphasis: DeEmphasis,
+    /// `None` is off.
+    pub squelch: Option<Squelch>,
+    /// The rate of the audio ring: the sound device's rate.
+    pub output_rate_hz: u32,
     /// How far the channel sits above the radio's centre frequency, in hertz.
     pub offset_hz: i64,
 }
 
 impl DemodSettings {
     fn build(self) -> Result<FmDemodulator, DemodError> {
-        FmDemodulator::new(
+        let mut demod = FmDemodulator::with_output_rate(
             self.sample_rate,
             self.mode,
             self.width,
             self.de_emphasis,
             self.offset_hz,
-        )
+            self.output_rate_hz,
+        )?;
+        demod.set_squelch(self.squelch);
+        Ok(demod)
     }
 }
 
@@ -90,6 +97,7 @@ struct SharedStats {
 enum Control {
     Offset(i64),
     DeEmphasis(DeEmphasis),
+    Squelch(Option<Squelch>),
     /// A demodulator built elsewhere, so the worker thread never plans filters.
     Replace(Box<FmDemodulator>),
 }
@@ -172,6 +180,12 @@ impl DemodWorker {
         self.send(Control::DeEmphasis(de_emphasis));
     }
 
+    /// Change the squelch, without a gap.
+    pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
+        self.settings.squelch = squelch;
+        self.send(Control::Squelch(squelch));
+    }
+
     /// Change anything, by building a new chain. The audio has a short gap while the new
     /// filters fill.
     pub fn reconfigure(&mut self, settings: DemodSettings) -> Result<(), DemodError> {
@@ -252,6 +266,7 @@ fn run(
                     }
                 },
                 Control::DeEmphasis(de_emphasis) => demod.set_de_emphasis(de_emphasis),
+                Control::Squelch(squelch) => demod.set_squelch(squelch),
                 Control::Replace(new) => demod = *new,
             }
         }

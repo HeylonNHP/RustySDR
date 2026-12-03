@@ -35,3 +35,8 @@ doc-valid-idents = ["AGPL", "GPL", "SoapySDR", "RTL-SDR", "HackRF", "cpal", "rub
 disallowed-methods = [
     { path = "std::mem::forget", reason = "leaks the allocation instead of dropping it" },
 ]
+
+# Duplicate crate versions are rejected (`multiple_crate_versions`), except these, which come in
+# only through `cpal`'s Android (`ndk`, `jni`, `num_enum`) and Windows (`windows-*` macros)
+# dependencies and are not built for Linux. Revisit when `cpal` or `ndk` update.
+allowed-duplicate-crates = ["jni-sys", "syn", "thiserror", "thiserror-impl"]

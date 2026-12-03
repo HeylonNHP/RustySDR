@@ -6,6 +6,7 @@ use thiserror::Error;
 use crate::dsp::DspError;
 
 pub mod fm;
+pub mod squelch;
 pub mod worker;
 
 /// The rate of the audio every demodulator produces.

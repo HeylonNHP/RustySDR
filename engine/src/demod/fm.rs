@@ -1,8 +1,9 @@
 //! FM demodulation: shift to the VFO, filter and decimate, discriminate, resample, de-emphasise.
 
-use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate};
+use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
 use num_complex::Complex32;
 
+use super::squelch::SquelchGate;
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates};
 use crate::dsp::decimate::Decimator;
 use crate::dsp::deemphasis::Deemphasis;
@@ -33,12 +34,14 @@ const CHANNEL_TRANSITION: f64 = 0.15;
 pub struct FmDemodulator {
     rate_hz: u32,
     width_hz: u32,
+    output_rate_hz: u32,
     mixer: Mixer,
     decimator: Option<Decimator>,
     channel: OverlapAdd,
     discriminator: Discriminator,
     resampler: Resampler,
     deemphasis: Deemphasis,
+    squelch: SquelchGate,
     shifted: Vec<Complex32>,
     decimated: Vec<Complex32>,
     filtered: Vec<Complex32>,
@@ -46,7 +49,7 @@ pub struct FmDemodulator {
 }
 
 impl FmDemodulator {
-    /// Build the chain for one channel.
+    /// Build the chain for one channel, with audio at [`AUDIO_RATE_HZ`].
     ///
     /// `offset_hz` is how far the channel sits above the radio's centre frequency.
     pub fn new(
@@ -55,6 +58,26 @@ impl FmDemodulator {
         width: ChannelWidth,
         de_emphasis: DeEmphasis,
         offset_hz: i64,
+    ) -> Result<Self, DemodError> {
+        Self::with_output_rate(
+            sample_rate,
+            mode,
+            width,
+            de_emphasis,
+            offset_hz,
+            AUDIO_RATE_HZ,
+        )
+    }
+
+    /// Build the chain with audio at `output_rate_hz`, the rate of the sound device, so no later
+    /// stage has to resample. The audio filter is held below the output's Nyquist frequency.
+    pub fn with_output_rate(
+        sample_rate: SampleRate,
+        mode: DemodMode,
+        width: ChannelWidth,
+        de_emphasis: DeEmphasis,
+        offset_hz: i64,
+        output_rate_hz: u32,
     ) -> Result<Self, DemodError> {
         let rate_hz = sample_rate.hz();
         let width_hz = f64::from(width.hz());
@@ -83,6 +106,7 @@ impl FmDemodulator {
             intermediate_hz,
             STOPBAND_DB,
         ));
+        let nyquist_hz = f64::from(output_rate_hz) / 2.0;
         let (audio_hz, audio_stop_hz) = match mode {
             DemodMode::FmWide => (WIDE_AUDIO_HZ, AUDIO_STOP_HZ),
             DemodMode::FmNarrow => {
@@ -90,21 +114,26 @@ impl FmDemodulator {
                 (pass, (pass * NARROW_STOP_RATIO).min(AUDIO_STOP_HZ))
             },
         };
+        // A low output rate cannot hold the full audio band: keep a margin below its Nyquist.
+        let audio_stop_hz = audio_stop_hz.min(nyquist_hz * 0.95);
+        let audio_hz = audio_hz.min(audio_stop_hz * 0.8);
         let resampler = Resampler::new(
             rates.intermediate_hz,
-            AUDIO_RATE_HZ,
+            output_rate_hz,
             audio_hz,
             audio_stop_hz,
         )?;
         Ok(Self {
             rate_hz,
             width_hz: width.hz(),
+            output_rate_hz,
             mixer: Mixer::new(f64::from(rate_hz), offset_hz as f64),
             decimator,
             channel,
             discriminator: Discriminator::new(intermediate_hz, peak_deviation_hz(mode, width)),
             resampler,
-            deemphasis: Deemphasis::new(de_emphasis, f64::from(AUDIO_RATE_HZ)),
+            deemphasis: Deemphasis::new(de_emphasis, f64::from(output_rate_hz)),
+            squelch: SquelchGate::new(output_rate_hz),
             shifted: Vec::new(),
             decimated: Vec::new(),
             filtered: Vec::new(),
@@ -121,12 +150,22 @@ impl FmDemodulator {
 
     /// Change the de-emphasis. The filter starts again from silence.
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
-        self.deemphasis = Deemphasis::new(de_emphasis, f64::from(AUDIO_RATE_HZ));
+        self.deemphasis = Deemphasis::new(de_emphasis, f64::from(self.output_rate_hz));
+    }
+
+    /// Set the squelch, or `None` for off. It takes effect on the next block.
+    pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
+        self.squelch.set(squelch);
+    }
+
+    /// Whether the squelch is passing audio now.
+    pub fn squelch_open(&self) -> bool {
+        self.squelch.is_open()
     }
 
     /// Demodulate a block and append the audio to `audio`.
     ///
-    /// Audio is at [`AUDIO_RATE_HZ`], and 1.0 is a swing of the full peak deviation. A little
+    /// Audio is at the output rate ([`AUDIO_RATE_HZ`] unless built with another), and 1.0 is a swing of the full peak deviation. A little
     /// arrives late: the filters hold back some samples, so a short block can give no audio.
     pub fn process(&mut self, input: &[Complex32], audio: &mut Vec<f32>) {
         self.shifted.clear();
@@ -151,6 +190,7 @@ impl FmDemodulator {
         let start = audio.len();
         self.resampler.process(&self.baseband, audio);
         self.deemphasis.process(&mut audio[start..]);
+        self.squelch.process(&self.filtered, &mut audio[start..]);
     }
 }
 

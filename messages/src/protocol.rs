@@ -1,8 +1,8 @@
 //! What crosses between the user interface and the engine.
 
 use crate::domain::{
-    ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, VfoId,
-    Volume,
+    ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch,
+    VfoId, Volume,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -24,6 +24,8 @@ pub struct VfoSettings {
     pub mode: DemodMode,
     pub channel_width: ChannelWidth,
     pub de_emphasis: DeEmphasis,
+    /// `None` is off: the audio is never muted for a weak signal.
+    pub squelch: Option<Squelch>,
     pub volume: Volume,
     pub muted: bool,
 }
@@ -68,12 +70,34 @@ pub enum Command {
     SetTunerAgc(bool),
     SetRtlAgc(bool),
     SetDcBlock(bool),
-    SetVfoFrequency { vfo: VfoId, frequency: Frequency },
-    SetMode { vfo: VfoId, mode: DemodMode },
-    SetChannelWidth { vfo: VfoId, width: ChannelWidth },
-    SetDeEmphasis { vfo: VfoId, de_emphasis: DeEmphasis },
-    SetVolume { vfo: VfoId, volume: Volume },
-    SetMuted { vfo: VfoId, muted: bool },
+    SetVfoFrequency {
+        vfo: VfoId,
+        frequency: Frequency,
+    },
+    SetMode {
+        vfo: VfoId,
+        mode: DemodMode,
+    },
+    SetChannelWidth {
+        vfo: VfoId,
+        width: ChannelWidth,
+    },
+    SetDeEmphasis {
+        vfo: VfoId,
+        de_emphasis: DeEmphasis,
+    },
+    SetSquelch {
+        vfo: VfoId,
+        squelch: Option<Squelch>,
+    },
+    SetVolume {
+        vfo: VfoId,
+        volume: Volume,
+    },
+    SetMuted {
+        vfo: VfoId,
+        muted: bool,
+    },
     SetFrameRate(FrameRate),
 }
 
@@ -109,6 +133,7 @@ mod tests {
                 mode: DemodMode::FmWide,
                 channel_width: ChannelWidth::WIDE_200_KHZ,
                 de_emphasis: DeEmphasis::Us50,
+                squelch: None,
                 volume: Volume::new(0.8).unwrap(),
                 muted: false,
             },

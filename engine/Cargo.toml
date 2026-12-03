@@ -16,8 +16,13 @@ thiserror = "2.0"
 tracing.workspace = true
 ringbuf.workspace = true
 flume.workspace = true
+# Audio output. Needs the ALSA development files on Linux. Apache-2.0.
+cpal = { version = "0.18.2", optional = true }
 
 [features]
+default = ["audio_output"]
+# Play the demodulated audio. Off for builds on machines with no sound libraries.
+audio_output = ["dep:cpal"]
 # Real RTL-SDR radios. Needs `librtlsdr` installed to link.
 rtlsdr = []
 

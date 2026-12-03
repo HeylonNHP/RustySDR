@@ -6,7 +6,7 @@ use std::ops::ControlFlow;
 use engine::demod::{AUDIO_RATE_HZ, fm::FmDemodulator, peak_deviation_hz};
 use engine::device::{BLOCK_SAMPLES, OpenRadio, synthetic};
 use engine::frontend::FrontEnd;
-use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate};
+use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate, Squelch};
 use num_complex::Complex32;
 
 const CENTER_HZ: u64 = 100_000_000;
@@ -486,4 +486,82 @@ fn narrow_fm_audio_is_cut_just_above_its_own_bandwidth() {
     let cut = level(settled(&demodulate(outside, 40)), 8_000.0);
     assert!(kept > 0.5, "the in-band tone was {kept}");
     assert!(cut < 0.02, "the tone above the cut was {cut}");
+}
+
+#[test]
+fn the_squelch_mutes_an_empty_channel_and_passes_a_station() {
+    let case = Case::wide(2_048_000);
+    // A station at amplitude 0.5 is -6 dB; a squelch at -40 dB lets it through.
+    let run = |station_amplitude: f32, squelch_db: Option<f32>| {
+        let mut demod = case.demodulator();
+        demod.set_squelch(squelch_db.and_then(Squelch::from_db));
+        let mut blocks = read_blocks(&mut open(case, 0), 40);
+        for block in &mut blocks {
+            for sample in block.iter_mut() {
+                *sample *= station_amplitude / 0.5;
+            }
+        }
+        add_noise(&mut blocks, 0.0005);
+        let mut audio = Vec::new();
+        for block in &blocks {
+            demod.process(block, &mut audio);
+        }
+        audio
+    };
+    let rms =
+        |audio: &[f32]| (audio.iter().map(|s| s * s).sum::<f32>() / audio.len() as f32).sqrt();
+
+    // Off: noise alone is loud, at about the level of a full-deviation signal.
+    let loud = run(0.0, None);
+    assert!(
+        rms(settled(&loud)) > 0.1,
+        "noise alone was {}",
+        rms(settled(&loud))
+    );
+    // On: the same empty channel is silent once the gate has closed.
+    let quiet = run(0.0, Some(-40.0));
+    let tail = &quiet[quiet.len() - 4_000..];
+    assert!(rms(tail) < 1e-4, "squelched noise was {}", rms(tail));
+    // On with a station: the tone passes at full level.
+    let station = run(0.5, Some(-40.0));
+    assert_tone(settled(&station), 1_000.0, 1.0);
+}
+
+#[test]
+fn audio_can_come_out_at_the_rate_of_the_sound_device() {
+    // 44.1 kHz and 96 kHz: the tone keeps its frequency and level.
+    for output_hz in [44_100_u32, 96_000] {
+        let case = Case::wide(2_048_000);
+        let mut demod = FmDemodulator::with_output_rate(
+            rate(case.rate_hz),
+            case.mode,
+            case.width,
+            case.de_emphasis,
+            0,
+            output_hz,
+        )
+        .expect("demodulator");
+        let mut audio = Vec::new();
+        for block in read_blocks(&mut open(case, 0), 40) {
+            demod.process(&block, &mut audio);
+        }
+        let settled = &audio[audio.len() / 4..];
+        let (mut re, mut im) = (0.0_f64, 0.0_f64);
+        for (n, sample) in settled.iter().enumerate() {
+            let angle = -TAU * 1_000.0 * n as f64 / f64::from(output_hz);
+            re += f64::from(*sample) * angle.cos();
+            im += f64::from(*sample) * angle.sin();
+        }
+        let tone = 2.0 * re.hypot(im) / settled.len() as f64;
+        assert!(
+            (tone - 1.0).abs() < 0.03,
+            "at {output_hz} Hz the tone was {tone}"
+        );
+        // 40 blocks of 32,768 samples at 2.048 MS/s is 0.64 s.
+        let seconds = audio.len() as f64 / f64::from(output_hz);
+        assert!(
+            (seconds - 0.64).abs() < 0.02,
+            "{seconds} s at {output_hz} Hz"
+        );
+    }
 }

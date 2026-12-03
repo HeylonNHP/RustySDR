@@ -88,6 +88,27 @@ impl Volume {
     }
 }
 
+/// The level below which the audio is muted, in decibels relative to full scale of the
+/// channel's signal. Higher is a stricter squelch. "Off" is `None` where one is used.
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
+pub struct Squelch(f32);
+
+impl Squelch {
+    pub const MIN_DB: f32 = -120.0;
+    pub const MAX_DB: f32 = 0.0;
+
+    /// Rejects values outside -120 to 0 dB, including NaN.
+    pub fn from_db(db: f32) -> Option<Self> {
+        (Self::MIN_DB..=Self::MAX_DB)
+            .contains(&db)
+            .then_some(Self(db))
+    }
+
+    pub fn db(self) -> f32 {
+        self.0
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DemodMode {
     FmWide,
@@ -183,6 +204,17 @@ mod tests {
         assert!(FrameRate::new(0).is_none());
         assert_eq!(FrameRate::new(30).map(FrameRate::per_second), Some(30));
         assert!(FrameRate::new(FrameRate::MAX + 1).is_none());
+    }
+
+    #[test]
+    fn squelch_rejects_out_of_range_values() {
+        assert!(Squelch::from_db(-60.0).is_some());
+        assert!(Squelch::from_db(-120.0).is_some());
+        assert!(Squelch::from_db(0.0).is_some());
+        assert!(Squelch::from_db(0.1).is_none());
+        assert!(Squelch::from_db(-120.1).is_none());
+        assert!(Squelch::from_db(f32::NAN).is_none());
+        assert_eq!(Squelch::from_db(-45.5).map(Squelch::db), Some(-45.5));
     }
 
     #[test]

@@ -143,11 +143,11 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 - Whether the two auto-gain switches have a visible effect on the signal.
 - Anything on the Raspberry Pi or the old laptop.
 
-**Found on the Windows PC, not yet fixed**
-
-- Two tests in `engine/tests/runner.rs` fail in debug and pass in release: they assert
-  `samples_lost == 0` while the source is paced in real time, and the debug DSP cannot keep up.
-  CI runs `cargo test` in debug on both operating systems, so this may be red there too.
+**Speed-dependent tests.** Two tests in `engine/tests/runner.rs` failed in debug on the slower
+Windows PC. Reproduced on Linux with a contended core and changed on 2026-12-04: "the demodulator
+loses no samples" and "enough audio within 2 seconds" are now required only in release builds.
+**CI runs tests in debug only, so it no longer checks either**; `cargo test --release` in the
+gates does. Not yet rerun on the Windows PC.
 
 ## Things that will catch you out
 

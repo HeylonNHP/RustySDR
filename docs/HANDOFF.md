@@ -141,10 +141,16 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 **Not yet tried**
 
 - Whether the two auto-gain switches have a visible effect on the signal.
-- The radio on Windows. The setup is written up in [BUILD.md](BUILD.md) and the library links and
-  loads there, but no radio was plugged into the Windows machine, so the WinUSB driver and the
-  streaming have not been tried.
 - Anything on the Raspberry Pi or the old laptop.
+
+**Found on the Windows PC, not yet fixed**
+
+- Clippy fails on Windows only: `cargo clippy --workspace --all-targets -- -D warnings` gives 5
+  errors in `src/logging.rs`, because the verbosity toggle's dead code is only reachable through
+  the Unix `SIGUSR1` handler. CI lints on `ubuntu-latest` only, so it does not see this.
+- Two tests in `engine/tests/runner.rs` fail in debug and pass in release: they assert
+  `samples_lost == 0` while the source is paced in real time, and the debug DSP cannot keep up.
+  CI runs `cargo test` in debug on both operating systems, so this may be red there too.
 
 ## Things that will catch you out
 

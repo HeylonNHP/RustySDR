@@ -116,7 +116,24 @@ build against them fails with `LNK1181: cannot open input file 'rtlsdr.lib'`.
 
 ### Pointing the linker at it
 
-The linker needs to find `rtlsdr.lib`. Two ways, both tested.
+The linker needs to find `rtlsdr.lib`. Three ways, all tested.
+
+**Put it in your own cargo configuration.** This is the best of the three: it survives every new
+terminal, needs no environment variable, and stays out of the repository. The file is
+`%USERPROFILE%\.cargo\config.toml` (the `CARGO_HOME` default):
+
+```toml
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-L", "native=C:/Users/hwhite/rtl-sdr-win"]
+```
+
+Use your own path. The forward slashes matter: `-L native=` wants a Unix-style path.
+
+The `[target.x86_64-pc-windows-msvc]` table keeps the flag off other targets, so it does not
+disturb a cross-compile. The plain `[build]` table works too, but applies to every target.
+
+One trap: an **empty** `RUSTFLAGS` environment variable overrides this and the link fails with
+`LNK1181` again. Do not set `RUSTFLAGS` to an empty string.
 
 **Set `LIB`.** This is the MSVC linker's own search-path variable, and it needs no changes to the
 repository:
@@ -143,8 +160,11 @@ The forward slashes matter: `-L native=` wants a Unix-style path, so the backsla
 `RUSTFLAGS` overrides rather than appends, so if you already set it for something else, include
 the existing value.
 
-Do not put either of these paths in the repository. `.cargo/config.toml` would work, but it would
-put one machine's paths into a file every contributor shares.
+Do not put any of these paths in the repository. A repo-local `.cargo/config.toml` would work,
+but it would put one machine's paths into a file every contributor shares.
+
+The linker also searches the directory the build runs in, so dropping `rtlsdr.lib` in the
+repository root works — but it puts a binary in a shared tree, so do not.
 
 ### Pointing the loader at it
 
@@ -165,6 +185,9 @@ Copy-Item $env:USERPROFILE\rtl-sdr-win\rtlsdr.dll .\target\release\
 ```powershell
 $env:PATH = "$env:USERPROFILE\rtl-sdr-win;" + $env:PATH
 ```
+
+To make it permanent, add the folder to `PATH` in the Windows environment-variable settings. This
+is the better of the two for a machine you build on: `cargo clean` cannot delete it.
 
 The DLL needs `VCRUNTIME140.dll` and the Universal C Runtime, both of which are already on
 Windows 11. It does **not** need `libusb-1.0.dll`: this build links libusb in statically.
@@ -206,7 +229,11 @@ power of the signal:
 ```
 
 The rate will come out slightly below the requested 2,048,000 — that is the dongle's own clock,
-and the difference is normal.
+and the difference is normal. Over a 60-second window it reads about 2,040,000, or 0.4% low.
+
+A short window reads much further low — 5 seconds gave 1,961,981 — because the probe starts its
+clock on the first block and counts the last block whole, so a short run over-reports the elapsed
+time. Judge the rate over 30 seconds or more; the shorter figure is not the dongle's clock.
 
 To test the radio and the driver without the Rust program, run `x64/rtl_test.exe` from the
 `Release.zip` folder. It should print the tuner's gain steps and the detected sample rate.

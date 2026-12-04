@@ -198,7 +198,8 @@ the MVP. `PRODUCT_SCOPE.md` A2 asks for at least 5 updates a second without a fr
 2. The verbose-logging toggle in the window is owed (`CLAUDE.md` section 10.6; `MVP_PLAN.md` 3b
    waits for the window, and Windows has no other way). Put it in this panel (suggested)? It needs
    a public way into `src/logging.rs` (`set_verbose` is private) passed to the window as a callback
-   or handled like the frame rate.
+   or handled like the frame rate. `Inner::set_verbose` and the fields it reads are now marked
+   `dead_code` off Unix, so this work will remove those allowances.
 
 ## Step 7 is done when
 

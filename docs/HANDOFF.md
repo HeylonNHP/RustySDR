@@ -145,9 +145,6 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 
 **Found on the Windows PC, not yet fixed**
 
-- Clippy fails on Windows only: `cargo clippy --workspace --all-targets -- -D warnings` gives 5
-  errors in `src/logging.rs`, because the verbosity toggle's dead code is only reachable through
-  the Unix `SIGUSR1` handler. CI lints on `ubuntu-latest` only, so it does not see this.
 - Two tests in `engine/tests/runner.rs` fail in debug and pass in release: they assert
   `samples_lost == 0` while the source is paced in real time, and the debug DSP cannot keep up.
   CI runs `cargo test` in debug on both operating systems, so this may be red there too.
@@ -161,6 +158,9 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
   and test with `--no-default-features`. The script is at the end of [STEP7_PLAN.md](STEP7_PLAN.md).
 - CI results for this branch have not been seen: the repository is private and `gh` is not
   installed on the first PC. Check the Actions page before assuming they passed.
+- Clippy only sees the Windows failures if it runs on Windows. CI lints on `ubuntu-latest`, so
+  anything that only breaks there — a `cfg(unix)` path, or code that is dead without a Unix
+  caller — is not caught by CI. Run the gates on Windows too.
 
 ## How we have been working
 

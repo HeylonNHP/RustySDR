@@ -48,6 +48,9 @@ fn main() -> ExitCode {
     };
     let session = logging.session_span();
     let _entered = session.enter();
+    // On Unix, `SIGUSR1` flips the log level while the program runs. Windows has no such
+    // signal, so the window's toggle does it there (docs/STEP7_PLAN.md, step 7e).
+    #[cfg(unix)]
     if let Err(error) = logging.spawn_signal_toggle(&session) {
         tracing::warn!(
             event = "log_signal_unavailable",

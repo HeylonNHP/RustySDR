@@ -7,8 +7,8 @@
 //!   session's `trace_id` on every line written inside the session span. It keeps the newest
 //!   [`LOG_FILES_KEPT`] hourly files.
 //! - The terminal gets human-readable lines at WARN and above unless a level is asked for.
-//! - The file's level can be raised to DEBUG and put back while the program runs. Until the window
-//!   exists (step 7), `SIGUSR1` does that on Unix.
+//! - The file's level can be raised to DEBUG and put back while the program runs. `SIGUSR1` does
+//!   that on Unix; on Windows the window's verbosity control will (docs/STEP7_PLAN.md, step 7e).
 
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::Path;
@@ -32,11 +32,19 @@ const FILE_DEFAULT: &str = "info";
 /// The terminal's level when none is asked for.
 const STDERR_DEFAULT: &str = "warn";
 /// The file's level while verbose logging is on.
+///
+/// Only the verbosity toggle reads this, and on Windows nothing calls that yet: the signal
+/// is Unix-only and the window's toggle is still owed (docs/STEP7_PLAN.md, step 7e).
+#[cfg_attr(not(unix), allow(dead_code))]
 const VERBOSE: &str = "debug";
 
 type ReloadFilter = Box<dyn Fn(EnvFilter) -> Result<(), reload::Error> + Send + Sync>;
 
 /// What the verbosity toggle needs; shared with the signal thread.
+///
+/// On Windows the toggle has no caller yet, for the reason given on [`VERBOSE`], so the
+/// fields it reads are unused there.
+#[cfg_attr(not(unix), allow(dead_code))]
 struct Inner {
     /// Swaps the file's filter. `None` when there is no log file.
     reload: Option<ReloadFilter>,
@@ -94,8 +102,8 @@ impl Logging {
         )
     }
 
-    /// On Unix, let `SIGUSR1` flip verbose logging. Windows has no such signal, so the window will
-    /// have to do it there.
+    /// On Unix, let `SIGUSR1` flip verbose logging. Windows has no such signal, so the window
+    /// will have to do it there.
     #[cfg(unix)]
     pub(crate) fn spawn_signal_toggle(&self, session: &Span) -> Result<()> {
         use signal_hook::consts::SIGUSR1;
@@ -122,15 +130,14 @@ impl Logging {
             .context("starting the SIGUSR1 thread")?;
         Ok(())
     }
-
-    /// There is no signal to listen for here.
-    #[cfg(not(unix))]
-    pub(crate) fn spawn_signal_toggle(&self, _session: &Span) -> Result<()> {
-        Ok(())
-    }
 }
 
 impl Inner {
+    /// Put the file's level back to the baseline, or up to [`VERBOSE`].
+    ///
+    /// On Unix the signal thread calls this. On Windows nothing does yet: the signal is
+    /// Unix-only and the window's toggle is still owed (docs/STEP7_PLAN.md, step 7e).
+    #[cfg_attr(not(unix), allow(dead_code))]
     fn set_verbose(&self, on: bool) -> Result<()> {
         let Some(reload) = &self.reload else {
             bail!("there is no log file to change the level of");

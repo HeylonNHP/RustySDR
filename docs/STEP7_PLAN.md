@@ -22,7 +22,7 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | 7e frame rate, saved settings, verbose logging (CB to CE) | Built. **Not yet tried by the user.** |
 
 Added after 7e at the user's request: sample rate and tuner filter controls (answers CF to CK).
-**Not yet tried by the user.**
+**Not yet tried by the user.** Then saving what was tuned (answers CL and CM), also not yet tried.
 
 ## First: get the user's result for 7e
 
@@ -104,7 +104,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CL onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CN onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

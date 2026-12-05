@@ -1,6 +1,6 @@
 //! The part of the view model for the sample rate and the tuner's filter.
 
-use messages::{Command, SampleRate, TunerBandwidth};
+use messages::{Command, DeviceSettings, SampleRate, TunerBandwidth, VfoSettings};
 
 use super::ViewModel;
 
@@ -14,6 +14,12 @@ impl ViewModel {
     pub(crate) fn capture(&self) -> Option<(SampleRate, Option<TunerBandwidth>)> {
         let device = &self.state.as_ref()?.device;
         Some((device.sample_rate, device.tuner_bandwidth))
+    }
+
+    /// Everything about how the receiver is set, once known.
+    pub(crate) fn tuned(&self) -> Option<(DeviceSettings, VfoSettings)> {
+        let state = self.state.as_ref()?;
+        Some((state.device, state.active()?.settings))
     }
 
     fn rates(&self) -> Vec<SampleRate> {

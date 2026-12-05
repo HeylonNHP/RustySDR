@@ -8,7 +8,7 @@ use std::path::Path;
 
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
-use crate::ConfigError;
+use crate::{ConfigError, SessionConfig};
 
 /// A setting that the program writes back.
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +35,8 @@ pub enum Setting {
     PanelWidth(u32),
     /// The names of the panel's sections that are folded shut.
     FoldedSections(Vec<String>),
+    /// How the receiver was left. Values that are `None` stay as they are in the file.
+    Session(Box<SessionConfig>),
 }
 
 /// Write `settings` into `config.toml` in `config_dir`, leaving everything else as it is.
@@ -97,7 +99,39 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
             let names: Array = names.iter().map(String::as_str).collect();
             set(document, "ui", "folded_sections", names.into())
         },
+        Setting::Session(session) => save_session(document, session),
     }
+}
+
+fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
+    let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
+    let values: [(&str, Option<Value>); 13] = [
+        ("frequency_hz", session.frequency_hz.map(hz)),
+        ("center_hz", session.center_hz.map(hz)),
+        ("mode", session.mode.as_deref().map(Value::from)),
+        (
+            "narrow_width_hz",
+            session.narrow_width_hz.map(|w| hz(w.into())),
+        ),
+        (
+            "de_emphasis",
+            session.de_emphasis.as_deref().map(Value::from),
+        ),
+        ("gain_db", session.gain_db.map(Value::from)),
+        ("tuner_agc", session.tuner_agc.map(Value::from)),
+        ("rtl_agc", session.rtl_agc.map(Value::from)),
+        ("dc_block", session.dc_block.map(Value::from)),
+        ("squelch_on", session.squelch_on.map(Value::from)),
+        ("squelch_db", session.squelch_db.map(Value::from)),
+        ("volume", session.volume.map(Value::from)),
+        ("muted", session.muted.map(Value::from)),
+    ];
+    for (key, value) in values {
+        if let Some(value) = value {
+            set(document, "session", key, value)?;
+        }
+    }
+    Ok(())
 }
 
 /// The table `name` in `parent`, added if it is missing.

@@ -9,9 +9,12 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use flume::{Receiver, RecvTimeoutError, Sender};
-use messages::{Event, TunerBandwidth};
+use messages::{DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
+use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
 use ui::Saved;
+
+use crate::listen::{de_emphasis_name, mode_name};
 
 /// How long without a change before writing.
 const QUIET: Duration = Duration::from_millis(500);
@@ -83,12 +86,19 @@ fn run(changes: &Receiver<Saved>, stopped: &Receiver<()>, mut write: impl FnMut(
 }
 
 /// Add a change, in place of an older one of the same setting.
-fn keep(waiting: &mut Vec<Setting>, new: Setting) {
+fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
     match waiting
         .iter_mut()
         .find(|old| discriminant(*old) == discriminant(&new))
     {
-        Some(old) => *old = new,
+        Some(old) => {
+            // What the newer one does not know is not forgotten.
+            if let (Setting::Session(old), Setting::Session(new)) = (&*old, &mut new) {
+                new.narrow_width_hz = new.narrow_width_hz.or(old.narrow_width_hz);
+                new.gain_db = new.gain_db.or(old.gain_db);
+            }
+            *old = new;
+        },
         None => waiting.push(new),
     }
 }
@@ -112,6 +122,28 @@ fn setting(saved: Saved) -> Setting {
         Saved::FoldedSections(names) => {
             Setting::FoldedSections(names.into_iter().map(str::to_owned).collect())
         },
+        Saved::Tuned { device, vfo } => Setting::Session(Box::new(session(device, vfo))),
+    }
+}
+
+/// The receiver's settings as the config holds them.
+fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
+    // Two or three places are plenty, and keep the file readable.
+    let tidy = |value: f32, scale: f64| (f64::from(value) * scale).round() / scale;
+    SessionConfig {
+        frequency_hz: Some(vfo.frequency.hz()),
+        center_hz: Some(device.center.hz()),
+        mode: Some(mode_name(vfo.mode).to_owned()),
+        narrow_width_hz: (vfo.mode == DemodMode::FmNarrow).then(|| vfo.channel_width.hz()),
+        de_emphasis: Some(de_emphasis_name(vfo.de_emphasis).to_owned()),
+        gain_db: device.gain.map(|gain| (gain.db() * 10.0).round() / 10.0),
+        tuner_agc: Some(device.tuner_agc),
+        rtl_agc: Some(device.rtl_agc),
+        dc_block: Some(device.dc_block),
+        squelch_on: Some(vfo.squelch.is_some()),
+        squelch_db: Some(tidy(vfo.squelch_threshold.db(), 10.0)),
+        volume: Some(tidy(vfo.volume.level(), 1_000.0)),
+        muted: Some(vfo.muted),
     }
 }
 
@@ -149,6 +181,28 @@ mod tests {
             written.try_iter().collect::<Vec<_>>(),
             [vec![Setting::PanelShown(false)]]
         );
+    }
+
+    #[test]
+    fn what_a_newer_state_does_not_know_is_not_forgotten() {
+        let narrow = SessionConfig {
+            narrow_width_hz: Some(25_000),
+            gain_db: Some(28.0),
+            ..SessionConfig::default()
+        };
+        let wide = SessionConfig {
+            volume: Some(0.5),
+            ..SessionConfig::default()
+        };
+        let mut waiting = vec![Setting::Session(Box::new(narrow))];
+        keep(&mut waiting, Setting::Session(Box::new(wide)));
+        let expected = SessionConfig {
+            narrow_width_hz: Some(25_000),
+            gain_db: Some(28.0),
+            volume: Some(0.5),
+            ..SessionConfig::default()
+        };
+        assert_eq!(waiting, [Setting::Session(Box::new(expected))]);
     }
 
     #[test]

@@ -65,6 +65,12 @@ pub struct Defaults {
     /// The station and how to receive it. `output_rate_hz` is set from the sound device at
     /// Start.
     pub listen: ListenSettings,
+    /// Whether the tuner sets its own gain, and the manual gain for when it does not, if one
+    /// has been chosen. These stand for `listen.gain`, which is made from them at Start.
+    pub tuner_agc: bool,
+    pub manual_gain: Option<Gain>,
+    /// The narrow FM width to use on leaving wide FM.
+    pub narrow_width: ChannelWidth,
     pub volume: Volume,
     pub muted: bool,
     /// Where the squelch goes when switched on.
@@ -102,15 +108,15 @@ pub fn spawn<B: Backend>(
             let listen = defaults.listen;
             Controller {
                 backend: backend(),
-                tuner_agc: listen.gain.is_none(),
-                manual_gain: listen.gain,
+                tuner_agc: defaults.tuner_agc,
+                manual_gain: defaults.manual_gain,
                 gain_steps: Vec::new(),
                 filters: Vec::new(),
                 gain_waiting: false,
                 gain_written: None,
                 narrow_width: match listen.mode {
                     DemodMode::FmNarrow => listen.width,
-                    DemodMode::FmWide => ChannelWidth::NARROW_12_5_KHZ,
+                    DemodMode::FmWide => defaults.narrow_width,
                 },
                 defaults,
                 events,
@@ -856,7 +862,7 @@ impl<B: Backend> Controller<B> {
                 center: self.tuning().center,
                 sample_rate: listen.sample_rate,
                 tuner_bandwidth: listen.filter,
-                gain: self.manual_gain.unwrap_or_default(),
+                gain: self.manual_gain,
                 tuner_agc: self.tuner_agc,
                 rtl_agc: listen.rtl_agc,
                 dc_block: listen.dc_block,

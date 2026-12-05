@@ -620,6 +620,7 @@ impl Link {
         }
         let was_running = self.model.borrow().running();
         let before = self.model.borrow().capture();
+        let tuned = self.model.borrow().tuned();
         let changed = self.model.borrow_mut().apply(event);
         // Saved from what the engine reports, so that a rate the radio refused is not.
         if let (Some((rate, filter)), Some((new_rate, new_filter))) =
@@ -631,6 +632,13 @@ impl Link {
             if new_filter != filter {
                 self.save(Saved::TunerBandwidth(new_filter));
             }
+        }
+        let now = self.model.borrow().tuned();
+        if tuned.is_some()
+            && now != tuned
+            && let Some((device, vfo)) = now
+        {
+            self.save(Saved::Tuned { device, vfo });
         }
         // A new start begins with empty pictures; after a stop they stay to be looked at.
         if !was_running && self.model.borrow().running() {
@@ -1138,6 +1146,10 @@ mod tests {
             [
                 Saved::SampleRate(changed.device.sample_rate),
                 Saved::TunerBandwidth(changed.device.tuner_bandwidth),
+                Saved::Tuned {
+                    device: changed.device,
+                    vfo: changed.vfos[0].settings,
+                },
             ]
         );
         link.refresh();

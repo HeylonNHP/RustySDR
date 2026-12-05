@@ -2,7 +2,7 @@
 //!
 //! The window only says which setting changed; the binary writes it to the config.
 
-use messages::{FrameRate, SampleRate, TunerBandwidth};
+use messages::{DeviceSettings, FrameRate, SampleRate, TunerBandwidth, VfoSettings};
 
 /// The panel's sections, by the names they are saved under.
 pub(crate) const SECTIONS: [&str; 5] = ["radio", "receiver", "audio", "display", "diagnostics"];
@@ -28,6 +28,11 @@ pub enum Saved {
     PanelWidth(u32),
     /// The names of the sections folded shut.
     FoldedSections(Vec<&'static str>),
+    /// How the receiver is set, all together.
+    Tuned {
+        device: DeviceSettings,
+        vfo: VfoSettings,
+    },
 }
 
 /// How the window was left, to open it that way again.

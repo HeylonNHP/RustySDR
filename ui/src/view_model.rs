@@ -283,8 +283,8 @@ fn parse_mhz(text: &str) -> Option<Frequency> {
 #[cfg(test)]
 pub(crate) mod tests {
     use messages::{
-        ChannelWidth, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Frequency, Gain,
-        SampleRate, Squelch, VfoId, VfoSettings, VfoState, Volume,
+        ChannelWidth, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Frequency, SampleRate,
+        Squelch, VfoId, VfoSettings, VfoState, Volume,
     };
 
     use super::*;
@@ -307,7 +307,7 @@ pub(crate) mod tests {
                 tuner_bandwidth: None,
                 center: frequency,
                 sample_rate: SampleRate::from_hz(2_048_000).expect("rate"),
-                gain: Gain::default(),
+                gain: None,
                 tuner_agc: true,
                 rtl_agc: false,
                 dc_block: false,

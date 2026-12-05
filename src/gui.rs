@@ -8,8 +8,9 @@ use engine::controller::Sound;
 use engine::controller::{AudioSink, Backend, Defaults};
 use engine::device::{self, DeviceError, OpenRadio};
 use engine::runner::{FrameQueue, ListenSettings};
+use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
-    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate, Frequency,
+    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate, Frequency, Gain,
     SampleRate, Squelch, TunerBandwidth, Volume,
 };
 use settings::Config;
@@ -20,8 +21,7 @@ use crate::listen::{
 use crate::logging::Toggle;
 use crate::saver::Saver;
 
-/// The tuned frequency is not saved between runs, so each starts here unless `--tune` says
-/// otherwise.
+/// Where to start when no frequency has been saved and `--tune` gives none.
 const DEFAULT_FREQUENCY_MHZ: f64 = 100.0;
 
 /// The real radios and sound output.
@@ -99,44 +99,116 @@ impl Sound for Playing {
     }
 }
 
-/// What the receiver starts with, from the config.
+/// A saved value turned into what it stands for. One that cannot be is logged and ignored.
+fn restored<S: std::fmt::Debug + Clone, T>(
+    name: &'static str,
+    saved: Option<S>,
+    convert: impl FnOnce(S) -> Option<T>,
+) -> Option<T> {
+    let saved = saved?;
+    let converted = convert(saved.clone());
+    if converted.is_none() {
+        tracing::warn!(event = "saved_value_ignored", name, value = ?saved, "out of range");
+    }
+    converted
+}
+
+/// What the receiver starts with: as it was left, and otherwise from the config.
 fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<Defaults> {
-    let frequency: Frequency = frequency_from_mhz(tune.unwrap_or(DEFAULT_FREQUENCY_MHZ))?;
-    let mode = mode_from_config(&config.demod.default_mode).unwrap_or(DemodMode::FmWide);
+    let session = &config.session;
+    let saved_frequency = restored("frequency_hz", session.frequency_hz, Frequency::from_hz);
+    let frequency = match tune {
+        Some(mhz) => frequency_from_mhz(mhz)?,
+        None => match saved_frequency {
+            Some(frequency) => frequency,
+            None => frequency_from_mhz(DEFAULT_FREQUENCY_MHZ)?,
+        },
+    };
+    let mode = restored("mode", session.mode.as_deref(), mode_from_config)
+        .or_else(|| mode_from_config(&config.demod.default_mode))
+        .unwrap_or(DemodMode::FmWide);
+    let narrow_width = restored(
+        "narrow_width_hz",
+        session.narrow_width_hz,
+        ChannelWidth::from_hz,
+    )
+    .unwrap_or(ChannelWidth::NARROW_12_5_KHZ);
     let width = match mode {
         DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
-        DemodMode::FmNarrow => ChannelWidth::from_hz(12_500).context("default width")?,
+        DemodMode::FmNarrow => narrow_width,
     };
-    let volume = config.demod.default_volume as f32;
+    let sample_rate = SampleRate::from_hz(config.device.sample_rate.round() as u32)
+        .context("the config's sample rate")?;
+    // 0, or nonsense below it, is automatic.
+    let filter = TunerBandwidth::from_hz(config.device.tuner_bandwidth.round() as u32);
+    // The saved centre goes with the saved station, and only if it still holds it.
+    let center = restored("center_hz", session.center_hz, Frequency::from_hz)
+        .filter(|_| tune.is_none() && saved_frequency.is_some())
+        .and_then(|center| {
+            let left = Tuning {
+                center,
+                station: frequency,
+            };
+            let capture = Capture {
+                rate: sample_rate,
+                filter,
+            };
+            tune_station(left, frequency, capture, width)
+        })
+        .map(|tuning| tuning.center);
+    // The config's value, or the same -60 dB if it is out of range.
+    let threshold = restored("squelch_db", session.squelch_db, |db| {
+        Squelch::from_db(db as f32)
+    })
+    .or_else(|| Squelch::from_db(config.demod.default_squelch as f32))
+    .or_else(|| Squelch::from_db(-60.0))
+    .context("the squelch threshold")?;
+    let volume = restored("volume", session.volume, |level| Volume::new(level as f32));
+    let volume = match volume {
+        Some(volume) => volume,
+        None => Volume::new(config.demod.default_volume as f32).with_context(|| {
+            format!(
+                "the config's default_volume {}",
+                config.demod.default_volume
+            )
+        })?,
+    };
+    let manual_gain = restored("gain_db", session.gain_db, |db| {
+        (-100.0..=100.0)
+            .contains(&db)
+            .then(|| Gain::from_tenths_db((db * 10.0).round() as i32))
+    });
+    let de_emphasis = restored(
+        "de_emphasis",
+        session.de_emphasis.as_deref(),
+        de_emphasis_from_config,
+    )
+    .or_else(|| de_emphasis_from_config(&config.demod.de_emphasis))
+    .unwrap_or(DeEmphasis::Off);
     Ok(Defaults {
         frames: Some(frames),
         listen: ListenSettings {
             frequency,
-            center: None,
-            sample_rate: SampleRate::from_hz(config.device.sample_rate.round() as u32)
-                .context("the config's sample rate")?,
-            // 0, or nonsense below it, is automatic.
-            filter: TunerBandwidth::from_hz(config.device.tuner_bandwidth.round() as u32),
+            center,
+            sample_rate,
+            filter,
             mode,
             width,
-            de_emphasis: de_emphasis_from_config(&config.demod.de_emphasis)
-                .unwrap_or(DeEmphasis::Off),
-            // Off until the user switches it on in the window.
-            squelch: None::<Squelch>,
-            dc_block: config.device.dc_block,
+            de_emphasis,
+            squelch: session.squelch_on.unwrap_or(false).then_some(threshold),
+            dc_block: session.dc_block.unwrap_or(config.device.dc_block),
             gain: None,
-            rtl_agc: false,
+            rtl_agc: session.rtl_agc.unwrap_or(false),
             // Replaced with the sound device's rate at Start.
             output_rate_hz: 48_000,
             spectrum: Some(spectrum_options(config)?),
         },
-        volume: Volume::new(volume)
-            .with_context(|| format!("the config's default_volume {volume}"))?,
-        muted: false,
-        // The config's value, or the same -60 dB if it is out of range.
-        squelch_threshold: Squelch::from_db(config.demod.default_squelch as f32)
-            .or_else(|| Squelch::from_db(-60.0))
-            .context("the squelch threshold")?,
+        tuner_agc: session.tuner_agc.unwrap_or(true),
+        manual_gain,
+        narrow_width,
+        volume,
+        muted: session.muted.unwrap_or(false),
+        squelch_threshold: threshold,
         frame_rate: FrameRate::new(config.spectrum.fft_rate)
             .with_context(|| format!("the config's fft_rate {}", config.spectrum.fft_rate))?,
     })
@@ -207,4 +279,81 @@ pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>, log: Toggle) -
         anyhow::bail!("the engine stopped unexpectedly; see the log");
     }
     shown.context("is there a desktop session?")
+}
+
+#[cfg(test)]
+mod tests {
+    use settings::SessionConfig;
+
+    use super::*;
+
+    fn start(session: SessionConfig, tune: Option<f64>) -> Defaults {
+        let config = Config {
+            session,
+            ..Config::default()
+        };
+        defaults(&config, tune, FrameQueue::new()).expect("defaults")
+    }
+
+    #[test]
+    fn the_receiver_starts_as_it_was_left() {
+        let left = SessionConfig {
+            frequency_hz: Some(101_500_000),
+            center_hz: Some(101_300_000),
+            mode: Some("fm_n".into()),
+            narrow_width_hz: Some(25_000),
+            gain_db: Some(28.0),
+            tuner_agc: Some(true),
+            squelch_on: Some(true),
+            squelch_db: Some(-45.0),
+            muted: Some(true),
+            ..SessionConfig::default()
+        };
+        let back = start(left.clone(), None);
+        assert_eq!(back.listen.frequency.hz(), 101_500_000);
+        assert_eq!(back.listen.center.map(Frequency::hz), Some(101_300_000));
+        assert_eq!(back.listen.mode, DemodMode::FmNarrow);
+        assert_eq!(back.listen.width.hz(), 25_000);
+        // Automatic gain is on, and the manual step is still remembered.
+        assert!(back.tuner_agc);
+        assert_eq!(back.manual_gain, Some(Gain::from_tenths_db(280)));
+        assert_eq!(back.listen.squelch, Some(back.squelch_threshold));
+        assert!(back.muted);
+
+        // `--tune` wins, and takes no notice of where the centre was.
+        let tuned = start(left.clone(), Some(102.3));
+        assert_eq!(tuned.listen.frequency.hz(), 102_300_000);
+        assert_eq!(tuned.listen.center, None);
+
+        // A centre too far from the station is replaced.
+        let far = start(
+            SessionConfig {
+                center_hz: Some(90_000_000),
+                ..left
+            },
+            None,
+        );
+        let center = far.listen.center.expect("placed").hz();
+        assert!(center.abs_diff(101_500_000) < 1_000_000, "{center}");
+    }
+
+    #[test]
+    fn saved_values_out_of_range_are_ignored_one_by_one() {
+        let back = start(
+            SessionConfig {
+                frequency_hz: Some(0),
+                mode: Some("morse".into()),
+                gain_db: Some(f64::NAN),
+                volume: Some(7.0),
+                rtl_agc: Some(true),
+                ..SessionConfig::default()
+            },
+            None,
+        );
+        assert_eq!(back.listen.frequency.hz(), 100_000_000);
+        assert_eq!(back.listen.mode, DemodMode::FmWide);
+        assert_eq!(back.manual_gain, None);
+        assert!(back.volume.level() <= 1.0);
+        assert!(back.listen.rtl_agc);
+    }
 }

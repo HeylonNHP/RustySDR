@@ -181,9 +181,10 @@ impl ViewModel {
 
     /// The step nearest the gain in use.
     pub(crate) fn gain_index(&self) -> usize {
-        let Some(gain) = self.device().map(|device| device.gain) else {
+        let Some(device) = self.device() else {
             return 0;
         };
+        let gain = device.gain.unwrap_or_default();
         self.gain_steps
             .iter()
             .enumerate()
@@ -341,7 +342,7 @@ mod tests {
     fn the_gain_slider_waits_for_the_steps() {
         let mut model = model(|state| {
             state.device.tuner_agc = false;
-            state.device.gain = Gain::from_tenths_db(100);
+            state.device.gain = Some(Gain::from_tenths_db(100));
         });
         assert!(!model.gain_known());
         assert_eq!(model.move_gain(1.0), None);

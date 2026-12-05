@@ -201,6 +201,21 @@ fn saving_a_setting_changes_only_its_own_line() {
 #[test]
 fn saved_settings_load_again_even_into_an_empty_file() {
     let dir = scratch_dir("save_empty");
+    let session = config::SessionConfig {
+        frequency_hz: Some(101_500_000),
+        center_hz: Some(101_244_000),
+        mode: Some("fm_n".into()),
+        narrow_width_hz: Some(25_000),
+        de_emphasis: Some("75us".into()),
+        gain_db: Some(28.0),
+        tuner_agc: Some(false),
+        rtl_agc: Some(true),
+        dc_block: Some(true),
+        squelch_on: Some(true),
+        squelch_db: Some(-45.0),
+        volume: Some(0.25),
+        muted: Some(true),
+    };
     let all = [
         Setting::FrameRate(20),
         Setting::SampleRate(250_000),
@@ -218,6 +233,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         Setting::PanelOnRight(true),
         Setting::PanelWidth(420),
         Setting::FoldedSections(vec!["audio".into()]),
+        Setting::Session(Box::new(session.clone())),
     ];
     // Neither the directory nor the file is there yet.
     for _ in 0..2 {
@@ -235,7 +251,17 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         assert!(loaded.ui.maximized && !loaded.ui.panel_shown && loaded.ui.panel_on_right);
         assert_eq!(loaded.ui.panel_width, 420);
         assert_eq!(loaded.ui.folded_sections, ["audio"]);
+        assert_eq!(loaded.session, session);
     }
+    // What is not given stays as it was.
+    let partial = config::SessionConfig {
+        volume: Some(0.5),
+        ..config::SessionConfig::default()
+    };
+    save_settings(&dir, &[Setting::Session(Box::new(partial))]).expect("save");
+    let loaded = config::load_config(&dir).expect("load");
+    assert_eq!(loaded.session.narrow_width_hz, Some(25_000));
+    assert_eq!(loaded.session.volume, Some(0.5));
 }
 
 #[test]
@@ -248,4 +274,20 @@ fn a_file_that_cannot_be_edited_is_left_alone() {
         let left = std::fs::read_to_string(dir.join("config.toml")).expect("read");
         assert_eq!(left, broken);
     }
+}
+
+#[test]
+fn a_saved_value_of_the_wrong_type_costs_only_itself() {
+    let dir = scratch_dir("session_wrong_type");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let text = "[session]\nfrequency_hz = \"loud\"\nvolume = 0.5\nmuted = 3\ncenter_hz = -1\n";
+    let mut full = std::fs::read_to_string(examples().join("config.toml")).expect("example");
+    full.push_str(text);
+    std::fs::write(dir.join("config.toml"), full).expect("write");
+    let session = config::load_config(&dir).expect("load").session;
+    assert_eq!(session.volume, Some(0.5));
+    assert_eq!(
+        (session.frequency_hz, session.center_hz, session.muted),
+        (None, None, None)
+    );
 }

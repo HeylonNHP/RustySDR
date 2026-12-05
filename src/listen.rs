@@ -116,6 +116,23 @@ pub(crate) fn mode_from_config(name: &str) -> Option<DemodMode> {
     }
 }
 
+/// The config's name for a mode.
+pub(crate) fn mode_name(mode: DemodMode) -> &'static str {
+    match mode {
+        DemodMode::FmWide => "fm_w",
+        DemodMode::FmNarrow => "fm_n",
+    }
+}
+
+/// The config's name for a de-emphasis.
+pub(crate) fn de_emphasis_name(de_emphasis: DeEmphasis) -> &'static str {
+    match de_emphasis {
+        DeEmphasis::Off => "off",
+        DeEmphasis::Us50 => "50us",
+        DeEmphasis::Us75 => "75us",
+    }
+}
+
 pub(crate) fn de_emphasis_from_config(name: &str) -> Option<DeEmphasis> {
     match name {
         "off" | "none" => Some(DeEmphasis::Off),

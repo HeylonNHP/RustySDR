@@ -298,6 +298,9 @@ impl Harness {
                     ..listen()
                 },
                 frames,
+                tuner_agc: true,
+                manual_gain: None,
+                narrow_width: ChannelWidth::NARROW_12_5_KHZ,
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
@@ -726,7 +729,11 @@ fn gain_waits_for_the_radios_steps_and_is_then_set_live() {
         }
     };
     assert_eq!(steps.len(), 3);
-    assert_eq!(harness.next_state().0.device.gain, gain(90), "the middle");
+    assert_eq!(
+        harness.next_state().0.device.gain,
+        Some(gain(90)),
+        "the middle"
+    );
     assert_eq!(now().gain, Some(gain(90)));
     assert!(!now().tuner_agc);
 
@@ -736,7 +743,7 @@ fn gain_waits_for_the_radios_steps_and_is_then_set_live() {
     harness.send(Command::SetTunerAgc(true));
     let state = harness.next_state().0;
     assert!(now().tuner_agc);
-    assert_eq!(state.device.gain, gain(496), "remembered");
+    assert_eq!(state.device.gain, Some(gain(496)), "remembered");
     harness.send(Command::SetRtlAgc(true));
     assert!(harness.next_state().0.device.rtl_agc);
     assert!(now().rtl_agc);
@@ -866,7 +873,7 @@ fn a_dragged_gain_slider_writes_only_the_newest_steps() {
             break state;
         }
     };
-    assert_eq!(state.device.gain, last);
+    assert_eq!(state.device.gain, Some(last));
     assert_eq!(now().gain, Some(last));
     harness.quit();
 }

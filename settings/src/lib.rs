@@ -14,7 +14,8 @@
 //! Format: TOML, schema-less (tolerate unknown keys), versioned (`[meta] version`),
 //!         with migration code per version transition.
 //!
-//! Session state (live freq/demod/gain/filter/squelch/pipeline) is NOT persisted at exit.
+//! How the receiver was left (frequency, mode, gain, volume, squelch and so on) is kept in
+//! `[session]`; see [`SessionConfig`].
 //! Window geometry IS persisted (validated on restore).
 
 pub mod dir;
@@ -111,8 +112,52 @@ pub struct Config {
     pub presets_dir: String,
     #[serde(rename = "ui")]
     pub ui: UiConfig,
+    /// How the receiver was left.
+    #[serde(default)]
+    pub session: SessionConfig,
     #[serde(rename = "remote_control")]
     pub remote_control: RemoteControlConfig,
+}
+
+/// How the receiver was left, written by the program. Every value is optional, and one of the
+/// wrong type counts as missing, so that it cannot stop the config loading.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionConfig {
+    #[serde(deserialize_with = "lenient")]
+    pub frequency_hz: Option<u64>,
+    #[serde(deserialize_with = "lenient")]
+    pub center_hz: Option<u64>,
+    #[serde(deserialize_with = "lenient")]
+    pub mode: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub narrow_width_hz: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
+    pub de_emphasis: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub gain_db: Option<f64>,
+    #[serde(deserialize_with = "lenient")]
+    pub tuner_agc: Option<bool>,
+    #[serde(deserialize_with = "lenient")]
+    pub rtl_agc: Option<bool>,
+    #[serde(deserialize_with = "lenient")]
+    pub dc_block: Option<bool>,
+    #[serde(deserialize_with = "lenient")]
+    pub squelch_on: Option<bool>,
+    #[serde(deserialize_with = "lenient")]
+    pub squelch_db: Option<f64>,
+    #[serde(deserialize_with = "lenient")]
+    pub volume: Option<f64>,
+    #[serde(deserialize_with = "lenient")]
+    pub muted: Option<bool>,
+}
+
+fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Deserialize<'de>,
+{
+    Ok(toml::Value::deserialize(deserializer)?.try_into().ok())
 }
 
 /// Metadata section.
@@ -141,10 +186,10 @@ pub struct DeviceConfig {
     /// The tuner's filter width in hertz; 0 lets it follow the sample rate.
     #[serde(default)]
     pub tuner_bandwidth: f64,
-    /// Default device-side gain (dB). Live gain is session state.
+    /// Default device-side gain (dB). The one in use is saved in `[session]`.
     #[serde(rename = "device_gain_dB", default = "device_gain_db_default")]
     pub device_gain_db: f64,
-    /// Default channel/DSP-side gain (dB). Live gain is session state.
+    /// Default channel/DSP-side gain (dB). The one in use is saved in `[session]`.
     #[serde(rename = "channel_gain_dB", default = "channel_gain_db_default")]
     pub channel_gain_db: f64,
     /// Remove the constant the receiver adds at its centre frequency. Off unless asked for, so
@@ -290,7 +335,7 @@ pub struct DemodConfig {
     /// Audio output device name (empty = system default).
     #[serde(default)]
     pub audio_output_device: String,
-    /// Default volume (0..1). Live volume is session state.
+    /// Default volume (0..1). The one in use is saved in `[session]`.
     #[serde(default = "demod_default_volume_default")]
     pub default_volume: f64,
     /// Default audio output sink.
@@ -481,6 +526,7 @@ impl Default for Config {
             bookmarks_file: bookmarks_file_default(),
             presets_dir: presets_dir_default(),
             ui: UiConfig::default(),
+            session: SessionConfig::default(),
             remote_control: RemoteControlConfig::default(),
         }
     }

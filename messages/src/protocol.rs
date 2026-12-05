@@ -13,7 +13,8 @@ pub struct DeviceSettings {
     /// `None` is automatic: the tuner's filter follows the sample rate.
     pub tuner_bandwidth: Option<TunerBandwidth>,
     /// The manual gain, which is in use while `tuner_agc` is off and remembered while it is on.
-    pub gain: Gain,
+    /// `None` until one has been chosen or a radio has said what its steps are.
+    pub gain: Option<Gain>,
     pub tuner_agc: bool,
     pub rtl_agc: bool,
     /// Remove the constant the receiver adds at its centre frequency.
@@ -185,7 +186,7 @@ mod tests {
                 center: frequency,
                 sample_rate: SampleRate::from_hz(2_048_000).unwrap(),
                 tuner_bandwidth: None,
-                gain: Gain::default(),
+                gain: None,
                 tuner_agc: false,
                 rtl_agc: false,
                 dc_block: false,

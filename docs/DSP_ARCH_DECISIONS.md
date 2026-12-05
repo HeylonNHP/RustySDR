@@ -419,7 +419,7 @@ Code: `engine/src/controller.rs`, `ui/src/` (`app.slint`, `view_model.rs`, `wind
 |---|---|---|
 | Shape | The controller thread owns the running session and the sound output, and takes `messages::Command`s. The window sends commands and shows events. The binary connects them and the real hardware. | `ui` and `engine` never depend on each other; the controller is tested with a fake radio and no sound card. |
 | Opening the window | Running the program with no `--listen` or `--probe-radio` opens it. `--no-window` loads the config and exits (used by tests). | |
-| Station | `--tune MHZ`, else 100.0 MHz. | Kept as a start option after 7b. The tuned frequency is not saved (config decision 7). |
+| Station | `--tune MHZ`, else 100.0 MHz. | Kept as a start option after 7b. The tuned frequency was not saved then; it is since answers CL and CM. |
 | Starting values | Mode, de-emphasis, sample rate, DC block and volume from the config; tuner automatic gain; squelch off. | Squelch waits for the level readout (7c). The config's `default_volume` (0.8) is louder than `--listen`'s 0.3. |
 | Radios | One is chosen without asking; several need a choice. "Look again" rescans. No made-up station is used when none is found. | Answer G; `PRODUCT_SCOPE.md`. |
 | Keyboard | Start takes the keyboard when it becomes usable; Tab moves between controls. Tested with simulated keys. | |
@@ -771,4 +771,26 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
 
 Tried by the user at 0.25 MS/s with wide FM, before the change to 200 kHz: "It sounds perfectly
 fine." After the change to 200 kHz: "Yep still sounds good." The rest is not yet reported.
+
+### Saving what was tuned (2026-12-05)
+
+Asked for by the user: "I would like the center frequency and station frequency saved too." This
+overturns part of decision 7 in
+[`CONFIG_ARCH_DECISIONS.md`](CONFIG_ARCH_DECISIONS.md#session-restore-model).
+
+| | Question | Answer |
+|---|---|---|
+| CL | Besides the frequencies, what is saved? | Everything tuned: mode and width, gain, automatic gain, volume, mute, squelch. |
+| CM | `--tune` or the saved frequency? | `--tune` wins, and becomes the saved one once something changes. |
+
+**As built**, choices made without asking:
+
+- Kept in `config.toml`, in a `[session]` table the program writes, not in a separate state file.
+  The `[demod]` and `[device]` values stay as the starting values when nothing is saved.
+- De-emphasis, RTL automatic gain and Remove DC spike are saved too.
+- Everything is saved together whenever the receiver reports any of it changed.
+- With `--tune` the saved center is ignored as well. A saved center that no longer holds the
+  station (the rate or filter was edited) is replaced.
+- A saved value that is missing, of the wrong type or out of range is ignored on its own.
+- A saved mute is kept: the program then opens silent.
 

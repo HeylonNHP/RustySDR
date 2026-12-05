@@ -11,7 +11,7 @@ OS-conformant locations (the standard, makes backups predictable):
 
 | Platform | Config location | Notes |
 |---|---|---|
-| Linux | `~/.config/RustySDR/` (XDG) | Session-state-like artefacts (if any) go in `~/.local/state/RustySDR/` |
+| Linux | `~/.config/RustySDR/` (XDG) | Saved tuning is in `config.toml` (`[session]`); `~/.local/state/RustySDR/` is not used |
 | Windows | `%APPDATA%\RustySDR\` | Roaming, OS-conformant |
 | macOS | `~/Library/Application Support/RustySDR/` | Conventional macOS app location |
 
@@ -73,8 +73,8 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 | Artefact | Config (persisted settings) | Session state (persisted or ephemeral) | Named preset | Output/data |
 |---|---|---|---|---|
 | Device selection + sample rate + gain range | Config | — | Possibly (as part of a profile preset) | — |
-| Current tuned frequency | — | Ephemeral (not auto-saved) | Part of a tuning preset if named | — |
-| Demod mode / filter / squelch as currently set | — | Ephemeral (not auto-saved) | Part of a tuning preset if named | — |
+| Current tuned frequency | `[session]`, written by the program (since 2026-12-05) | Saved | Part of a tuning preset if named | — |
+| Demod mode / filter / squelch as currently set | `[session]`, written by the program (since 2026-12-05) | Saved | Part of a tuning preset if named | — |
 | AGC state, noise blanker state | — | Ephemeral | — | — |
 | UI theme, FFT size, waterfall colors | Config | — | — | — |
 | Window geometry / panel layout | Config (validated on restore; never written back when bad) | — | — | — |
@@ -89,7 +89,8 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 **Decision 7 — Session restore:** Hybrid — persist *some* UI state, not full radio state.
 
 - **Persist as config:** window geometry / panel layout (validated on restore), and the usual user settings (device, band plan, FFT size, theme, gain/demod defaults, bookmarks, recording config).
-- **Do NOT auto-save session state at exit:** live tuned frequency, live gain, live demod mode, live filter, live squelch, active module pipeline are ephemeral. On start, the app starts clean and ready to tune (SDR++ upstream model), using the device/band-plan/defaults from config.
+- **Overturned in part by the user on 2026-12-05** (answers CL and CM in [`DSP_ARCH_DECISIONS.md`](DSP_ARCH_DECISIONS.md#saving-what-was-tuned-2026-12-05)): the tuned frequency and center, mode and width, de-emphasis, gain and automatic gains, DC removal, volume, mute and squelch are saved as they change, in the `[session]` table of `config.toml`, and restored at start.
+- The active module pipeline remains ephemeral. Before 2026-12-05 so was everything above.
 
 ### Window geometry
 
@@ -246,16 +247,11 @@ sample_rate = 2048000
 # The tuner's filter width (Hz); 0 lets it follow the sample rate.
 tuner_bandwidth = 0
 
-# Gain stage defaults (dB). These are the *default* gains; the live gain is
-# session state and is NOT persisted at exit.
+# Gain stage defaults (dB). The gain in use is saved in [session].
 # device_gain_dB: gain applied on the device itself (RF-ish).
 # channel_gain_dB: gain applied on the channel / DSP side.
 device_gain_dB = 20.0
 channel_gain_dB = 0.0
-
-# Live-gain reset behavior on start (session state is ephemeral):
-#   "device_defaults" -> restore device_gain_dB / channel_gain_dB from here
-#   "last"            -> (NOT chosen: session state is not auto-saved)
 
 # ---------------------------------------------------------------------------
 # Spectrum / waterfall — visual defaults (config = user prefs)
@@ -289,7 +285,7 @@ default_mode = "fm_w"
 # "Step 4 parameters".
 default_bandwidth = 200_000
 
-# Default squelch threshold (dB). Live squelch is session state.
+# Default squelch threshold (dB). The one in use is saved in [session].
 default_squelch = -60.0
 
 # De-emphasis (FM broadcast). None | 50us | 75us
@@ -299,7 +295,7 @@ de_emphasis = "50us"
 # Empty = system default.
 audio_output_device = ""
 
-# Audio volume (0..1). Live volume is session state.
+# Audio volume (0..1). The one in use is saved in [session].
 default_volume = 0.8
 
 # Audio routing default: which sink / output the default VFO uses.
@@ -353,21 +349,24 @@ panel_width = 300        # logical pixels
 folded_sections = []     # any of "radio", "receiver", "audio", "display", "diagnostics"
 
 # ---------------------------------------------------------------------------
-# Session state (NOT persisted at exit) — for reference only
+# How the receiver was left — written by the program, restored at start
 # ---------------------------------------------------------------------------
-# The following are LIVE / session state. They are NOT written to config.toml
-# when the app exits. On start, they come from:
-#   - device / demod defaults above, and
-#   - the chosen band plan's defaults, and
-#   - built-in defaults.
-#
-#   live_tuned_frequency     -> starts at band plan center or built-in default
-#   live_gain_dB             -> starts at device_gain_dB / channel_gain_dB
-#   live_demod_mode          -> starts at default_mode
-#   live_bandwidth           -> starts at default_bandwidth
-#   live_squelch             -> starts at default_squelch
-#   live_volume              -> starts at default_volume
-#   active pipeline state    -> rebuilt from config on start
+# Anything missing starts from the values above. Delete a line, or the whole
+# table, to go back to them. `--tune` overrides the saved frequency.
+# [session]
+# frequency_hz = 101500000
+# center_hz = 101244000
+# mode = "fm_w"            # fm_w | fm_n
+# narrow_width_hz = 12500
+# de_emphasis = "50us"     # off | 50us | 75us
+# gain_db = 28.0           # used while tuner_agc is false
+# tuner_agc = true
+# rtl_agc = false
+# dc_block = false
+# squelch_on = false
+# squelch_db = -60.0
+# volume = 0.8
+# muted = false
 
 # ---------------------------------------------------------------------------
 # Remote control (if enabled) — config; live changes are runtime only

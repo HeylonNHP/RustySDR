@@ -56,7 +56,7 @@ impl ViewModel {
             Event::Level { db, squelch_open } => self.level = Some((db, squelch_open)),
             Event::Error(message) => self.error = Some(message),
             // Not shown.
-            Event::Losses { .. } => return false,
+            Event::TunerFilters(_) | Event::Losing(_) => return false,
         }
         true
     }
@@ -296,6 +296,7 @@ pub(crate) mod tests {
             running,
             selected_device: selected.map(|id| DeviceId(id.to_owned())),
             device: DeviceSettings {
+                tuner_bandwidth: None,
                 center: frequency,
                 sample_rate: SampleRate::from_hz(2_048_000).expect("rate"),
                 gain: Gain::default(),

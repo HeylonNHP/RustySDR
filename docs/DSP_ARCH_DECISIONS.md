@@ -747,3 +747,14 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
 - The filter widths are offered only for R820T and R828D tuners. 6, 7 and 8 MHz are left out.
   Automatic at 2.56 MS/s and above still lets the library pick 6 MHz, as before.
 
+**Controller and saving as built**, choices made without asking:
+
+- A new sample rate while receiving stops and reopens the radio. If the radio will not use it, the
+  old rate comes back and receiving carries on.
+- A new rate places the station afresh. A filter wider than a lower rate allows goes back to
+  automatic. A new filter moves the center only if the station would be outside it.
+- Lost samples: the samples arriving are counted against the clock over two seconds (more than 2%
+  short counts), besides those the demodulator could not take. The first second after a start is not
+  judged. Smaller losses than 2% inside the radio or USB are not noticed.
+- Saved as `device.sample_rate` and `device.tuner_bandwidth` (0 for automatic).
+

@@ -13,7 +13,7 @@ use engine::runner::{FrameQueue, ListenSettings, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
     ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, Event, FrameRate,
-    Frequency, Gain, SampleRate, Squelch, StateSnapshot, VfoId, Volume,
+    Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId, Volume,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -68,7 +68,13 @@ struct GainSeen {
     /// How many times a gain step and the automatic gain were written.
     gain_writes: u32,
     agc_writes: u32,
+    rate_hz: u32,
+    /// The filter last set, in hertz; 0 for automatic.
+    filter_hz: u32,
 }
+
+/// A sample rate the fake radio refuses.
+const REFUSED_RATE: u32 = 999_000;
 
 /// A gain the fake radio refuses.
 const REFUSED_TENTHS: i32 = 999;
@@ -81,9 +87,17 @@ struct Watched {
     limit_hz: u64,
     gains: Vec<Gain>,
     gain: Arc<Mutex<GainSeen>>,
+    filters: Vec<TunerBandwidth>,
 }
 
 impl Radio for Watched {
+    fn filter_widths(&self) -> &[TunerBandwidth] {
+        &self.filters
+    }
+    fn set_tuner_bandwidth(&mut self, width: Option<TunerBandwidth>) -> Result<(), DeviceError> {
+        self.gain.lock().expect("gain").filter_hz = width.map_or(0, TunerBandwidth::hz);
+        Ok(())
+    }
     fn gains(&self) -> &[Gain] {
         &self.gains
     }
@@ -98,6 +112,13 @@ impl Radio for Watched {
         self.inner.set_center_frequency(frequency)
     }
     fn set_sample_rate(&mut self, rate: SampleRate) -> Result<(), DeviceError> {
+        if rate.hz() == REFUSED_RATE {
+            return Err(DeviceError::Control {
+                operation: "set the sample rate",
+                code: -1,
+            });
+        }
+        self.gain.lock().expect("gain").rate_hz = rate.hz();
         self.inner.set_sample_rate(rate)
     }
     fn set_gain(&mut self, gain: Gain) -> Result<(), DeviceError> {
@@ -208,7 +229,13 @@ impl Backend for Fake {
             limit_hz: self.0.limit_hz,
             gains: self.0.gains.clone(),
             gain: Arc::clone(&self.0.gain),
+            filters: [350_000, 900_000, 1_200_000]
+                .into_iter()
+                .filter_map(TunerBandwidth::from_hz)
+                .collect(),
         });
+        // A new radio follows the rate until told otherwise.
+        self.0.gain.lock().expect("gain").filter_hz = 0;
         Ok(open)
     }
 
@@ -914,5 +941,70 @@ fn the_frame_rate_is_kept_for_start_and_changes_live() {
     assert_eq!(harness.next_state().0.frame_rate, rate(50));
     let fast = count();
     assert!(fast > 15, "{fast} frames at 50 a second");
+    harness.quit();
+}
+
+#[test]
+fn the_sample_rate_and_filter_apply_live_and_are_kept_for_start() {
+    let plan = Plan {
+        radios: 1,
+        ..Plan::default()
+    };
+    let seen = Arc::clone(&plan.gain);
+    let center = Arc::clone(&plan.center_hz);
+    let harness = Harness::start(plan);
+    harness.next_state();
+    let rate = |hz| Command::SetSampleRate(SampleRate::from_hz(hz).expect("rate"));
+    let filter = |hz| Command::SetTunerBandwidth(TunerBandwidth::from_hz(hz));
+    let state = |command| {
+        harness.send(command);
+        harness.next_state()
+    };
+    let seen = move || *seen.lock().expect("seen");
+
+    // Chosen while stopped, used at Start.
+    let (stopped, error) = state(rate(250_000));
+    assert_eq!((stopped.device.sample_rate.hz(), error), (250_000, None));
+    let (running, error) = state(Command::Start);
+    assert!(running.running, "{error:?}");
+    assert_eq!(seen().rate_hz, 250_000);
+
+    // Changed while receiving: started again at the new rate.
+    let (changed, error) = state(rate(1_024_000));
+    assert_eq!((changed.running, error), (true, None));
+    assert_eq!(seen().rate_hz, 1_024_000);
+    let (station, _) = tuned(&changed);
+    assert_eq!(station - changed.device.center.hz(), 128_000);
+
+    // A narrow filter brings the centre close enough to hold the channel.
+    let (narrow, _) = state(filter(350_000));
+    assert_eq!(
+        narrow.device.tuner_bandwidth.map(TunerBandwidth::hz),
+        Some(350_000)
+    );
+    assert_eq!(seen().filter_hz, 350_000);
+    assert_eq!(station - narrow.device.center.hz(), 75_000);
+    assert_eq!(center.load(Ordering::SeqCst), narrow.device.center.hz());
+
+    // It stays through a restart, which is a newly opened radio.
+    let (kept, _) = state(rate(2_048_000));
+    assert_eq!(
+        kept.device.tuner_bandwidth.map(TunerBandwidth::hz),
+        Some(350_000)
+    );
+    assert_eq!(seen().filter_hz, 350_000);
+
+    // A rate the radio refuses leaves everything as it was, still receiving.
+    let (refused, error) = state(rate(REFUSED_RATE));
+    assert!(refused.running && error.expect("said").contains("would not use"));
+    assert_eq!(refused.device.sample_rate.hz(), 2_048_000);
+    assert_eq!(seen().rate_hz, 2_048_000);
+    assert_eq!(seen().filter_hz, 350_000);
+
+    // A filter wider than a new, lower rate goes back to automatic.
+    state(filter(1_200_000));
+    let (low, _) = state(rate(250_000));
+    assert_eq!(low.device.tuner_bandwidth, None);
+    assert_eq!(seen().filter_hz, 0);
     harness.quit();
 }

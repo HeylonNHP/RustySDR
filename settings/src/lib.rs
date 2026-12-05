@@ -138,6 +138,9 @@ pub struct DeviceConfig {
     /// Default sample rate (Hz).
     #[serde(default = "sample_rate_default")]
     pub sample_rate: f64,
+    /// The tuner's filter width in hertz; 0 lets it follow the sample rate.
+    #[serde(default)]
+    pub tuner_bandwidth: f64,
     /// Default device-side gain (dB). Live gain is session state.
     #[serde(rename = "device_gain_dB", default = "device_gain_db_default")]
     pub device_gain_db: f64,
@@ -179,6 +182,7 @@ impl Default for DeviceConfig {
             devices: vec![],
             default_device_type: default_device_type_default(),
             sample_rate: sample_rate_default(),
+            tuner_bandwidth: 0.0,
             device_gain_db: device_gain_db_default(),
             channel_gain_db: channel_gain_db_default(),
             dc_block: false,

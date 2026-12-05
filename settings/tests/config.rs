@@ -203,6 +203,8 @@ fn saved_settings_load_again_even_into_an_empty_file() {
     let dir = scratch_dir("save_empty");
     let all = [
         Setting::FrameRate(20),
+        Setting::SampleRate(250_000),
+        Setting::TunerBandwidth(1_200_000),
         Setting::ColorMap("Heat".into()),
         Setting::AutomaticRange(false),
         Setting::FloorDb(-100.0),
@@ -222,6 +224,8 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         save_settings(&dir, &all).expect("save");
         let loaded = config::load_config(&dir).expect("load");
         assert_eq!(loaded.spectrum.fft_rate, 20);
+        assert!((loaded.device.sample_rate - 250_000.0).abs() < 1e-9);
+        assert!((loaded.device.tuner_bandwidth - 1_200_000.0).abs() < 1e-9);
         assert_eq!(loaded.spectrum.color_map, "Heat");
         assert!(!loaded.spectrum.auto_range);
         assert!((loaded.spectrum.floor_db + 100.0).abs() < 1e-9);

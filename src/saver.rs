@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use flume::{Receiver, RecvTimeoutError, Sender};
-use messages::Event;
+use messages::{Event, TunerBandwidth};
 use settings::store::{Setting, save_settings};
 use ui::Saved;
 
@@ -96,6 +96,10 @@ fn keep(waiting: &mut Vec<Setting>, new: Setting) {
 fn setting(saved: Saved) -> Setting {
     match saved {
         Saved::FrameRate(rate) => Setting::FrameRate(rate.per_second()),
+        Saved::SampleRate(rate) => Setting::SampleRate(rate.hz()),
+        Saved::TunerBandwidth(width) => {
+            Setting::TunerBandwidth(width.map_or(0, TunerBandwidth::hz))
+        },
         Saved::ColorMap(name) => Setting::ColorMap(name.to_owned()),
         Saved::AutomaticRange(on) => Setting::AutomaticRange(on),
         Saved::FloorDb(db) => Setting::FloorDb(f64::from(db.round())),

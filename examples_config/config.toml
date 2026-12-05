@@ -58,6 +58,9 @@ default_device_type = "rtlsdr"
 # Sample rate (Hz) — device-specific; also a built-in default if not set per-device.
 sample_rate = 2048000
 
+# The tuner's filter width (Hz); 0 lets it follow the sample rate.
+tuner_bandwidth = 0
+
 # Gain stage defaults (dB). These are the *default* gains; the live gain is
 # session state and is NOT persisted at exit.
 # device_gain_dB: gain applied on the device itself (RF-ish).

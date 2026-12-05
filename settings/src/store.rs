@@ -15,6 +15,10 @@ use crate::ConfigError;
 pub enum Setting {
     /// Spectrum frames a second.
     FrameRate(u32),
+    /// Samples a second.
+    SampleRate(u32),
+    /// The tuner's filter width in hertz, or 0 for automatic.
+    TunerBandwidth(u32),
     ColorMap(String),
     /// Whether the spectrum's dB scale follows the noise.
     AutomaticRange(bool),
@@ -67,6 +71,10 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
     let whole = |number: u32| Value::from(i64::from(number));
     match setting {
         Setting::FrameRate(rate) => set(document, "spectrum", "fft_rate", whole(*rate)),
+        Setting::SampleRate(hz) => set(document, "device", "sample_rate", f64::from(*hz).into()),
+        Setting::TunerBandwidth(hz) => {
+            set(document, "device", "tuner_bandwidth", f64::from(*hz).into())
+        },
         Setting::ColorMap(name) => set(document, "spectrum", "color_map", name.as_str().into()),
         Setting::AutomaticRange(on) => set(document, "spectrum", "auto_range", (*on).into()),
         Setting::FloorDb(db) => set(document, "spectrum", "floor_db", (*db).into()),

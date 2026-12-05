@@ -10,7 +10,7 @@ use engine::device::{self, DeviceError, OpenRadio};
 use engine::runner::{FrameQueue, ListenSettings};
 use messages::{
     ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate, Frequency,
-    SampleRate, Squelch, Volume,
+    SampleRate, Squelch, TunerBandwidth, Volume,
 };
 use settings::Config;
 
@@ -115,7 +115,8 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             center: None,
             sample_rate: SampleRate::from_hz(config.device.sample_rate.round() as u32)
                 .context("the config's sample rate")?,
-            filter: None,
+            // 0, or nonsense below it, is automatic.
+            filter: TunerBandwidth::from_hz(config.device.tuner_bandwidth.round() as u32),
             mode,
             width,
             de_emphasis: de_emphasis_from_config(&config.demod.de_emphasis)

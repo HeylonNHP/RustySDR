@@ -2,7 +2,7 @@
 //!
 //! The window only says which setting changed; the binary writes it to the config.
 
-use messages::FrameRate;
+use messages::{FrameRate, SampleRate, TunerBandwidth};
 
 /// The panel's sections, by the names they are saved under.
 pub(crate) const SECTIONS: [&str; 5] = ["radio", "receiver", "audio", "display", "diagnostics"];
@@ -11,6 +11,8 @@ pub(crate) const SECTIONS: [&str; 5] = ["radio", "receiver", "audio", "display",
 #[derive(Debug, Clone, PartialEq)]
 pub enum Saved {
     FrameRate(FrameRate),
+    SampleRate(SampleRate),
+    TunerBandwidth(Option<TunerBandwidth>),
     ColorMap(&'static str),
     AutomaticRange(bool),
     FloorDb(f32),

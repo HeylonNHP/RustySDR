@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     ChannelWidth, Command, DemodMode, DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate,
-    Frequency, Gain, Squelch, StateSnapshot, VfoId, VfoSettings, VfoState, Volume,
+    Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId, VfoSettings,
+    VfoState, Volume,
 };
 use ringbuf::HeapCons;
 
@@ -104,6 +105,7 @@ pub fn spawn<B: Backend>(
                 tuner_agc: listen.gain.is_none(),
                 manual_gain: listen.gain,
                 gain_steps: Vec::new(),
+                filters: Vec::new(),
                 gain_waiting: false,
                 gain_written: None,
                 narrow_width: match listen.mode {
@@ -130,6 +132,65 @@ struct Running {
     samples_lost: u64,
     underrun_reports: u32,
     loss_reports: u32,
+    flow: Flow,
+}
+
+/// How long samples are counted for before judging whether they are all arriving, and how long
+/// the first count after a start takes, which is not judged.
+const FLOW_WINDOW: Duration = Duration::from_secs(2);
+const FLOW_SETTLE: Duration = Duration::from_secs(1);
+/// The fraction of the samples that must arrive. Less than the whole, because they come in
+/// blocks; the radio's own clock is far closer than this.
+const FLOW_ENOUGH: f64 = 0.98;
+
+/// Watches for lost samples. A radio that sends faster than USB or the computer can carry loses
+/// them silently, so they are counted and compared with the clock.
+#[derive(Debug, Clone, Copy)]
+struct Flow {
+    since: Instant,
+    captured: u64,
+    lost: u64,
+    settled: bool,
+    losing: bool,
+}
+
+impl Flow {
+    fn start(now: Instant) -> Self {
+        Self {
+            since: now,
+            captured: 0,
+            lost: 0,
+            settled: false,
+            losing: false,
+        }
+    }
+
+    /// Take the totals of samples captured and lost further on. Returns whether samples are
+    /// being lost, when that changes.
+    fn update(&mut self, now: Instant, captured: u64, lost: u64, rate_hz: u32) -> Option<bool> {
+        let elapsed = now.saturating_duration_since(self.since);
+        if elapsed
+            < if self.settled {
+                FLOW_WINDOW
+            } else {
+                FLOW_SETTLE
+            }
+        {
+            return None;
+        }
+        let expected = f64::from(rate_hz) * elapsed.as_secs_f64();
+        let losing = self.settled
+            && (((captured - self.captured) as f64) < expected * FLOW_ENOUGH || lost > self.lost);
+        let changed = losing != self.losing;
+        *self = Self {
+            since: now,
+            captured,
+            lost,
+            settled: true,
+            losing,
+        };
+        changed.then_some(losing)
+    }
 }
 
 struct Controller<B> {
@@ -145,6 +206,8 @@ struct Controller<B> {
     manual_gain: Option<Gain>,
     /// The steps of the radio last started, empty before that.
     gain_steps: Vec<Gain>,
+    /// The tuner filter widths of that radio, empty before the first start.
+    filters: Vec<TunerBandwidth>,
     /// Whether `manual_gain` has yet to be written to the running radio, and when a step was
     /// last written.
     gain_waiting: bool,
@@ -310,10 +373,8 @@ impl<B: Backend> Controller<B> {
                 }
                 self.send_state();
             },
-            Command::SetSampleRate(_) => {
-                tracing::warn!(event = "command_not_available", command = ?command, "ignored");
-                self.send_state();
-            },
+            Command::SetSampleRate(rate) => self.set_sample_rate(rate),
+            Command::SetTunerBandwidth(filter) => self.set_filter(filter),
         }
     }
 
@@ -369,6 +430,85 @@ impl<B: Backend> Controller<B> {
         } else {
             self.defaults.listen.rtl_agc = on;
         }
+        self.send_state();
+    }
+
+    /// Whether a chosen filter still makes sense at another sample rate.
+    fn suits(&self, filter: TunerBandwidth, rate: SampleRate) -> bool {
+        if self.filters.is_empty() {
+            filter.hz() <= rate.hz()
+        } else {
+            TunerBandwidth::offered(&self.filters, rate).contains(&filter)
+        }
+    }
+
+    /// Change the sample rate. A running receiver is stopped and started again, which leaves a
+    /// short gap; if the radio will not use the new rate, the old one comes back.
+    fn set_sample_rate(&mut self, rate: SampleRate) {
+        let before = self.defaults.listen;
+        if rate == before.sample_rate {
+            self.send_state();
+            return;
+        }
+        let filter = before.filter.filter(|&filter| self.suits(filter, rate));
+        let capture = Capture { rate, filter };
+        let Some(placed) = tuning::place(before.frequency, capture, before.width) else {
+            self.refuse_tuning();
+            return;
+        };
+        let was_running = self.running.is_some();
+        self.stop();
+        self.defaults.listen.sample_rate = rate;
+        self.defaults.listen.filter = filter;
+        self.defaults.listen.center = Some(placed.center);
+        if was_running {
+            match self.try_start() {
+                Ok(running) => self.running = Some(running),
+                Err(message) => {
+                    self.report(format!(
+                        "The radio would not use {} MS/s. {message}",
+                        f64::from(rate.hz()) / 1e6
+                    ));
+                    self.defaults.listen = before;
+                    match self.try_start() {
+                        Ok(running) => self.running = Some(running),
+                        Err(message) => self.report(message),
+                    }
+                },
+            }
+        }
+        self.send_state();
+    }
+
+    /// Set the tuner's filter, moving the centre first if the station would be outside it.
+    fn set_filter(&mut self, filter: Option<TunerBandwidth>) {
+        let listen = self.defaults.listen;
+        let capture = Capture {
+            rate: listen.sample_rate,
+            filter,
+        };
+        let Some(new) =
+            tuning::tune_station(self.tuning(), listen.frequency, capture, listen.width)
+        else {
+            self.refuse_tuning();
+            return;
+        };
+        if let Some(running) = &mut self.running {
+            // The centre first: the library retunes to it as it changes the filter.
+            let result = running
+                .session
+                .retune(new.center, new.station)
+                .and_then(|()| running.session.set_filter(filter));
+            if let Err(error) = result {
+                tracing::warn!(event = "filter_failed", %error);
+                self.defaults.listen.center = running.session.settings().center;
+                self.report("The radio would not change its filter.".to_owned());
+                self.send_state();
+                return;
+            }
+        }
+        self.defaults.listen.filter = filter;
+        self.defaults.listen.center = Some(new.center);
         self.send_state();
     }
 
@@ -522,6 +662,10 @@ impl<B: Backend> Controller<B> {
 
     /// Another radio may have other steps.
     fn forget_gain_steps(&mut self) {
+        if !self.filters.is_empty() {
+            self.filters.clear();
+            self.send(Event::TunerFilters(Vec::new()));
+        }
         if !self.gain_steps.is_empty() {
             self.gain_steps.clear();
             self.send(Event::GainSteps(Vec::new()));
@@ -537,6 +681,8 @@ impl<B: Backend> Controller<B> {
             Ok(running) => {
                 self.gain_steps = running.session.gain_steps().to_vec();
                 self.send(Event::GainSteps(self.gain_steps.clone()));
+                self.filters = running.session.filter_widths().to_vec();
+                self.send(Event::TunerFilters(self.filters.clone()));
                 self.running = Some(running);
             },
             Err(message) => self.report(message),
@@ -585,6 +731,7 @@ impl<B: Backend> Controller<B> {
             samples_lost: 0,
             underrun_reports: 0,
             loss_reports: 0,
+            flow: Flow::start(Instant::now()),
         })
     }
 
@@ -592,9 +739,18 @@ impl<B: Backend> Controller<B> {
     fn stop(&mut self) -> bool {
         // Start applies the newest gain.
         self.gain_waiting = false;
-        let Some(Running { sound, session, .. }) = self.running.take() else {
+        let Some(Running {
+            sound,
+            session,
+            flow,
+            ..
+        }) = self.running.take()
+        else {
             return false;
         };
+        if flow.losing {
+            self.send(Event::Losing(false));
+        }
         drop(sound);
         if let Err(error) = session.stop() {
             self.report(match error {
@@ -642,6 +798,25 @@ impl<B: Backend> Controller<B> {
             running.underruns = underruns;
         }
         let samples_lost = status.samples_lost;
+        let rate_hz = self.defaults.listen.sample_rate.hz();
+        if let Some(losing) =
+            running
+                .flow
+                .update(Instant::now(), status.captured, samples_lost, rate_hz)
+        {
+            if losing {
+                tracing::warn!(
+                    event = "samples_arriving_short",
+                    sample_rate_hz = rate_hz,
+                    captured = status.captured,
+                    samples_lost,
+                    "samples are being lost",
+                );
+            } else {
+                tracing::info!(event = "samples_arriving", "no longer losing samples");
+            }
+            let _ = self.events.send(Event::Losing(losing));
+        }
         if samples_lost > running.samples_lost {
             // Counted in samples, so a "step" is about a second of them.
             let step = u64::from(self.defaults.listen.sample_rate.hz());
@@ -680,6 +855,7 @@ impl<B: Backend> Controller<B> {
             device: DeviceSettings {
                 center: self.tuning().center,
                 sample_rate: listen.sample_rate,
+                tuner_bandwidth: listen.filter,
                 gain: self.manual_gain.unwrap_or_default(),
                 tuner_agc: self.tuner_agc,
                 rtl_agc: listen.rtl_agc,
@@ -783,5 +959,27 @@ mod tests {
             .collect();
         assert_eq!(lines.iter().filter(|n| **n == News::Warn).count(), 5);
         assert_eq!(lines.iter().filter(|n| **n == News::Info).count(), 10);
+    }
+}
+
+#[cfg(test)]
+mod flow_tests {
+    use super::*;
+
+    #[test]
+    fn samples_short_of_the_clock_or_dropped_inside_count_as_losing() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let mut flow = Flow::start(start);
+        // The first second is not judged, however few arrive.
+        assert_eq!(flow.update(at(1), 10, 0, 1_000), None);
+        assert_eq!(flow.update(at(2), 20, 0, 1_000), None);
+        assert_eq!(flow.update(at(3), 2_000, 0, 1_000), None);
+        // 1900 of 2000.
+        assert_eq!(flow.update(at(5), 3_900, 0, 1_000), Some(true));
+        assert_eq!(flow.update(at(7), 5_890, 0, 1_000), Some(false));
+        // All arrived, but some were dropped on the way to the demodulator.
+        assert_eq!(flow.update(at(9), 7_890, 5, 1_000), Some(true));
+        assert_eq!(flow.update(at(11), 9_890, 5, 1_000), Some(false));
     }
 }

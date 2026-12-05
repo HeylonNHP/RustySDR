@@ -2,7 +2,7 @@
 
 use crate::domain::{
     ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch,
-    VfoId, Volume,
+    TunerBandwidth, VfoId, Volume,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -10,6 +10,8 @@ use crate::domain::{
 pub struct DeviceSettings {
     pub center: Frequency,
     pub sample_rate: SampleRate,
+    /// `None` is automatic: the tuner's filter follows the sample rate.
+    pub tuner_bandwidth: Option<TunerBandwidth>,
     /// The manual gain, which is in use while `tuner_agc` is off and remembered while it is on.
     pub gain: Gain,
     pub tuner_agc: bool,
@@ -80,7 +82,11 @@ pub enum Command {
         vfo: VfoId,
         by_hz: i64,
     },
+    /// While receiving, the receiver is started again, with a short gap.
     SetSampleRate(SampleRate),
+    /// The tuner's filter, or `None` to follow the sample rate. The centre moves if the
+    /// station would be outside it.
+    SetTunerBandwidth(Option<TunerBandwidth>),
     SetGain(Gain),
     SetTunerAgc(bool),
     SetRtlAgc(bool),
@@ -144,11 +150,10 @@ pub enum Event {
         db: f32,
         squelch_open: bool,
     },
-    /// Totals since start.
-    Losses {
-        samples_lost: u64,
-        audio_underruns: u64,
-    },
+    /// The widths the opened radio's tuner filter can be set to, narrowest first.
+    TunerFilters(Vec<TunerBandwidth>),
+    /// Whether samples from the radio are being lost at the moment.
+    Losing(bool),
     /// A problem to show the user, in plain words.
     Error(String),
 }
@@ -179,6 +184,7 @@ mod tests {
             device: DeviceSettings {
                 center: frequency,
                 sample_rate: SampleRate::from_hz(2_048_000).unwrap(),
+                tuner_bandwidth: None,
                 gain: Gain::default(),
                 tuner_agc: false,
                 rtl_agc: false,

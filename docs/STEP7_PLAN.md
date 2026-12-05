@@ -101,13 +101,13 @@ Built; see "Step 7e decisions" and what follows it in `DSP_ARCH_DECISIONS.md`. L
 ## Step 7 is done when
 
 Every control works by keyboard alone, and tuning, gain and mode changes are heard (`MVP_PLAN.md`).
-Screen readers are not supported: `slint`'s `accessibility` feature is off, which is worth raising
-with the user before calling the step finished.
+Screen readers are not supported: `slint`'s `accessibility` feature is off. The user chose on
+2026-12-05 to leave it off for now (answer CQ). The keyboard check is not yet reported back.
 
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CN onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CR onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

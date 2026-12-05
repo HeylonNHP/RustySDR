@@ -1015,3 +1015,23 @@ fn the_sample_rate_and_filter_apply_live_and_are_kept_for_start() {
     assert_eq!(seen().filter_hz, 0);
     harness.quit();
 }
+
+#[test]
+fn running_totals_are_sent_while_receiving() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.send(Command::Start);
+    let mut totals = Vec::new();
+    while totals.len() < 5 {
+        if let Event::Counts(counts) = harness.next() {
+            totals.push(counts);
+        }
+    }
+    let (first, last) = (totals[0], totals[4]);
+    assert!(last.since_start > first.since_start);
+    assert!(last.captured > first.captured, "{first:?} then {last:?}");
+    assert_eq!(last.underruns, 0);
+    harness.quit();
+}

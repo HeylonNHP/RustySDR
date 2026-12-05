@@ -1,0 +1,55 @@
+# Support record
+
+What has been measured, on which machine. How each figure is taken is in
+[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Measurement procedure" and "Step 8 decisions";
+what a record has to say is in
+[PRODUCT_SCOPE.md §2](PRODUCT_SCOPE.md#2-operating-system-and-architecture-support-contract).
+A machine with no run recorded here is not claimed to work.
+
+## How to record a machine
+
+1. Build it there; see [BUILD.md](BUILD.md#linux).
+2. Run `cargo run --release` once. Choose a station, set the window to the size to be measured
+   (maximize it for the harder case), check you can hear it, and close it.
+3. With the radio plugged in, on mains power, and little else running:
+
+```bash
+cargo run --release -- --measure 60
+```
+
+4. Leave the window in view until it closes. Copy what it prints.
+5. Add: whether it looked smooth and sounded clean, the screen's size, the USB port used, and the
+   radio's model.
+
+## Machines
+
+| Machine | Measured | Result |
+|---|---|---|
+| Development PC (i9-14900HX) | Not yet | A 10-second muted check of the measuring itself, below |
+| Raspberry Pi 4, 64-bit OS | Not yet | |
+| 2010 first-generation Core i laptop | Not yet | |
+
+## Runs
+
+### Development PC, 2026-12-05: check of the measuring, not a support record
+
+10 seconds, muted, window not maximized, so sound was not judged by ear.
+
+```text
+RustySDR 0.1.0 measurement
+EndeavourOS, kernel 7.3.5-arch1-1, x86_64
+Processor: Intel(R) Core(TM) i9-14900HX, 32 threads
+Graphics session: wayland
+Renderer: slint software; window 1280x720
+Radio: Nooelec NESDR SMArt v5 (00000001), tuner R820T
+Sound: ALSA, alsa:default, 48000 Hz
+Receiver: 100.000 MHz, 2048000 S/s, filter auto, FmWide, 30 frames/s asked, waterfall shown
+Measured for 10.0 s
+Processor use: 15.1% of one core, 0.5% of all 32
+Pictures: 30.0 a second, slowest second 30.0, longest stretch at 5 or more 10 s
+Drawing one: mean 1.4 ms, worst 2.4 ms
+Radio samples arriving: 99.9% of the rate
+Lost by the demodulator: 0; audio dropped: 0; lost by the spectrum (allowed): 0
+Sound gaps: 0 while measuring, 0 since Start
+Nothing lost on the way to the sound: yes
+```

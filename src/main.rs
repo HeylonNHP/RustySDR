@@ -1,6 +1,7 @@
 mod gui;
 mod listen;
 mod logging;
+mod measure;
 mod probe;
 mod saver;
 mod spectrum_view;
@@ -32,6 +33,14 @@ struct Cli {
     /// The station the window starts on, in MHz. The default is 100.0.
     #[arg(long, value_name = "MHZ", conflicts_with = "listen")]
     tune: Option<f64>,
+    /// Start the radio, measure how the machine copes for this many seconds, print it and exit.
+    #[arg(
+        long,
+        value_name = "SECONDS",
+        value_parser = clap::value_parser!(u64).range(1..=3600),
+        conflicts_with_all = ["listen", "probe_radio", "no_window"]
+    )]
+    measure: Option<u64>,
     #[command(flatten)]
     listen: listen::ListenArgs,
 }
@@ -87,7 +96,7 @@ fn run(cli: &Cli, dir: &std::path::Path, verbose: logging::Toggle) -> Result<()>
     if cli.listen.listen.is_some() {
         listen::run(&cli.listen, &config)?;
     } else if cli.probe_radio.is_none() && !cli.no_window {
-        gui::run(&config, dir, cli.tune, verbose)?;
+        gui::run(&config, dir, cli.tune, verbose, cli.measure)?;
     }
     Ok(())
 }

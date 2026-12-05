@@ -76,7 +76,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 | Step | Build | Done when | Radio |
 |---|---|---|---|
 | 7. GUI | 7a to 7e built, and sample rate and tuner filter controls, saving of what was tuned; some checks not yet reported | Everything works by keyboard; changes are heard | Yes |
-| 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
+| 8. Target hardware | `--measure` built; release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop not yet recorded ([SUPPORT_RECORD.md](SUPPORT_RECORD.md)) | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
 
@@ -124,6 +124,11 @@ The list is at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
 
 - Windows CI builds with `--no-default-features`, so it never compiles the sound output.
   Enable `audio_output` for that matrix entry, in `ci.yml` and the copy in `TOOLING_PLAN.md`.
+
+### Doing step 8
+
+Follow [SUPPORT_RECORD.md](SUPPORT_RECORD.md) on each machine, with
+[BUILD.md](BUILD.md#linux) to build it. Push the branch first, so the other machines can get it.
 
 ## Also outstanding
 

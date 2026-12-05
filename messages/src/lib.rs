@@ -11,5 +11,6 @@ pub use domain::{
     TunerBandwidth, VfoId, Volume,
 };
 pub use protocol::{
-    Command, DeviceInfo, DeviceSettings, Event, SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
+    Command, Counts, DeviceInfo, DeviceSettings, Event, SpectrumFrame, StateSnapshot, VfoSettings,
+    VfoState,
 };

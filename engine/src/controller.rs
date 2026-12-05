@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
-    ChannelWidth, Command, DemodMode, DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate,
-    Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId, VfoSettings,
-    VfoState, Volume,
+    ChannelWidth, Command, Counts, DemodMode, DeviceId, DeviceInfo, DeviceSettings, Event,
+    FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId,
+    VfoSettings, VfoState, Volume,
 };
 use ringbuf::HeapCons;
 
@@ -139,6 +139,7 @@ struct Running {
     underrun_reports: u32,
     loss_reports: u32,
     flow: Flow,
+    started: Instant,
 }
 
 /// How long samples are counted for before judging whether they are all arriving, and how long
@@ -738,6 +739,7 @@ impl<B: Backend> Controller<B> {
             underrun_reports: 0,
             loss_reports: 0,
             flow: Flow::start(Instant::now()),
+            started: Instant::now(),
         })
     }
 
@@ -757,15 +759,29 @@ impl<B: Backend> Controller<B> {
         if flow.losing {
             self.send(Event::Losing(false));
         }
+        let underruns = sound.underruns();
         drop(sound);
-        if let Err(error) = session.stop() {
-            self.report(match error {
-                RunnerError::Device(device) => device_message(&device),
-                other => format!("The receiver stopped with a fault: {other}."),
-            });
-            return true;
+        match session.stop() {
+            Ok(totals) => {
+                tracing::info!(
+                    event = "run_totals",
+                    captured = totals.captured,
+                    samples_lost = totals.samples_lost,
+                    spectrum_samples_lost = totals.spectrum.map_or(0, |s| s.samples_lost),
+                    audio_dropped = totals.worker.audio_dropped,
+                    underruns,
+                    "what the run lost",
+                );
+                false
+            },
+            Err(error) => {
+                self.report(match error {
+                    RunnerError::Device(device) => device_message(&device),
+                    other => format!("The receiver stopped with a fault: {other}."),
+                });
+                true
+            },
         }
-        false
     }
 
     /// Log new losses, and notice a radio that has stopped sending, for example because it was
@@ -782,6 +798,14 @@ impl<B: Backend> Controller<B> {
             });
         }
         let underruns = running.sound.underruns();
+        let _ = self.events.send(Event::Counts(Counts {
+            since_start: running.started.elapsed(),
+            captured: status.captured,
+            demod_lost: status.samples_lost,
+            spectrum_lost: status.spectrum.map_or(0, |s| s.samples_lost),
+            audio_dropped: status.worker.audio_dropped,
+            underruns,
+        }));
         // A few are warnings; after that it is a steady fault, so say less (CLAUDE.md 4.3).
         if underruns > running.underruns {
             match news(&mut running.underrun_reports, underruns, running.underruns) {

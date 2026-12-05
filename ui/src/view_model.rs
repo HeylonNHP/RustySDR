@@ -65,6 +65,8 @@ impl ViewModel {
             Event::Error(message) => self.error = Some(message),
             Event::TunerFilters(filters) => self.filters = filters,
             Event::Losing(losing) => self.losing = losing,
+            // For the meter, which takes them first.
+            Event::Counts(_) => {},
         }
         true
     }

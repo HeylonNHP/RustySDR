@@ -149,6 +149,9 @@ Run a release build on the development machine, a Raspberry Pi 4 (64-bit OS) and
 laptop: start, tune, listen in both modes, watch the waterfall, check underrun counts in the log.
 Measure processor use, and find a frame rate each machine can sustain. Radio: yes.
 
+*The measuring is built (2026-12-05): `--measure 60`, recorded in
+[SUPPORT_RECORD.md](SUPPORT_RECORD.md). No target machine has been measured yet.*
+
 Do an early build on the Pi and the laptop after step 5, so a performance problem shows up before
 the GUI is built around it.
 

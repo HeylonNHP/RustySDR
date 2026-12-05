@@ -1,13 +1,14 @@
 # Building RustySDR
 
-How to build the project on each platform. Linux instructions are not written yet; Windows ones
-are below, and are checked on a Windows 11 machine with the MSVC toolchain.
+How to build the project on each platform. The Windows instructions were checked on a Windows 11
+machine with the MSVC toolchain. The Linux ones come from the development PC (an Arch-based
+system); **the Debian and Raspberry Pi OS commands have not been tried.**
 
 The five gates in [`CLAUDE.md`](../CLAUDE.md) §2 apply to every platform: format, clippy, test,
 release build, and `cargo deny`.
 
 - [Windows](#windows)
-- [Linux](#linux) — not written yet
+- [Linux](#linux)
 
 ---
 
@@ -265,6 +266,51 @@ while setting up a machine.
 
 ## Linux
 
-Not written up in full. The window needs the fontconfig development files to build
-(`fontconfig` on Arch, `libfontconfig1-dev` on Debian, Ubuntu or Raspberry Pi OS), besides the
-RTL-SDR and ALSA ones above.
+Build on the machine that will run it. A program built on a newer system may not start on an older
+one.
+
+1. Install the compiler with [`rustup`](https://rustup.rs). The version comes from
+   `rust-toolchain.toml` on the first build.
+2. Install the libraries.
+
+   Arch:
+
+   ```bash
+   sudo pacman -S --needed base-devel git rtl-sdr alsa-lib fontconfig
+   ```
+
+   Debian, Ubuntu or Raspberry Pi OS (use a 64-bit system on the Pi):
+
+   ```bash
+   sudo apt install build-essential pkg-config git librtlsdr-dev rtl-sdr libasound2-dev libfontconfig1-dev
+   ```
+
+3. Get the code and build:
+
+   ```bash
+   git clone https://github.com/HeylonNHP/RustySDR.git
+   cd RustySDR
+   git switch docs/arch-todo-gaps
+   cargo build --release
+   ```
+
+   The first build takes a while on a slow machine. If it is killed for want of memory, try
+   `cargo build --release -j 1`, or add swap space.
+
+4. Plug in the radio and check it:
+
+   ```bash
+   cargo run --release -- --probe-radio 5
+   ```
+
+"No permission" means the radio's udev rules are missing; the packages above normally install
+them, and unplugging and replugging the radio applies them. "In use" can mean the kernel's
+TV-tuner driver has taken it:
+
+```bash
+echo 'blacklist dvb_usb_rtl28xxu' | sudo tee /etc/modprobe.d/blacklist-rtlsdr.conf
+```
+
+Then unplug the radio and plug it in again.
+
+To measure how a machine copes, see [SUPPORT_RECORD.md](SUPPORT_RECORD.md).

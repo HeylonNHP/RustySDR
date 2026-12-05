@@ -105,6 +105,9 @@ It waits for Start, and opens as it was left; `--tune MHZ` starts on another sta
   verbose logging.
 - A red note under the top bar says when samples are being lost.
 
+`--measure 60` runs the receiver for a minute and prints how the machine coped; see
+[`SUPPORT_RECORD.md`](./docs/SUPPORT_RECORD.md).
+
 To check that your radio delivers samples:
 
 ```bash

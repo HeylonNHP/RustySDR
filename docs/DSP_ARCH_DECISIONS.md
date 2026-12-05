@@ -795,3 +795,39 @@ overturns part of decision 7 in
 - A saved mute is kept: the program then opens silent.
 
 After this was built the user said: "I'm satisfied so far."
+
+## Step 8 decisions (2026-12-05)
+
+Asked before building what the user runs on the target machines.
+
+| | Question | Answer |
+|---|---|---|
+| CN | How does a measurement run work? | `--measure 60`: opens the window, starts the radio, measures 60 seconds, prints a summary and quits. |
+| CO | The software renderer cannot report frames reaching the screen. What is counted instead of answer AL's presented frames? | Spectrum and waterfall pictures handed to the window, logged once a second (not once a frame). It may read high if the screen skips some, so the user also says whether it looked smooth. |
+| CP | Where are results kept? | [SUPPORT_RECORD.md](SUPPORT_RECORD.md), one row for each machine. |
+| CQ | Screen readers do not work (`slint`'s `accessibility` feature is off). | Left off for now; something for later. |
+
+### Step 8 measuring, as built
+
+Built and tried only on the development machine, with a 10-second muted run. **No target machine
+has been measured.**
+
+Choices made without asking:
+
+- Measuring starts 5 seconds after the first picture, so that starting up is left out. It gives up
+  if no picture comes in 20 seconds, or the receiver reports a problem before one does.
+- The receiver and window are as they were left. A run saves settings as any other run does.
+- Processor use is read from `/proc/self/stat`, so it is measured on Linux only. On Windows the
+  rest of the summary works and that line says it was not measured.
+- The summary also gives the time to make and hand over a picture (mean and worst), to judge
+  whether [MVP_PLAN.md](MVP_PLAN.md) steps 9 and 10 are needed. It does not include `slint`
+  drawing the window.
+- Lost samples: the demodulator's and the dropped audio count against a run; the spectrum's do
+  not. Samples lost between the radio and the program are not reported by the library, so the
+  share that arrived is compared with the clock, and under 98% counts as lost. Sound gaps are
+  listed but do not decide the "nothing lost" line.
+- Every normal run now logs `run_totals` at Stop, and a `frames` line for each second with
+  pictures.
+- The summary cannot know the screen's size, the USB port or the radio's board revision; the user
+  adds those.
+

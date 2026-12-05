@@ -417,3 +417,7 @@ dev-dependency for the tests. `tracing-timing` and `#[instrument]` are not used.
 ---
 
 *Companion to [`CLAUDE.md`](./../CLAUDE.md) and [`GUI_PLAN.md`](./GUI_PLAN.md).*
+
+**Added 2026-12-05 for step 8:** a `frames` line for each second in which pictures were given to
+the window (`pictures`, `duration_ms`, `draw_max_us`), in place of one line a frame (answer CO);
+`run_totals` at each Stop; and `measurement`, the whole summary of a `--measure` run.

@@ -65,6 +65,11 @@ pub trait Radio: Send + fmt::Debug {
     fn set_tuner_agc(&mut self, on: bool) -> Result<(), DeviceError>;
     fn set_rtl_agc(&mut self, on: bool) -> Result<(), DeviceError>;
 
+    /// The tuner chip's name, where the source has one.
+    fn tuner_name(&self) -> Option<&'static str> {
+        None
+    }
+
     /// The widths the tuner's filter can be set to, narrowest first. Empty if it cannot.
     fn filter_widths(&self) -> &[TunerBandwidth] {
         &[]

@@ -1,5 +1,7 @@
 //! What crosses between the user interface and the engine.
 
+use std::time::Duration;
+
 use crate::domain::{
     ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch,
     TunerBandwidth, VfoId, Volume,
@@ -137,6 +139,23 @@ pub struct SpectrumFrame {
     pub bins_db: Vec<f32>,
 }
 
+/// Running totals since Start, for judging whether a machine keeps up.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// How long the receiver has been running.
+    pub since_start: Duration,
+    /// Samples that have arrived from the radio.
+    pub captured: u64,
+    /// Radio samples the demodulator lost by falling behind.
+    pub demod_lost: u64,
+    /// Radio samples the spectrum lost. It is allowed to.
+    pub spectrum_lost: u64,
+    /// Audio samples dropped because the sound's ring was full.
+    pub audio_dropped: u64,
+    /// Times the sound ran out of audio.
+    pub underruns: u64,
+}
+
 /// Sent from the engine to the user interface. [`SpectrumFrame`]s are not among these: they go
 /// on a short queue of their own, so that a slow window cannot pile them up.
 #[derive(Debug, Clone, PartialEq)]
@@ -155,6 +174,8 @@ pub enum Event {
     TunerFilters(Vec<TunerBandwidth>),
     /// Whether samples from the radio are being lost at the moment.
     Losing(bool),
+    /// Sent several times a second while receiving.
+    Counts(Counts),
     /// A problem to show the user, in plain words.
     Error(String),
 }

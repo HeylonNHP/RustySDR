@@ -84,6 +84,11 @@ impl AudioDevice {
         &self.name
     }
 
+    /// The sound system the device belongs to, such as ALSA.
+    pub fn host_name() -> &'static str {
+        cpal::default_host().id().name()
+    }
+
     /// Open the stream and start playing `ring`, which must hold audio at [`Self::rate_hz`].
     ///
     /// # Errors

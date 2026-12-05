@@ -16,6 +16,7 @@ Read the plan docs when a decision matters. They live in `docs/` at the repo roo
 - [`PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md) — product scope, supported-platform intent, first-run path, proposed acceptance criteria.
 - [`HANDOFF.md`](./docs/HANDOFF.md) — what is done, what is next, and setup on a new machine. Start here.
 - [`BUILD.md`](./docs/BUILD.md) — how to build on each platform, including the Windows radio setup.
+- [`SUPPORT_RECORD.md`](./docs/SUPPORT_RECORD.md) — what has been measured on which machine, and how to measure one.
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says
 "decide X," this file says "until decided, do Y." When a plan doc has decided something, this file
@@ -104,6 +105,7 @@ has the domain and protocol types, and the binary parses `--config-dir`, loads t
 startup. `engine` has the signal sources (`engine/src/device/`: synthetic, file and RTL-SDR),
 `--probe-radio <seconds>` checks a real radio, and `engine/src/fanout/` fans the sample stream out to
 one ring per consumer. `engine/src/dsp/` has the signal blocks (mixer, decimating FIR, overlap-add FIR with `rustfft`, resampler, DC blocker, de-emphasis), `engine/src/demod/` the FM demodulator and its worker thread, and `engine/src/frontend.rs` the switchable DC blocker. `engine/src/audio/` plays the audio through `cpal`, `engine/src/runner.rs` runs the whole receive chain, and `--listen <MHz>` plays a station from the command line. Audio resampling uses our own polyphase resampler, not `rubato`. `engine/src/spectrum/` makes spectrum frames on their own worker (`--listen --spectrum` draws them). `engine/src/controller.rs` carries out the interface's commands, and `ui` has a first window (steps 7a to 7e: device picker, Start/Stop, errors, tuning, mode, gain, volume, squelch, spectrum and waterfall, sample rate and tuner filter, and a side panel). Display settings, panel layout, window size, sample rate, tuner filter and how the receiver was left (`[session]`) are saved by a thread in the binary (`src/saver.rs`) through `settings::store`.
+`--measure <seconds>` (`src/measure.rs`, `ui/src/measure.rs`) measures a run for step 8.
 See `docs/MVP_PLAN.md` for the build order.
 Grow incrementally; don't rip out working code without reason.
 

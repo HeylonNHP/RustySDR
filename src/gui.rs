@@ -1,6 +1,8 @@
 //! The window: connects the interface to the engine's controller and the real hardware.
 
 use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
@@ -19,27 +21,61 @@ use crate::listen::{
     de_emphasis_from_config, frequency_from_mhz, mode_from_config, spectrum_options,
 };
 use crate::logging::Toggle;
+use crate::measure::{Opened, Receiver};
 use crate::saver::Saver;
 
 /// Where to start when no frequency has been saved and `--tune` gives none.
 const DEFAULT_FREQUENCY_MHZ: f64 = 100.0;
 
 /// The real radios and sound output.
-struct Hardware;
+#[derive(Default)]
+struct Hardware {
+    /// What was opened, for a measured run's record.
+    opened: Arc<Mutex<Opened>>,
+    devices: Vec<DeviceInfo>,
+}
+
+impl Hardware {
+    fn note(&self, write: impl FnOnce(&mut Opened)) {
+        // Nothing here can panic while holding it, and a poisoned record is still a record.
+        write(&mut self.opened.lock().unwrap_or_else(PoisonError::into_inner));
+    }
+}
 
 impl Backend for Hardware {
     fn devices(&mut self) -> Vec<DeviceInfo> {
-        device::list_devices()
+        self.devices = device::list_devices();
+        self.devices.clone()
     }
 
     fn open_radio(&mut self, id: &DeviceId) -> Result<OpenRadio, DeviceError> {
-        device::open(id)
+        let open = device::open(id)?;
+        let name = self
+            .devices
+            .iter()
+            .find(|d| d.id == *id)
+            .map(|d| d.name.clone());
+        let tuner = open.radio.tuner_name();
+        self.note(|opened| {
+            opened.radio = name;
+            opened.tuner = tuner;
+        });
+        Ok(open)
     }
 
     #[cfg(feature = "audio_output")]
     fn open_audio(&mut self) -> Result<Box<dyn AudioSink>, String> {
         match engine::audio::device::AudioDevice::default_output() {
-            Ok(found) => Ok(Box::new(Speakers(found))),
+            Ok(found) => {
+                let audio = format!(
+                    "{}, {}, {} Hz",
+                    engine::audio::device::AudioDevice::host_name(),
+                    found.name(),
+                    found.rate_hz()
+                );
+                self.note(|opened| opened.audio = Some(audio));
+                Ok(Box::new(Speakers(found)))
+            },
             Err(error) => {
                 tracing::error!(event = "audio_open_failed", %error);
                 Err(format!(
@@ -232,7 +268,13 @@ fn verbose(log: Toggle) -> ui::Verbose {
 }
 
 /// Open the window and run until it is closed.
-pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>, log: Toggle) -> Result<()> {
+pub(crate) fn run(
+    config: &Config,
+    dir: &Path,
+    tune: Option<f64>,
+    log: Toggle,
+    measure: Option<u64>,
+) -> Result<()> {
     let queue = FrameQueue::new();
     let frames = queue.frames();
     let defaults = defaults(config, tune, queue)?;
@@ -261,8 +303,23 @@ pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>, log: Toggle) -
     let (save, saves) = flume::unbounded();
     let saver = Saver::spawn(dir.to_path_buf(), saves, event_tx.clone())
         .context("starting the settings writer")?;
-    let engine = engine::controller::spawn(|| Hardware, defaults, command_rx, event_tx)
+    let settings = measure.map(|_| Receiver::of(&defaults, config.ui.show_waterfall));
+    let opened: Arc<Mutex<Opened>> = Arc::default();
+    let hardware = {
+        let opened = Arc::clone(&opened);
+        move || Hardware {
+            opened,
+            ..Hardware::default()
+        }
+    };
+    let engine = engine::controller::spawn(hardware, defaults, command_rx, event_tx)
         .context("starting the engine")?;
+    if measure.is_some() {
+        // The engine looks for radios before it takes this, and chooses an only one.
+        commands
+            .send(Command::Start)
+            .context("starting the receiver")?;
+    }
     let shown = ui::run(
         commands.clone(),
         events,
@@ -271,6 +328,10 @@ pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>, log: Toggle) -
         &layout,
         save,
         verbose(log),
+        measure.map(|seconds| ui::Measure {
+            length: Duration::from_secs(seconds),
+            cpu: Box::new(crate::measure::cpu_time),
+        }),
     );
     saver.finish();
     // However the window ended, stop the radio and the sound before leaving.
@@ -278,7 +339,12 @@ pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>, log: Toggle) -
     if engine.join().is_err() {
         anyhow::bail!("the engine stopped unexpectedly; see the log");
     }
-    shown.context("is there a desktop session?")
+    let report = shown.context("is there a desktop session?")?;
+    if let (Some(report), Some(settings)) = (report, settings) {
+        let opened = opened.lock().unwrap_or_else(PoisonError::into_inner);
+        crate::measure::report(&report, &opened, &settings)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

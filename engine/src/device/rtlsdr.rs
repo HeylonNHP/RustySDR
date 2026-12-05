@@ -85,6 +85,19 @@ fn check(operation: &'static str, code: c_int) -> Result<(), DeviceError> {
     }
 }
 
+/// The names of the library's `rtlsdr_tuner` values.
+fn tuner_name(tuner: c_int) -> &'static str {
+    match tuner {
+        1 => "E4000",
+        2 => "FC0012",
+        3 => "FC0013",
+        4 => "FC2580",
+        5 => "R820T",
+        6 => "R828D",
+        _ => "unknown",
+    }
+}
+
 /// The radios currently attached.
 pub(super) fn list() -> Vec<DeviceInfo> {
     // SAFETY: takes no arguments.
@@ -183,6 +196,7 @@ pub(super) fn open(id: &DeviceId) -> Result<OpenRadio, DeviceError> {
         gain: gains[gains.len() / 2],
         gains,
         filters,
+        tuner: tuner_name(tuner),
         tuner_agc: false,
     };
     // Put the radio in a known state: manual gain, RTL AGC off.
@@ -200,6 +214,7 @@ struct RtlRadio {
     handle: Arc<Handle>,
     gains: Vec<Gain>,
     filters: Vec<TunerBandwidth>,
+    tuner: &'static str,
     /// The manual gain, applied whenever the tuner AGC is off.
     gain: Gain,
     tuner_agc: bool,
@@ -234,6 +249,10 @@ impl Radio for RtlRadio {
         })?;
         self.handle.rate_hz.store(rate.hz(), Ordering::SeqCst);
         Ok(())
+    }
+
+    fn tuner_name(&self) -> Option<&'static str> {
+        Some(self.tuner)
     }
 
     fn filter_widths(&self) -> &[TunerBandwidth] {

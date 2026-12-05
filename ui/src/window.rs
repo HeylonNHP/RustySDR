@@ -2,7 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flume::{Receiver, Sender};
 use messages::{Command, Event, SpectrumFrame};
@@ -13,12 +13,16 @@ use slint::{
 use thiserror::Error;
 
 use crate::generated::MainWindow;
+use crate::measure::{Measure, Meter, Report};
 use crate::saved::{Layout, SECTIONS, Saved, Verbose, WindowWatch};
 use crate::spectrum::{DisplayOptions, MAX_PIXELS, Spectrum};
 use crate::view_model::{Target, ViewModel};
 
 /// How often events from the engine are taken up.
 const EVENT_POLL: Duration = Duration::from_millis(50);
+
+/// How often the meter looks at the clock.
+const METER_POLL: Duration = Duration::from_millis(100);
 
 /// The window could not be shown.
 #[derive(Debug, Error)]
@@ -38,13 +42,15 @@ pub fn run(
     layout: &Layout,
     save: Sender<Saved>,
     verbose: Verbose,
-) -> Result<(), UiError> {
+    measure: Option<Measure>,
+) -> Result<Option<Report>, UiError> {
     let window = MainWindow::new()?;
     let link = Link::connect(&window, commands, &display);
     link.restore(&window, layout, save);
     let verbose = Rc::new(verbose);
     link.connect_verbose(&window, &verbose);
     let mut watch = WindowWatch::new(layout);
+    let link_for_meter = link.clone();
 
     // The pictures have a timer of their own, at the rate frames are made. Only they are
     // redrawn on it.
@@ -78,8 +84,26 @@ pub fn run(
         link.show_verbose(&verbose);
     });
 
+    // Counts the pictures once a second, and times a measured run if one was asked for.
+    let meter_timer = Timer::default();
+    meter_timer.start(TimerMode::Repeated, METER_POLL, {
+        let link = link_for_meter.clone();
+        move || {
+            if link.meter.borrow_mut().poll(Instant::now()) {
+                link.finish_measuring();
+            }
+        }
+    });
+    if let Some(measure) = measure {
+        link_for_meter
+            .meter
+            .borrow_mut()
+            .measure(measure, Instant::now());
+    }
+
     window.run()?;
-    Ok(())
+    let report = link_for_meter.meter.borrow_mut().report();
+    Ok(report)
 }
 
 /// The window's size in logical pixels, which is what it is given back as.
@@ -162,6 +186,8 @@ struct Link {
     spectrum: Rc<RefCell<Spectrum>>,
     /// The size the pictures were last drawn at.
     drawn: Rc<Cell<Pictures>>,
+    /// Counts what is drawn.
+    meter: Rc<RefCell<Meter>>,
     /// Where settings to be kept go, once there is somewhere.
     save: Rc<RefCell<Option<Sender<Saved>>>>,
 }
@@ -197,6 +223,7 @@ impl Link {
             commands,
             spectrum: Rc::new(RefCell::new(Spectrum::new(display))),
             drawn: Rc::default(),
+            meter: Rc::new(RefCell::new(Meter::new(Instant::now()))),
             save: Rc::default(),
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
@@ -514,7 +541,22 @@ impl Link {
             any = true;
         }
         if any {
+            let started = Instant::now();
             self.draw();
+            self.meter.borrow_mut().picture(started, started.elapsed());
+        }
+    }
+
+    /// A measured run is over: note what the window was, and close.
+    fn finish_measuring(&self) {
+        if let Some(window) = self.window.upgrade() {
+            let window = window.window();
+            self.meter
+                .borrow_mut()
+                .window(logical_size(window), window.is_maximized());
+        }
+        if let Err(error) = slint::quit_event_loop() {
+            tracing::warn!(event = "measurement_quit_failed", %error);
         }
     }
 
@@ -615,6 +657,15 @@ impl Link {
 
     /// Take an event from the engine. Returns whether the window needs refreshing.
     fn take(&self, event: Event) -> bool {
+        match &event {
+            // Several a second, and nothing on the window shows them.
+            Event::Counts(counts) => {
+                self.meter.borrow_mut().counts(*counts);
+                return false;
+            },
+            Event::Error(message) => self.meter.borrow_mut().error(message),
+            _ => {},
+        }
         if matches!(event, Event::State(_)) {
             self.shown.borrow_mut().answered();
         }

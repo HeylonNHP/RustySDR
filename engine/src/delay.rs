@@ -28,8 +28,10 @@ const TICK: Duration = Duration::from_millis(4);
 const NUDGE: f64 = 0.01;
 const NUDGE_MOST: f64 = 0.001;
 
-/// The most blocks let out at once. After the computer has stalled, more would only overflow
-/// the fan-out.
+/// What a late pacer owes is made up no faster than this many times the radio's rate, and no
+/// more than this many blocks at once, so that the demodulator can keep up and the fan-out does
+/// not overflow.
+const CATCH_UP: f64 = 1.5;
 const BURST_BLOCKS: usize = 3;
 
 #[derive(Debug, Error)]
@@ -47,8 +49,18 @@ struct Pace {
     block: usize,
     /// The samples that make up the delay.
     target: usize,
-    /// While letting out: when last looked, and the samples owed since. `None` while filling.
-    playing: Option<(Instant, f64)>,
+    /// `None` while filling.
+    playing: Option<Playing>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Playing {
+    /// When last looked.
+    at: Instant,
+    /// Samples the clock says should have left and have not.
+    owed: f64,
+    /// Samples that may leave now, which limits how fast what is owed is made up.
+    allowed: f64,
 }
 
 /// What is to be done now.
@@ -79,20 +91,31 @@ impl Pace {
 
     /// `queued` is the samples waiting.
     fn due(&mut self, now: Instant, queued: usize) -> Due {
-        let Some((last, owed)) = self.playing else {
+        let Some(last) = self.playing else {
             if queued >= self.target {
-                self.playing = Some((now, 0.0));
+                self.playing = Some(Playing {
+                    at: now,
+                    owed: 0.0,
+                    allowed: 0.0,
+                });
             }
             return Due::default();
         };
-        let elapsed = now.saturating_duration_since(last).as_secs_f64();
+        let elapsed = now.saturating_duration_since(last.at).as_secs_f64();
         let off = (queued as f64 - self.target as f64) / self.target as f64;
         let rate = self.rate_hz * (1.0 + (off * NUDGE).clamp(-NUDGE_MOST, NUDGE_MOST));
-        let owed = (owed + rate * elapsed).min((BURST_BLOCKS * self.block) as f64);
-        let wanted = owed as usize / self.block;
+        let owed = (last.owed + rate * elapsed).min(self.target as f64);
+        let allowed =
+            (last.allowed + CATCH_UP * rate * elapsed).min((BURST_BLOCKS * self.block) as f64);
+        let wanted = owed.min(allowed) as usize / self.block;
         let blocks = wanted.min(queued / self.block);
         let ran_dry = blocks < wanted;
-        self.playing = (!ran_dry).then(|| (now, owed - (blocks * self.block) as f64));
+        let sent = (blocks * self.block) as f64;
+        self.playing = (!ran_dry).then_some(Playing {
+            at: now,
+            owed: owed - sent,
+            allowed: allowed - sent,
+        });
         Due { blocks, ran_dry }
     }
 }
@@ -368,12 +391,46 @@ mod tests {
     }
 
     #[test]
-    fn after_a_stall_only_a_few_blocks_come_at_once() {
+    fn what_a_late_pacer_owes_is_made_up_soon_and_not_all_at_once() {
         let mut line = Line::new(100);
         line.run(200, BLOCK);
-        let due = line.pace.due(line.start + ms(line.at + 50), line.queued);
+        // The pacer sleeps 50 ms while supply goes on.
+        line.at += 50;
+        line.queued += 50 * BLOCK;
+        let due = line.pace.due(line.start + ms(line.at), line.queued);
         assert_eq!(due.blocks, BURST_BLOCKS);
-        assert!(!due.ran_dry);
+        line.queued -= due.blocks * BLOCK;
+        line.out += due.blocks * BLOCK;
+        let before = line.out;
+        line.run(20, BLOCK);
+        assert!(line.out - before <= 30 * BLOCK, "{}", line.out - before);
+        line.run(200, BLOCK);
+        assert!(
+            line.queued.abs_diff(100 * BLOCK) <= 2 * BLOCK,
+            "{} still waiting",
+            line.queued
+        );
+        assert_eq!(line.dry, 0);
+    }
+
+    #[test]
+    fn a_pacer_that_wakes_only_now_and_then_keeps_up() {
+        let mut line = Line::new(100);
+        line.run(100, BLOCK);
+        // Every 2 ms, which with 3 blocks at once is within bounds, for a while.
+        for _ in 0..5_000 {
+            line.at += 1;
+            line.queued += 2 * BLOCK;
+            line.at += 1;
+            let due = line.pace.due(line.start + ms(line.at), line.queued);
+            line.queued -= due.blocks * BLOCK;
+            assert!(!due.ran_dry);
+        }
+        assert!(
+            line.queued.abs_diff(100 * BLOCK) <= 4 * BLOCK,
+            "{}",
+            line.queued
+        );
     }
 
     #[test]

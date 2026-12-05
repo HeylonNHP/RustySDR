@@ -917,8 +917,9 @@ Choices made without asking:
 - The ring has room for the delay, plus a quarter of it or half a second (the larger), plus four
   blocks. At 2 s and 3.2 MS/s that is about 65 MB, more than the 20 to 26 MB the choices
   question mentioned for 1 s. It is allocated at Start.
-- After the computer itself stalls, what piled up stays as extra delay and drains at the nudged
-  pace, which takes at least a thousand times as long as the stall.
+- A pacer that wakes late makes up what it missed, at no more than 1.5 times the radio's rate.
+- After the whole computer stalls, the delay may be left longer or shorter than chosen. It
+  returns at the nudged pace, which takes at least a thousand times as long as the difference.
 - Samples that find the ring full are counted with the demodulator's lost samples.
 - The pacer looks every 4 ms and lets out at most three blocks at a time.
 - `--measure` prints the delay.

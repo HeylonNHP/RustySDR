@@ -346,7 +346,8 @@ fn a_delayed_station_is_heard_late_and_a_new_centre_empties_the_delay() {
     session
         .retune(moved, session.settings().frequency)
         .expect("retune");
-    collect(&mut audio_out, Duration::from_millis(100));
+    // Long enough for a slow debug build to play what was already past the delay.
+    collect(&mut audio_out, Duration::from_millis(300));
     assert_eq!(collect(&mut audio_out, Duration::from_millis(500)).len(), 0);
     let back = collect(&mut audio_out, Duration::from_millis(1_000));
     assert_ne!(back.len(), 0);

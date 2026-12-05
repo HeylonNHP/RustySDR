@@ -1,7 +1,9 @@
 //! The receive chain every mode shares: shift to the VFO, filter and decimate, detect,
 //! resample, then treat the audio.
 
-use messages::{AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
+use messages::{
+    AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch, Tone,
+};
 use num_complex::Complex32;
 
 use super::am::AmDemod;
@@ -14,6 +16,7 @@ use crate::dsp::design::{STOPBAND_DB, lowpass};
 use crate::dsp::fir::OverlapAdd;
 use crate::dsp::mixer::Mixer;
 use crate::dsp::resample::Resampler;
+use crate::dsp::tone::ToneFilter;
 
 /// Audio bandwidth of broadcast FM, in hertz.
 const WIDE_AUDIO_HZ: f64 = 15_000.0;
@@ -66,6 +69,7 @@ pub struct Demodulator {
     resampler: Resampler,
     deemphasis: Deemphasis,
     squelch: SquelchGate,
+    tone: ToneFilter,
     shifted: Vec<Complex32>,
     decimated: Vec<Complex32>,
     filtered: Vec<Complex32>,
@@ -180,6 +184,7 @@ impl Demodulator {
             resampler,
             deemphasis: Deemphasis::new(fm_only(mode, de_emphasis), f64::from(output_rate_hz)),
             squelch: SquelchGate::new(output_rate_hz),
+            tone: ToneFilter::new(f64::from(output_rate_hz), tone_turn_hz(mode)),
             shifted: Vec::new(),
             decimated: Vec::new(),
             filtered: Vec::new(),
@@ -222,6 +227,11 @@ impl Demodulator {
             Detector::Am(am) => am.carrier(),
             Detector::Fm(_) => None,
         }
+    }
+
+    /// Set the tone control. It takes effect on the next block, without a click.
+    pub fn set_tone(&mut self, tone: Tone) {
+        self.tone.set(tone.on, f32::from(tone.db()));
     }
 
     /// Set the squelch, or `None` for off. It takes effect on the next block.
@@ -267,6 +277,8 @@ impl Demodulator {
         self.resampler.process(&self.baseband, audio);
         self.deemphasis.process(&mut audio[start..]);
         self.squelch.process(&self.filtered, &mut audio[start..]);
+        // Last, so that switched off the audio is exactly what the receiver made.
+        self.tone.process(&mut audio[start..]);
     }
 }
 
@@ -275,6 +287,14 @@ fn fm_only(mode: DemodMode, de_emphasis: DeEmphasis) -> DeEmphasis {
         de_emphasis
     } else {
         DeEmphasis::Off
+    }
+}
+
+/// Where the tone control's shelf is half way up: lower where the audio stops sooner.
+fn tone_turn_hz(mode: DemodMode) -> f64 {
+    match mode {
+        DemodMode::FmWide | DemodMode::Am => 2_500.0,
+        DemodMode::FmNarrow => 1_500.0,
     }
 }
 

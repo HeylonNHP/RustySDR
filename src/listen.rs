@@ -17,7 +17,7 @@ use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
 use engine::spectrum::Window;
 use messages::{
     AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate,
-    Squelch, Volume,
+    Squelch, Tone, Volume,
 };
 use settings::Config;
 
@@ -270,6 +270,7 @@ fn listen_settings(
         width,
         de_emphasis,
         am_detector: AmDetector::Envelope,
+        tone: Tone::default(),
         squelch,
         dc_block: args.dc_block || config.device.dc_block,
         gain,

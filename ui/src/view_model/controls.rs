@@ -2,7 +2,7 @@
 
 use messages::{
     AmDetector, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Squelch,
-    VfoId, VfoSettings, Volume,
+    Tone, VfoId, VfoSettings, Volume,
 };
 
 use super::ViewModel;
@@ -280,6 +280,33 @@ impl ViewModel {
         self.for_vfo(|vfo| Command::SetMuted { vfo, muted })
     }
 
+    pub(crate) fn tone_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.tone.on)
+    }
+
+    pub(crate) fn tone_db(&self) -> f32 {
+        self.vfo().map_or(0.0, |vfo| f32::from(vfo.tone.db()))
+    }
+
+    pub(crate) fn set_tone_on(&mut self, on: bool) -> Option<Command> {
+        let db = self.vfo()?.tone.db();
+        let tone = Tone::new(on, db)?;
+        self.for_vfo(|vfo| Command::SetTone { vfo, tone })
+    }
+
+    /// The tone slider moved.
+    pub(crate) fn move_tone(&mut self, db: f32) -> Option<Command> {
+        let current = self.vfo()?.tone;
+        let db = db
+            .round()
+            .clamp(f32::from(Tone::MIN_DB), f32::from(Tone::MAX_DB)) as i8;
+        if db == current.db() {
+            return None;
+        }
+        let tone = Tone::new(current.on, db)?;
+        self.for_vfo(|vfo| Command::SetTone { vfo, tone })
+    }
+
     pub(crate) fn squelch_on(&self) -> bool {
         self.vfo().is_some_and(|vfo| vfo.squelch.is_some())
     }
@@ -485,6 +512,22 @@ mod tests {
                 width: ChannelWidth::from_hz(6_000).expect("width")
             })
         );
+    }
+
+    #[test]
+    fn the_tone_control_switches_and_turns() {
+        let mut model = model(|_| {});
+        assert_eq!((model.tone_on(), model.tone_db()), (false, 0.0));
+        let set = |on, db| {
+            Tone::new(on, db).map(|tone| Command::SetTone {
+                vfo: VfoId(0),
+                tone,
+            })
+        };
+        assert_eq!(model.set_tone_on(true), set(true, 0));
+        assert_eq!(model.move_tone(6.4), set(false, 6));
+        assert_eq!(model.move_tone(-99.0), set(false, -12));
+        assert_eq!(model.move_tone(0.2), None, "no change");
     }
 
     #[test]

@@ -136,6 +136,13 @@ pub struct SessionConfig {
     pub am_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]
     pub am_detector: Option<String>,
+    /// Each mode's tone control.
+    #[serde(deserialize_with = "lenient")]
+    pub tone_fm_w: Option<SavedTone>,
+    #[serde(deserialize_with = "lenient")]
+    pub tone_fm_n: Option<SavedTone>,
+    #[serde(deserialize_with = "lenient")]
+    pub tone_am: Option<SavedTone>,
     #[serde(deserialize_with = "lenient")]
     pub de_emphasis: Option<String>,
     #[serde(deserialize_with = "lenient")]
@@ -154,6 +161,13 @@ pub struct SessionConfig {
     pub volume: Option<f64>,
     #[serde(deserialize_with = "lenient")]
     pub muted: Option<bool>,
+}
+
+/// A tone control as it was left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SavedTone {
+    pub on: bool,
+    pub db: i64,
 }
 
 fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>

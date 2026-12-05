@@ -149,6 +149,30 @@ impl Squelch {
     }
 }
 
+/// The tone control: how much the high notes are raised or lowered, and whether it is in use.
+/// Off, the audio is left exactly as it is, and the amount is remembered.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct Tone {
+    pub on: bool,
+    db: i8,
+}
+
+impl Tone {
+    pub const MIN_DB: i8 = -12;
+    pub const MAX_DB: i8 = 12;
+
+    /// Rejects amounts outside -12 to +12 dB.
+    pub fn new(on: bool, db: i8) -> Option<Self> {
+        (Self::MIN_DB..=Self::MAX_DB)
+            .contains(&db)
+            .then_some(Self { on, db })
+    }
+
+    pub fn db(self) -> i8 {
+        self.db
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DemodMode {
     FmWide,

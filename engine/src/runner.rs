@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 
 use messages::{
     AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, FrameRate,
-    Frequency, Gain, SampleRate, SpectrumFrame, Squelch, TunerBandwidth,
+    Frequency, Gain, SampleRate, SpectrumFrame, Squelch, Tone, TunerBandwidth,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -103,6 +103,8 @@ pub struct ListenSettings {
     pub de_emphasis: DeEmphasis,
     /// Used while the mode is AM.
     pub am_detector: AmDetector,
+    /// The tone control for the mode in use.
+    pub tone: Tone,
     pub squelch: Option<Squelch>,
     /// Remove the receiver's DC spike before anything else sees the samples.
     pub dc_block: bool,
@@ -293,6 +295,7 @@ impl Session {
                 width: settings.width,
                 de_emphasis: settings.de_emphasis,
                 am_detector: settings.am_detector,
+                tone: settings.tone,
                 squelch: settings.squelch,
                 output_rate_hz: settings.output_rate_hz,
                 offset_hz,
@@ -485,6 +488,14 @@ impl Session {
         self.settings.width = width;
         self.settings.center = Some(center);
         Ok(())
+    }
+
+    /// Change the tone control while receiving.
+    pub fn set_tone(&mut self, tone: Tone) {
+        if let Some(worker) = &mut self.worker {
+            worker.set_tone(tone);
+        }
+        self.settings.tone = tone;
     }
 
     /// Change how AM is detected. The audio has a short gap.

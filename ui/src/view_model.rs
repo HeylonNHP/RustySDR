@@ -338,6 +338,7 @@ pub(crate) mod tests {
                     mode: DemodMode::FmWide,
                     channel_width: ChannelWidth::WIDE_200_KHZ,
                     am_detector: messages::AmDetector::Envelope,
+                    tone: messages::Tone::default(),
                     de_emphasis: DeEmphasis::Us50,
                     squelch: None,
                     squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),

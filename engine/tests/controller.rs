@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::controller::{AudioSink, Backend, Defaults, Sound, Widths, spawn};
+use engine::controller::{AudioSink, Backend, Defaults, Sound, Tones, Widths, spawn};
 use engine::device::{
     DeviceError, OpenRadio, Radio, SampleSink, SampleStream, StopHandle, synthetic,
 };
@@ -13,8 +13,8 @@ use engine::runner::{FrameQueue, ListenSettings, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
     AmDetector, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId,
-    Volume,
+    Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, Tone, TunerBandwidth,
+    VfoId, Volume,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -30,6 +30,7 @@ fn listen() -> ListenSettings {
         width: ChannelWidth::WIDE_200_KHZ,
         de_emphasis: DeEmphasis::Us50,
         am_detector: AmDetector::Envelope,
+        tone: Tone::default(),
         squelch: None,
         dc_block: false,
         gain: None,
@@ -304,6 +305,7 @@ impl Harness {
                 tuner_agc: true,
                 manual_gain: None,
                 widths: Widths::default(),
+                tones: Tones::default(),
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
@@ -1099,4 +1101,32 @@ fn am_keeps_its_width_and_detector_while_receiving_and_across_modes() {
     let (running, back) = settings(mode(DemodMode::Am));
     assert!(running);
     assert_eq!((back.channel_width, back.am_detector), (eight, detector));
+}
+
+#[test]
+fn each_mode_keeps_its_own_tone_control() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let tone = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        state.vfos[0].settings.tone
+    };
+    let mode = |mode| Command::SetMode { vfo, mode };
+    let bright = Tone::new(true, 8).expect("tone");
+    let dull = Tone::new(true, -3).expect("tone");
+
+    // Set while stopped, in wide FM and then in AM, and found again while receiving.
+    assert_eq!(tone(Command::SetTone { vfo, tone: dull }), dull);
+    assert_eq!(tone(mode(DemodMode::Am)), Tone::default());
+    assert_eq!(tone(Command::SetTone { vfo, tone: bright }), bright);
+    assert_eq!(tone(Command::Start), bright);
+    assert_eq!(tone(mode(DemodMode::FmWide)), dull);
+    assert_eq!(tone(mode(DemodMode::FmNarrow)), Tone::default());
+    assert_eq!(tone(mode(DemodMode::Am)), bright);
 }

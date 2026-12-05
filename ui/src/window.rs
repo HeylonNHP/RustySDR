@@ -671,6 +671,14 @@ impl Link {
             let link = self.clone();
             move |on| link.act(|model| model.set_muted(on))
         });
+        window.on_tone_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| model.set_tone_on(on))
+        });
+        window.on_tone_moved({
+            let link = self.clone();
+            move |db| link.act(|model| model.move_tone(db))
+        });
         window.on_squelch_toggled({
             let link = self.clone();
             move |on| link.act(|model| model.set_squelch_on(on))
@@ -875,6 +883,8 @@ impl Link {
             window.set_gain_position(model.gain_index() as f32);
             window.set_volume(model.volume_percent());
             window.set_muted(model.muted());
+            window.set_tone_on(model.tone_on());
+            window.set_tone_db(model.tone_db());
             window.set_squelch_on(model.squelch_on());
             window.set_squelch_db(model.squelch_db());
         }
@@ -984,7 +994,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..70 {
+        for _ in 0..72 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -1435,6 +1445,8 @@ mod tests {
         "side",
         "squelch level",
         "squelch on",
+        "tone level",
+        "tone on",
         "tuner agc",
         "tuner filter",
         "verbose",
@@ -1478,6 +1490,18 @@ mod tests {
         window.on_choose_detector(move |_| note());
         window.set_gain_known(true);
         window.set_gain_last(2.0);
+        window.set_tone_on(true);
+        let note = used.note("tone on");
+        let weak = window.as_weak();
+        window.on_tone_toggled(move |_| {
+            note();
+            // Unticking it would take the slider out of reach.
+            if let Some(window) = weak.upgrade() {
+                window.set_tone_on(true);
+            }
+        });
+        let note = used.note("tone level");
+        window.on_tone_moved(move |_| note());
         window.set_squelch_on(true);
         window.set_mode_index(0);
         window.set_de_emphasis_index(0);

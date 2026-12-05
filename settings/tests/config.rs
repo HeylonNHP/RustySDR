@@ -208,6 +208,9 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         narrow_width_hz: Some(25_000),
         am_width_hz: Some(8_000),
         am_detector: Some("sync_upper".into()),
+        tone_fm_w: Some(config::SavedTone { on: false, db: 0 }),
+        tone_fm_n: None,
+        tone_am: Some(config::SavedTone { on: true, db: 7 }),
         de_emphasis: Some("75us".into()),
         gain_db: Some(28.0),
         tuner_agc: Some(false),
@@ -268,6 +271,10 @@ fn saved_settings_load_again_even_into_an_empty_file() {
     let loaded = config::load_config(&dir).expect("load");
     assert_eq!(loaded.session.narrow_width_hz, Some(25_000));
     assert_eq!(loaded.session.am_width_hz, Some(8_000));
+    assert_eq!(
+        loaded.session.tone_am,
+        Some(config::SavedTone { on: true, db: 7 })
+    );
     assert_eq!(loaded.session.am_detector.as_deref(), Some("sync_upper"));
     assert_eq!(loaded.session.volume, Some(0.5));
 }

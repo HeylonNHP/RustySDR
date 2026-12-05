@@ -10,6 +10,7 @@ use std::time::Duration;
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{CaptureDelay, DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
+use settings::SavedTone;
 use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
 use ui::Saved;
@@ -96,6 +97,9 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
             if let (Setting::Session(old), Setting::Session(new)) = (&*old, &mut new) {
                 new.narrow_width_hz = new.narrow_width_hz.or(old.narrow_width_hz);
                 new.am_width_hz = new.am_width_hz.or(old.am_width_hz);
+                new.tone_fm_w = new.tone_fm_w.or(old.tone_fm_w);
+                new.tone_fm_n = new.tone_fm_n.or(old.tone_fm_n);
+                new.tone_am = new.tone_am.or(old.tone_am);
                 new.am_detector = new.am_detector.take().or_else(|| old.am_detector.clone());
                 new.gain_db = new.gain_db.or(old.gain_db);
             }
@@ -132,6 +136,13 @@ fn setting(saved: Saved) -> Setting {
 
 /// The receiver's settings as the config holds them.
 fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
+    // Only the current mode's is known; the others stay as the file has them.
+    let tone_if = |mode| {
+        (vfo.mode == mode).then(|| SavedTone {
+            on: vfo.tone.on,
+            db: i64::from(vfo.tone.db()),
+        })
+    };
     // Two or three places are plenty, and keep the file readable.
     let tidy = |value: f32, scale: f64| (f64::from(value) * scale).round() / scale;
     SessionConfig {
@@ -141,6 +152,9 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         narrow_width_hz: (vfo.mode == DemodMode::FmNarrow).then(|| vfo.channel_width.hz()),
         am_width_hz: (vfo.mode == DemodMode::Am).then(|| vfo.channel_width.hz()),
         am_detector: Some(am_detector_name(vfo.am_detector).to_owned()),
+        tone_fm_w: tone_if(DemodMode::FmWide),
+        tone_fm_n: tone_if(DemodMode::FmNarrow),
+        tone_am: tone_if(DemodMode::Am),
         de_emphasis: Some(de_emphasis_name(vfo.de_emphasis).to_owned()),
         gain_db: device.gain.map(|gain| (gain.db() * 10.0).round() / 10.0),
         tuner_agc: Some(device.tuner_agc),
@@ -195,6 +209,9 @@ mod tests {
             narrow_width_hz: Some(25_000),
             am_width_hz: Some(8_000),
             am_detector: Some("sync_upper".into()),
+            tone_fm_w: None,
+            tone_fm_n: None,
+            tone_am: Some(SavedTone { on: true, db: 7 }),
             gain_db: Some(28.0),
             ..SessionConfig::default()
         };
@@ -208,6 +225,9 @@ mod tests {
             narrow_width_hz: Some(25_000),
             am_width_hz: Some(8_000),
             am_detector: Some("sync_upper".into()),
+            tone_fm_w: None,
+            tone_fm_n: None,
+            tone_am: Some(SavedTone { on: true, db: 7 }),
             gain_db: Some(28.0),
             volume: Some(0.5),
             ..SessionConfig::default()

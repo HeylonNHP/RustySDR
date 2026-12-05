@@ -365,6 +365,10 @@ folded_sections = []     # any of "radio", "receiver", "audio", "display", "diag
 # narrow_width_hz = 12500
 # am_width_hz = 10000
 # am_detector = "envelope"   # envelope | sync | sync_upper | sync_lower
+# The tone control, one for each mode; db is -12 to 12.
+# tone_am = { on = true, db = 6 }
+# tone_fm_n = { on = false, db = 0 }
+# tone_fm_w = { on = false, db = 0 }
 # de_emphasis = "50us"     # off | 50us | 75us
 # gain_db = 28.0           # used while tuner_agc is false
 # tuner_agc = true

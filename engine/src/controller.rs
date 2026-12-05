@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AmDetector, CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId, DeviceInfo,
-    DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot,
+    DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, Tone,
     TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
 };
 use ringbuf::HeapCons;
@@ -59,6 +59,32 @@ pub trait AudioSink {
     ) -> Result<Box<dyn Sound>, String>;
 }
 
+/// Each mode's tone control.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Tones {
+    pub wide_fm: Tone,
+    pub narrow_fm: Tone,
+    pub am: Tone,
+}
+
+impl Tones {
+    pub fn of(self, mode: DemodMode) -> Tone {
+        match mode {
+            DemodMode::FmWide => self.wide_fm,
+            DemodMode::FmNarrow => self.narrow_fm,
+            DemodMode::Am => self.am,
+        }
+    }
+
+    pub fn set(&mut self, mode: DemodMode, tone: Tone) {
+        match mode {
+            DemodMode::FmWide => self.wide_fm = tone,
+            DemodMode::FmNarrow => self.narrow_fm = tone,
+            DemodMode::Am => self.am = tone,
+        }
+    }
+}
+
 /// The width each mode was last used with. Wide FM's is fixed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Widths {
@@ -105,6 +131,8 @@ pub struct Defaults {
     pub manual_gain: Option<Gain>,
     /// The widths to use on changing to each mode.
     pub widths: Widths,
+    /// The tone controls; `listen.tone` is replaced by the mode's at the start.
+    pub tones: Tones,
     pub volume: Volume,
     pub muted: bool,
     /// Where the squelch goes when switched on.
@@ -129,6 +157,7 @@ pub fn spawn<B: Backend>(
     events: Sender<Event>,
 ) -> std::io::Result<JoinHandle<()>> {
     let mut defaults = defaults;
+    defaults.listen.tone = defaults.tones.of(defaults.listen.mode);
     let listen = &mut defaults.listen;
     if listen.center.is_none() {
         listen.center = tuning::place(listen.frequency, capture_of(listen), listen.width)
@@ -376,6 +405,14 @@ impl<B: Backend> Controller<B> {
                     self.send_state();
                 }
             },
+            Command::SetTone { vfo, tone } => {
+                if self.known(vfo) {
+                    let mode = self.defaults.listen.mode;
+                    self.defaults.tones.set(mode, tone);
+                    self.apply_tone(tone);
+                    self.send_state();
+                }
+            },
             Command::SetSquelch { vfo, squelch } => {
                 if self.known(vfo) {
                     self.defaults.listen.squelch = squelch;
@@ -616,8 +653,16 @@ impl<B: Backend> Controller<B> {
             self.defaults.listen.width = width;
             self.defaults.listen.center = Some(new.center);
             self.widths.remember(mode, width);
+            self.apply_tone(self.defaults.tones.of(mode));
         }
         self.send_state();
+    }
+
+    fn apply_tone(&mut self, tone: Tone) {
+        self.defaults.listen.tone = tone;
+        if let Some(running) = &mut self.running {
+            running.session.set_tone(tone);
+        }
     }
 
     fn set_am_detector(&mut self, detector: AmDetector) {
@@ -973,6 +1018,7 @@ impl<B: Backend> Controller<B> {
                     channel_width: listen.width,
                     am_detector: listen.am_detector,
                     de_emphasis: listen.de_emphasis,
+                    tone: listen.tone,
                     squelch: listen.squelch,
                     squelch_threshold: self.defaults.squelch_threshold,
                     volume: self.defaults.volume,

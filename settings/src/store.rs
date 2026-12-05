@@ -8,6 +8,7 @@ use std::path::Path;
 
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
+use crate::SavedTone;
 use crate::{ConfigError, SessionConfig};
 
 /// A setting that the program writes back.
@@ -117,9 +118,16 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
     }
 }
 
+fn tone(tone: SavedTone) -> Value {
+    let mut table = InlineTable::new();
+    table.insert("on", tone.on.into());
+    table.insert("db", tone.db.into());
+    table.into()
+}
+
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 15] = [
+    let values: [(&str, Option<Value>); 18] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
@@ -132,6 +140,9 @@ fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(
             "am_detector",
             session.am_detector.as_deref().map(Value::from),
         ),
+        ("tone_fm_w", session.tone_fm_w.map(tone)),
+        ("tone_fm_n", session.tone_fm_n.map(tone)),
+        ("tone_am", session.tone_am.map(tone)),
         (
             "de_emphasis",
             session.de_emphasis.as_deref().map(Value::from),

@@ -7,13 +7,13 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
 use engine::controller::Sound;
-use engine::controller::{AudioSink, Backend, Defaults, Widths};
+use engine::controller::{AudioSink, Backend, Defaults, Tones, Widths};
 use engine::device::{self, DeviceError, OpenRadio};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate,
-    Frequency, Gain, SampleRate, Squelch, TunerBandwidth, Volume,
+    Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, Volume,
 };
 use settings::Config;
 
@@ -178,6 +178,19 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         }
     }
     let width = widths.of(mode);
+    let mut tones = Tones::default();
+    for (mode, key, saved) in [
+        (DemodMode::FmWide, "tone_fm_w", session.tone_fm_w),
+        (DemodMode::FmNarrow, "tone_fm_n", session.tone_fm_n),
+        (DemodMode::Am, "tone_am", session.tone_am),
+    ] {
+        let tone = restored(key, saved, |saved| {
+            Tone::new(saved.on, i8::try_from(saved.db).ok()?)
+        });
+        if let Some(tone) = tone {
+            tones.set(mode, tone);
+        }
+    }
     let am_detector = restored(
         "am_detector",
         session.am_detector.as_deref(),
@@ -250,6 +263,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             width,
             de_emphasis,
             am_detector,
+            tone: Tone::default(),
             squelch: session.squelch_on.unwrap_or(false).then_some(threshold),
             dc_block: session.dc_block.unwrap_or(config.device.dc_block),
             gain: None,
@@ -261,6 +275,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         tuner_agc: session.tuner_agc.unwrap_or(true),
         manual_gain,
         widths,
+        tones,
         volume,
         muted: session.muted.unwrap_or(false),
         squelch_threshold: threshold,
@@ -369,6 +384,7 @@ pub(crate) fn run(
 
 #[cfg(test)]
 mod tests {
+    use settings::SavedTone;
     use settings::SessionConfig;
 
     use super::*;
@@ -390,6 +406,9 @@ mod tests {
             narrow_width_hz: Some(25_000),
             am_width_hz: Some(8_000),
             am_detector: Some("sync_upper".into()),
+            tone_fm_w: None,
+            tone_fm_n: None,
+            tone_am: Some(SavedTone { on: true, db: 7 }),
             gain_db: Some(28.0),
             tuner_agc: Some(true),
             squelch_on: Some(true),

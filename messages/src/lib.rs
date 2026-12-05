@@ -8,7 +8,7 @@ mod protocol;
 
 pub use domain::{
     AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, DeviceId,
-    FrameRate, Frequency, Gain, SampleRate, Squelch, TunerBandwidth, VfoId, Volume,
+    FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, VfoId, Volume,
 };
 pub use protocol::{
     Command, Counts, DeviceInfo, DeviceSettings, Event, SpectrumFrame, StateSnapshot, VfoSettings,

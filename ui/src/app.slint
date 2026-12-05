@@ -172,6 +172,10 @@ export component MainWindow inherits Window {
     in property <bool> am;
     in-out property <int> detector-index;
     callback choose-detector(int);
+    in-out property <bool> tone-on;
+    in-out property <float> tone-db;
+    callback tone-toggled(bool);
+    callback tone-moved(float);
     callback choose-delay(int);
     in-out property <[string]> filter-widths;
     in-out property <int> filter-index: -1;
@@ -480,6 +484,31 @@ export component MainWindow inherits Window {
                                 current-index <=> root.de-emphasis-index;
                                 selected => { root.choose-de-emphasis(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        CheckBox {
+                            text: "Tone control";
+                            checked <=> root.tone-on;
+                            toggled => { root.tone-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            Tooltip {
+                                text: @markdown("Raises or lowers the high notes. Each mode keeps its own setting. Unticked, the sound is left exactly as it is.");
+                            }
+                        }
+                        Row {
+                            Slider {
+                                enabled: root.tone-on;
+                                minimum: -12;
+                                maximum: 12;
+                                step: 1;
+                                value <=> root.tone-db;
+                                changed(value) => { root.tone-moved(value); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            Text {
+                                text: "Treble " + (round(root.tone-db) > 0 ? "+" : "") + round(root.tone-db) + " dB";
+                                min-width: 90px;
+                                vertical-alignment: center;
                             }
                         }
                         Row {

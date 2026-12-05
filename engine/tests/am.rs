@@ -3,7 +3,7 @@
 use std::f64::consts::TAU;
 
 use engine::demod::{AUDIO_RATE_HZ, chain::Demodulator};
-use messages::{AmDetector, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
+use messages::{AmDetector, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch, Tone};
 use num_complex::Complex32;
 
 const RATE_HZ: u32 = 1_024_000;
@@ -242,4 +242,28 @@ fn squelch_mutes_an_empty_am_channel() {
     let audio = run(&mut demod, &weak.samples(0.0, 1.0));
     assert!(!demod.squelch_open());
     assert!(settled(&audio).iter().all(|s| s.abs() < 1e-3));
+}
+
+#[test]
+fn the_tone_control_brightens_am_and_off_leaves_it_alone() {
+    let station = Station {
+        tones: &[(300.0, 0.3), (4_000.0, 0.3)],
+        ..PLAIN
+    };
+    let samples = station.samples(0.0, 1.5);
+    let hear = |tone: Option<Tone>| {
+        let mut demod = demodulator(AmDetector::Envelope);
+        if let Some(tone) = tone {
+            demod.set_tone(tone);
+        }
+        run(&mut demod, &samples)
+    };
+    let untouched = hear(None);
+    let bits = |audio: &[f32]| audio.iter().map(|s| s.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&hear(Tone::new(false, 12))), bits(&untouched));
+
+    let bright = hear(Tone::new(true, 12));
+    let gained = |hz| level(settled(&bright), hz) / level(settled(&untouched), hz);
+    assert!(gained(300.0) < 1.1, "{}", gained(300.0));
+    assert!(gained(4_000.0) > 2.4, "{}", gained(4_000.0));
 }

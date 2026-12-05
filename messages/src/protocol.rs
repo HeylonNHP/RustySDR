@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use crate::domain::{
     AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, DeviceId,
-    FrameRate, Frequency, Gain, SampleRate, Squelch, TunerBandwidth, VfoId, Volume,
+    FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, VfoId, Volume,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -33,6 +33,8 @@ pub struct VfoSettings {
     /// Used while the mode is AM.
     pub am_detector: AmDetector,
     pub de_emphasis: DeEmphasis,
+    /// The current mode's; each mode keeps its own.
+    pub tone: Tone,
     /// `None` is off: the audio is never muted for a weak signal.
     pub squelch: Option<Squelch>,
     /// Where the squelch is, or will be when switched on.
@@ -120,6 +122,11 @@ pub enum Command {
         vfo: VfoId,
         de_emphasis: DeEmphasis,
     },
+    /// Set the current mode's tone control.
+    SetTone {
+        vfo: VfoId,
+        tone: Tone,
+    },
     SetSquelch {
         vfo: VfoId,
         squelch: Option<Squelch>,
@@ -206,6 +213,7 @@ mod tests {
                 mode: DemodMode::FmWide,
                 channel_width: ChannelWidth::WIDE_200_KHZ,
                 am_detector: AmDetector::Envelope,
+                tone: Tone::default(),
                 de_emphasis: DeEmphasis::Us50,
                 squelch: None,
                 squelch_threshold: Squelch::from_db(-60.0).unwrap(),

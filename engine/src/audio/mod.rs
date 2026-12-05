@@ -147,12 +147,14 @@ impl Playback {
             };
             self.gain += (target - self.gain) * self.smoothing;
             // A bad sample must not reach the speakers: NaN or a spike would be a loud pop.
+            // Limited after the volume, so audio above full scale (boosted treble) is clean
+            // unless it is still too big at this volume.
             let sample = if sample.is_finite() {
-                sample.clamp(-1.0, 1.0)
+                (sample * self.gain).clamp(-1.0, 1.0)
             } else {
                 0.0
             };
-            emit(sample * self.gain);
+            emit(sample);
         }
         self.shared
             .frames_played
@@ -250,6 +252,14 @@ mod tests {
             .map(|w| (w[1] - w[0]).abs())
             .fold(0.0_f32, f32::max);
         assert!(biggest < 0.005, "step of {biggest}");
+    }
+
+    #[test]
+    fn the_limit_is_after_the_volume() {
+        let (mut producer, mut playback, _control) = playback(0.5, false);
+        producer.push_slice(&[2.0, -2.0, 7.0, -7.0]);
+        // 0.5 squared is a quarter.
+        assert_eq!(pull(&mut playback, 4), [0.5, -0.5, 1.0, -1.0]);
     }
 
     #[test]

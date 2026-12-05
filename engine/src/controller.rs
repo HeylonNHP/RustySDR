@@ -15,7 +15,7 @@ use messages::{
 };
 use ringbuf::HeapCons;
 
-use crate::demod::fm::FmDemodulator;
+use crate::demod::chain::Demodulator;
 use crate::demod::worker::audio_ring;
 use crate::device::{DeviceError, OpenRadio};
 use crate::runner::{FrameQueue, ListenSettings, RunnerError, Session};
@@ -550,7 +550,7 @@ impl<B: Backend> Controller<B> {
         let new = tuning::tune_station(self.tuning(), listen.frequency, capture_of(&listen), width)
             .filter(|new| {
                 // Try building it, so a width that cannot be used is refused now, not at Start.
-                FmDemodulator::with_output_rate(
+                Demodulator::with_output_rate(
                     listen.sample_rate,
                     mode,
                     width,

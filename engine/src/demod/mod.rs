@@ -5,7 +5,8 @@ use thiserror::Error;
 
 use crate::dsp::DspError;
 
-pub mod fm;
+pub mod chain;
+mod fm;
 pub mod squelch;
 pub mod worker;
 

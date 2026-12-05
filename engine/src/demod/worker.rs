@@ -1,6 +1,6 @@
 //! The demodulation worker: a thread that turns one fan-out consumer into audio.
 //!
-//! It reads blocks from its consumer, runs them through an [`FmDemodulator`] and writes the audio
+//! It reads blocks from its consumer, runs them through an [`Demodulator`] and writes the audio
 //! into a ring that the audio output reads. It never blocks on that ring: if the audio side has
 //! fallen behind, the audio that does not fit is dropped and counted. See
 //! `docs/DSP_ARCH_DECISIONS.md`, "Threading".
@@ -17,7 +17,7 @@ use ringbuf::{CreateError, HeapCons, HeapProd, HeapRb};
 use thiserror::Error;
 
 use super::DemodError;
-use super::fm::{FmDemodulator, check_offset};
+use super::chain::{Demodulator, check_offset};
 use crate::device::BLOCK_SAMPLES;
 use crate::fanout::Consumer;
 
@@ -46,8 +46,8 @@ pub struct DemodSettings {
 }
 
 impl DemodSettings {
-    fn build(self) -> Result<FmDemodulator, DemodError> {
-        let mut demod = FmDemodulator::with_output_rate(
+    fn build(self) -> Result<Demodulator, DemodError> {
+        let mut demod = Demodulator::with_output_rate(
             self.sample_rate,
             self.mode,
             self.width,
@@ -105,7 +105,7 @@ enum Control {
     DeEmphasis(DeEmphasis),
     Squelch(Option<Squelch>),
     /// A demodulator built elsewhere, so the worker thread never plans filters.
-    Replace(Box<FmDemodulator>),
+    Replace(Box<Demodulator>),
 }
 
 /// The audio ring: the producer end goes to the worker and the consumer end to the audio output.
@@ -262,7 +262,7 @@ impl Drop for DemodWorker {
 
 fn run(
     mut consumer: Consumer,
-    mut demod: FmDemodulator,
+    mut demod: Demodulator,
     mut audio: HeapProd<f32>,
     commands: &flume::Receiver<Control>,
     stop: &AtomicBool,

@@ -22,7 +22,7 @@ use thiserror::Error;
 
 use crate::delay::{self, Delay, DelayError, DelayInput};
 use crate::demod::DemodError;
-use crate::demod::fm::check_offset;
+use crate::demod::chain::check_offset;
 use crate::demod::worker::{DemodSettings, DemodWorker, WorkerError, WorkerStats};
 use crate::device::{BLOCK_SAMPLES, DeviceError, OpenRadio, Radio, StopHandle};
 use crate::fanout::{Fanout, FanoutControl, FanoutError};

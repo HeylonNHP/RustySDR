@@ -3,7 +3,7 @@
 use std::f64::consts::TAU;
 use std::ops::ControlFlow;
 
-use engine::demod::{AUDIO_RATE_HZ, fm::FmDemodulator, peak_deviation_hz};
+use engine::demod::{AUDIO_RATE_HZ, chain::Demodulator, peak_deviation_hz};
 use engine::device::{BLOCK_SAMPLES, OpenRadio, synthetic};
 use engine::frontend::FrontEnd;
 use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate, Squelch};
@@ -67,8 +67,8 @@ impl Case {
         }
     }
 
-    fn demodulator(self) -> FmDemodulator {
-        FmDemodulator::new(
+    fn demodulator(self) -> Demodulator {
+        Demodulator::new(
             rate(self.rate_hz),
             self.mode,
             self.width,
@@ -532,7 +532,7 @@ fn audio_can_come_out_at_the_rate_of_the_sound_device() {
     // 44.1 kHz and 96 kHz: the tone keeps its frequency and level.
     for output_hz in [44_100_u32, 96_000] {
         let case = Case::wide(2_048_000);
-        let mut demod = FmDemodulator::with_output_rate(
+        let mut demod = Demodulator::with_output_rate(
             rate(case.rate_hz),
             case.mode,
             case.width,
@@ -590,7 +590,7 @@ fn every_selectable_rate_builds_for_every_channel() {
                 .offset_hz();
             for output_hz in [48_000, 44_100] {
                 let case = format!("{rate_hz} Hz, {width_hz} Hz wide, to {output_hz} Hz");
-                let mut demodulator = FmDemodulator::with_output_rate(
+                let mut demodulator = Demodulator::with_output_rate(
                     rate,
                     mode,
                     width,

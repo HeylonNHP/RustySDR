@@ -62,8 +62,10 @@ impl Saver {
 
 fn run(changes: &Receiver<Saved>, stopped: &Receiver<()>, mut write: impl FnMut(&[Setting])) {
     let mut waiting: Vec<Setting> = Vec::new();
+    // Once asked to end it stays asked: the question is only in the channel once.
+    let mut finishing = false;
     loop {
-        let finishing = !matches!(stopped.try_recv(), Err(flume::TryRecvError::Empty));
+        finishing |= !matches!(stopped.try_recv(), Err(flume::TryRecvError::Empty));
         match changes.recv_timeout(QUIET) {
             Ok(change) => keep(&mut waiting, setting(change)),
             Err(error) => {
@@ -143,5 +145,27 @@ mod tests {
             written.try_iter().collect::<Vec<_>>(),
             [vec![Setting::PanelShown(false)]]
         );
+    }
+
+    #[test]
+    fn it_ends_when_asked_even_with_changes_queued_and_the_window_still_there() {
+        let (send, changes) = flume::unbounded();
+        let (stop, stopped) = flume::bounded(1);
+        let (done, ended) = flume::bounded(1);
+        send.send(Saved::PanelShown(false)).expect("send");
+        send.send(Saved::Maximized(true)).expect("send");
+        stop.send(()).expect("stop");
+        std::thread::spawn(move || {
+            let mut written = Vec::new();
+            run(&changes, &stopped, |waiting| {
+                written.extend_from_slice(waiting);
+            });
+            done.send(written).expect("test listening");
+        });
+        assert_eq!(
+            ended.recv_timeout(Duration::from_secs(10)).expect("ended"),
+            [Setting::PanelShown(false), Setting::Maximized(true)]
+        );
+        drop(send);
     }
 }

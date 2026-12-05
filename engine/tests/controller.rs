@@ -875,3 +875,43 @@ fn spectrum_frames_arrive_while_receiving_and_old_ones_make_way() {
     }
     harness.quit();
 }
+
+#[test]
+fn the_frame_rate_is_kept_for_start_and_changes_live() {
+    let queue = FrameQueue::new();
+    let frames = queue.frames();
+    let harness = Harness::start_with(
+        Plan {
+            radios: 1,
+            ..Plan::default()
+        },
+        Some(queue),
+    );
+    harness.next();
+    harness.next_state();
+    let rate = |per_second| FrameRate::new(per_second).expect("fps");
+    // Frames over a second, taking each as it comes so that none make way.
+    let count = || {
+        frames.try_iter().count();
+        let end = Instant::now() + Duration::from_secs(1);
+        let mut count = 0;
+        while Instant::now() < end {
+            count += frames.try_iter().count();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        count
+    };
+
+    harness.send(Command::SetFrameRate(rate(5)));
+    assert_eq!(harness.next_state().0.frame_rate, rate(5));
+    harness.send(Command::Start);
+    harness.next_state();
+    let slow = count();
+    assert!((1..=8).contains(&slow), "{slow} frames at 5 a second");
+
+    harness.send(Command::SetFrameRate(rate(50)));
+    assert_eq!(harness.next_state().0.frame_rate, rate(50));
+    let fast = count();
+    assert!(fast > 15, "{fast} frames at 50 a second");
+    harness.quit();
+}

@@ -40,9 +40,9 @@ pub fn run(
 
     // The pictures have a timer of their own, at the rate frames are made. Only they are
     // redrawn on it.
-    let frame_timer = Timer::default();
-    let every = Duration::from_secs(1) / display.frame_rate.per_second();
-    frame_timer.start(TimerMode::Repeated, every, {
+    let frame_timer = Rc::new(Timer::default());
+    let mut rate = display.frame_rate.per_second();
+    frame_timer.start(TimerMode::Repeated, frame_interval(rate), {
         let link = link.clone();
         move || link.take_frames(frames.try_iter())
     });
@@ -56,12 +56,23 @@ pub fn run(
         if changed {
             link.refresh();
         }
+        // Frames must be taken as often as they are made, or rows are lost.
+        if let Some(new) = link.model.borrow().frame_rate()
+            && new != rate
+        {
+            rate = new;
+            frame_timer.set_interval(frame_interval(rate));
+        }
         // A resized window needs new pictures even when no frames are coming.
         link.draw_if_resized();
     });
 
     window.run()?;
     Ok(())
+}
+
+fn frame_interval(frames_per_second: u32) -> Duration {
+    Duration::from_secs(1) / frames_per_second.max(1)
 }
 
 /// What was last put on the window. Setting a text box or a list again would undo typing and
@@ -76,6 +87,8 @@ struct Shown {
     center_asked: bool,
     width: Option<String>,
     width_asked: bool,
+    rate: Option<String>,
+    rate_asked: bool,
     axis: Vec<SharedString>,
     /// Commands sent whose state has not come back. While there are any, the controls are left
     /// as the user put them: an older state would pull a slider back under the pointer.
@@ -102,6 +115,9 @@ impl Shown {
         }
         if std::mem::take(&mut self.width_asked) {
             self.width = None;
+        }
+        if std::mem::take(&mut self.rate_asked) {
+            self.rate = None;
         }
         // The engine answers every command with a state; it also sends some unasked, which can
         // only end the wait early.
@@ -163,6 +179,7 @@ impl Link {
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
         window.set_color_maps(ModelRc::new(VecModel::from(maps)));
+        window.set_rate_text(display.frame_rate.per_second().to_string().into());
         window.set_show_waterfall(display.show_waterfall);
         let steps: Vec<SharedString> = ViewModel::step_names()
             .into_iter()
@@ -235,6 +252,7 @@ impl Link {
         link.connect_channel(window);
         link.connect_levels(window);
         link.connect_display(window);
+        link.connect_frame_rate(window);
         window.on_picture_clicked({
             let link = link.clone();
             move |across| {
@@ -282,6 +300,33 @@ impl Link {
                     link.spectrum.borrow_mut().choose_color_map(index);
                     link.draw();
                 }
+            }
+        });
+    }
+
+    fn connect_frame_rate(&self, window: &MainWindow) {
+        window.on_submit_rate({
+            let link = self.clone();
+            move |text| {
+                let command = link.model.borrow_mut().submit_frame_rate(&text);
+                // Text that was not a rate is replaced by the one in use.
+                link.shown.borrow_mut().rate = None;
+                if let Some(command) = command {
+                    link.shown.borrow_mut().rate_asked = true;
+                    link.send(command);
+                }
+                link.refresh();
+            }
+        });
+        window.on_step_rate({
+            let link = self.clone();
+            move |steps| link.act(|model| model.step_frame_rate(steps))
+        });
+        window.on_abandon_rate({
+            let link = self.clone();
+            move || {
+                link.shown.borrow_mut().rate = None;
+                link.refresh();
             }
         });
     }
@@ -493,6 +538,11 @@ impl Link {
         window.set_level_text(model.level_text().into());
 
         let width = model.width_text();
+        let rate = model.frame_rate_text();
+        if shown.rate.as_ref() != Some(&rate) {
+            window.set_rate_text(rate.as_str().into());
+            shown.rate = Some(rate);
+        }
         if shown.width.as_ref() != Some(&width) {
             window.set_width_text(width.as_str().into());
             shown.width = Some(width);
@@ -618,7 +668,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..48 {
+        for _ in 0..56 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -629,6 +679,12 @@ mod tests {
                 press(&window, Key::UpArrow);
                 press(&window, Key::Return);
                 continue;
+            }
+            // The frame rate box steps on Down and also takes Enter.
+            let rate_stepped = || used.names.borrow().contains(&"frame rate stepped");
+            if used.times.get() != used_before && rate_stepped() {
+                press(&window, Key::Return);
+                press(&window, Key::UpArrow);
             }
             // Lists answer to Down, sliders to Right, boxes and buttons to Space, and the
             // width box to Enter.
@@ -654,6 +710,8 @@ mod tests {
                 "de-emphasis",
                 "display",
                 "floor",
+                "frame rate stepped",
+                "frame rate typed",
                 "gain",
                 "mode",
                 "muted",
@@ -949,6 +1007,12 @@ mod tests {
             SharedString::from("a"),
             SharedString::from("b"),
         ])));
+
+        window.set_rate_text("30".into());
+        let note = used.note("frame rate typed");
+        window.on_submit_rate(move |_| note());
+        let note = used.note("frame rate stepped");
+        window.on_step_rate(move |_| note());
 
         let note = used.note("mode");
         window.on_choose_mode(move |_| note());

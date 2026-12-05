@@ -1,8 +1,8 @@
 //! The part of the view model for mode, width, gain, volume and squelch.
 
 use messages::{
-    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, Squelch, VfoId, VfoSettings,
-    Volume,
+    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Squelch, VfoId,
+    VfoSettings, Volume,
 };
 
 use super::ViewModel;
@@ -14,6 +14,9 @@ const DE_EMPHASES: [DeEmphasis; 3] = [DeEmphasis::Off, DeEmphasis::Us50, DeEmpha
 /// The narrow widths offered; others are typed.
 const WIDTHS: [ChannelWidth; 2] = [ChannelWidth::NARROW_12_5_KHZ, ChannelWidth::NARROW_25_KHZ];
 /// The narrowest width that may be typed. Below it the filter hands over audio in bursts longer
+/// The frame rates that can be chosen. The config may hold others, which are kept until changed.
+const FRAME_RATES: std::ops::RangeInclusive<u32> = 5..=60;
+
 /// than the sound output holds in reserve, so the sound breaks up.
 const NARROWEST_HZ: u32 = 3_000;
 
@@ -98,6 +101,48 @@ impl ViewModel {
             return None;
         };
         self.for_vfo(|vfo| Command::SetChannelWidth { vfo, width })
+    }
+
+    pub(crate) fn frame_rate_text(&self) -> String {
+        self.frame_rate
+            .map(|rate| rate.to_string())
+            .unwrap_or_default()
+    }
+
+    /// A number of frames a second was typed and Enter pressed.
+    pub(crate) fn submit_frame_rate(&mut self, text: &str) -> Option<Command> {
+        let Some(rate) = text.trim().parse().ok().filter(|r| FRAME_RATES.contains(r)) else {
+            self.error = Some(format!(
+                "\u{201c}{text}\u{201d} is not a whole number of frames a second from {} to {}.",
+                FRAME_RATES.start(),
+                FRAME_RATES.end()
+            ));
+            return None;
+        };
+        self.set_frame_rate(rate)
+    }
+
+    /// The up or down button, or key, on the frame rate.
+    pub(crate) fn step_frame_rate(&mut self, steps: i32) -> Option<Command> {
+        let rate = self
+            .frame_rate?
+            .saturating_add_signed(steps)
+            .clamp(*FRAME_RATES.start(), *FRAME_RATES.end());
+        if Some(rate) == self.frame_rate {
+            return None;
+        }
+        self.set_frame_rate(rate)
+    }
+
+    fn set_frame_rate(&mut self, rate: u32) -> Option<Command> {
+        let command = Command::SetFrameRate(FrameRate::new(rate)?);
+        self.frame_rate = Some(rate);
+        Some(command)
+    }
+
+    /// Frames a second now asked for, if known.
+    pub(crate) fn frame_rate(&self) -> Option<u32> {
+        self.frame_rate
     }
 
     pub(crate) fn tuner_agc(&self) -> bool {

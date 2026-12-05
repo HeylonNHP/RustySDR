@@ -480,6 +480,16 @@ impl Session {
         }
     }
 
+    /// Change how often spectrum frames are made. Nothing to do without a spectrum.
+    pub fn set_frame_rate(&mut self, frame_rate: FrameRate) {
+        if let Some(options) = &mut self.settings.spectrum {
+            options.frame_rate = frame_rate;
+        }
+        if let Some((worker, _)) = &mut self.spectrum {
+            worker.set_frame_rate(frame_rate);
+        }
+    }
+
     pub fn set_dc_block(&mut self, on: bool) {
         self.settings.dc_block = on;
         self.front.set_dc_block(on);

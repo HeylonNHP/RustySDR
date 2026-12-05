@@ -687,3 +687,17 @@ panel on the left, as other SDR programs do.
 The panel is our own layout, not a docking library, so there is no new dependency.
 `MainWindow.layout-changed` reports what 7e will need to save.
 
+### Step 7e decisions (2026-12-05)
+
+| | Question | Answer |
+|---|---|---|
+| CB | How is the frame rate chosen? | A short list that can also be typed into, or else a number box with up and down. `slint` has no list to type into, so it is a number box. |
+| CC | Besides frame rate, window size and panel layout, are the display settings saved? | Yes: color map, automatic range, floor and range. |
+| CD | When is the config written? | As things change, editing only the lines concerned. |
+| CE | The verbose logging switch? | Now, in a small Diagnostics section. Never saved. |
+
+**Frame rate as built**, choices made without asking: 5 to 60 can be chosen (a config value
+outside that is used until changed); the box is our own with − and + buttons, because `slint`'s
+`SpinBox` takes the scroll wheel even without the keyboard, and so would change while the panel
+was being scrolled. Up and Down also step it.
+

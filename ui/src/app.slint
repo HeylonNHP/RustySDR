@@ -156,6 +156,11 @@ export component MainWindow inherits Window {
     in property <[string]> color-maps;
     in-out property <int> color-map-index;
 
+    in-out property <string> rate-text;
+    callback submit-rate(string);
+    callback step-rate(int);
+    callback abandon-rate();
+
     callback auto-range-toggled(bool);
     callback floor-moved(float);
     callback range-moved(float);
@@ -529,6 +534,46 @@ export component MainWindow inherits Window {
                                 model: root.color-maps;
                                 current-index <=> root.color-map-index;
                                 selected => { root.color-map-chosen(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        // Not a SpinBox: that takes the scroll wheel from the panel.
+                        Row {
+                            RowName { text: "Frames/s"; }
+                            Button {
+                                text: "−";
+                                width: 36px;
+                                clicked => { root.step-rate(-1); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                min-width: 50px;
+                                text <=> root.rate-text;
+                                accepted(value) => { root.submit-rate(value); }
+                                key-pressed(event) => {
+                                    if event.text == Key.UpArrow {
+                                        root.step-rate(1);
+                                        return accept;
+                                    }
+                                    if event.text == Key.DownArrow {
+                                        root.step-rate(-1);
+                                        return accept;
+                                    }
+                                    reject
+                                }
+                                changed has-focus => {
+                                    if self.has-focus {
+                                        panel.reveal(self.absolute-position.y, self.height);
+                                    } else {
+                                        root.abandon-rate();
+                                    }
+                                }
+                            }
+                            Button {
+                                text: "+";
+                                width: 36px;
+                                clicked => { root.step-rate(1); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                         }

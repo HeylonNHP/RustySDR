@@ -299,7 +299,18 @@ impl<B: Backend> Controller<B> {
                     self.send_state();
                 }
             },
-            Command::SetSampleRate(_) | Command::SetFrameRate(_) => {
+            Command::SetFrameRate(frame_rate) => {
+                self.defaults.frame_rate = frame_rate;
+                // What the next Start uses.
+                if let Some(options) = &mut self.defaults.listen.spectrum {
+                    options.frame_rate = frame_rate;
+                }
+                if let Some(running) = &mut self.running {
+                    running.session.set_frame_rate(frame_rate);
+                }
+                self.send_state();
+            },
+            Command::SetSampleRate(_) => {
                 tracing::warn!(event = "command_not_available", command = ?command, "ignored");
                 self.send_state();
             },

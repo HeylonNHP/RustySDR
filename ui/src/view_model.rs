@@ -32,6 +32,8 @@ pub(crate) struct ViewModel {
     chosen_step: Option<usize>,
     /// Empty until a radio has been started.
     gain_steps: Vec<Gain>,
+    /// The frame rate last asked for or reported, for stepping from.
+    frame_rate: Option<u32>,
     /// The channel level and whether the squelch is passing audio, while receiving.
     level: Option<(f32, bool)>,
     /// Scrolling not yet amounting to a notch, and over which box.
@@ -47,6 +49,7 @@ impl ViewModel {
                 if !state.running {
                     self.level = None;
                 }
+                self.frame_rate = Some(state.frame_rate.per_second());
                 self.state = Some(state);
             },
             Event::GainSteps(steps) => self.gain_steps = steps,
@@ -510,5 +513,26 @@ pub(crate) mod tests {
         assert_eq!(model.scroll(Target::Station, -60.0), up(-100_000));
         assert_eq!(model.scroll(Target::Station, 40.0), None);
         assert_eq!(model.scroll(Target::Center, 40.0), None);
+    }
+
+    #[test]
+    fn the_frame_rate_is_typed_or_stepped_within_its_limits() {
+        let mut model = ViewModel::default();
+        assert_eq!(model.step_frame_rate(1), None, "not known yet");
+        model.apply(Event::State(state(false, None)));
+        let start = model.frame_rate().expect("rate");
+        let set = |rate| Command::SetFrameRate(FrameRate::new(rate).expect("fps"));
+        // Quick presses add up before any answer has come.
+        assert_eq!(model.step_frame_rate(1), Some(set(start + 1)));
+        assert_eq!(model.step_frame_rate(1), Some(set(start + 2)));
+        assert_eq!(model.submit_frame_rate(" 60 "), Some(set(60)));
+        assert_eq!(model.step_frame_rate(1), None);
+        assert_eq!(model.submit_frame_rate("5"), Some(set(5)));
+        assert_eq!(model.step_frame_rate(-1), None);
+        assert_eq!(model.frame_rate_text(), "5");
+        for wrong in ["4", "61", "2.5", "", "fast"] {
+            assert_eq!(model.submit_frame_rate(wrong), None, "{wrong}");
+        }
+        assert_eq!(model.frame_rate_text(), "5");
     }
 }

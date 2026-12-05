@@ -130,6 +130,11 @@ The list is at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
 Follow [SUPPORT_RECORD.md](SUPPORT_RECORD.md) on each machine, with
 [BUILD.md](BUILD.md#linux) to build it. Push the branch first, so the other machines can get it.
 
+**Next (as of 2026-12-05):** the user means to set up the Pi on 2026-12-06. The 2010 laptop still
+needs its maximized run, screen size and USB port, and the development PC its 60-second runs.
+Suggested while that happens, not yet agreed: the config fixes below, which need no hardware.
+GPU drawing has been researched ([GPU_RESEARCH.md](GPU_RESEARCH.md)); its questions are unanswered.
+
 ## Also outstanding
 
 **Config fixes** ([CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30),
@@ -141,6 +146,11 @@ phases 2 to 4). The window now saves settings, so the third matters more than it
   checks.
 - `save_config` rewrites the whole file, dropping comments. It is only used to create or reset the
   config; settings changed in the window are written one by one without disturbing the rest.
+
+**Other loose ends**
+
+- Replayed recordings need a small companion file giving their sample rate (answer AP); not built.
+- The work is not merged into `master`.
 
 **Not yet tried**
 

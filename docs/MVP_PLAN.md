@@ -184,6 +184,9 @@ Add `slint`'s `femtovg` renderer, keeping the software renderer as the fallback
 ([GUI_PLAN.md](GUI_PLAN.md) section 6 says which machines get which). It can speed up drawing the
 window, not the colouring in step 9. Try it on the real machines before making it a default.
 
+Steps 9 and 10 were researched on 2026-12-05 at the user's request; see
+[GPU_RESEARCH.md](GPU_RESEARCH.md). Neither is started.
+
 ## Deferred past the MVP
 
 Windows packaging, GPU rendering, and everything listed

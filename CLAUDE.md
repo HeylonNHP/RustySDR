@@ -16,6 +16,7 @@ Read the plan docs when a decision matters. They live in `docs/` at the repo roo
 - [`PRODUCT_SCOPE.md`](./docs/PRODUCT_SCOPE.md) — product scope, supported-platform intent, first-run path, proposed acceptance criteria.
 - [`HANDOFF.md`](./docs/HANDOFF.md) — what is done, what is next, and setup on a new machine. Start here.
 - [`BUILD.md`](./docs/BUILD.md) — how to build on each platform, including the Windows radio setup.
+- [`GPU_RESEARCH.md`](./docs/GPU_RESEARCH.md) — research on GPU drawing for old hardware; nothing built.
 - [`SUPPORT_RECORD.md`](./docs/SUPPORT_RECORD.md) — what has been measured on which machine, and how to measure one.
 
 This file is the coding-conventions and workflow layer on top of those. When a plan doc says

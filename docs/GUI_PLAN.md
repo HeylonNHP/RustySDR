@@ -1003,7 +1003,8 @@ for the first version. Note it as a future concern only.
 
 ### 6.7 GPU research (2026-12-05)
 
-Asked for by the user. Nothing here has been built or run. "Read" means read in `slint` 1.19.1's
+Asked for by the user. The detail is in [GPU_RESEARCH.md](GPU_RESEARCH.md). Nothing here has been
+built or run. "Read" means read in `slint` 1.19.1's
 source or a primary page by a research agent; "reported" means a search summary or a user's report;
 "judgement" is ours.
 

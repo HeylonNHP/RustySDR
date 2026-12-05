@@ -12,8 +12,8 @@ use engine::device::{self, DeviceError, OpenRadio};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
-    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate, Frequency, Gain,
-    SampleRate, Squelch, TunerBandwidth, Volume,
+    CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate,
+    Frequency, Gain, SampleRate, Squelch, TunerBandwidth, Volume,
 };
 use settings::Config;
 
@@ -177,6 +177,12 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         .context("the config's sample rate")?;
     // 0, or nonsense below it, is automatic.
     let filter = TunerBandwidth::from_hz(config.device.tuner_bandwidth.round() as u32);
+    // 0 is no delay.
+    let delay = restored(
+        "capture_delay_ms",
+        Some(config.device.capture_delay_ms).filter(|&ms| ms != 0),
+        CaptureDelay::from_ms,
+    );
     // The saved centre goes with the saved station, and only if it still holds it.
     let center = restored("center_hz", session.center_hz, Frequency::from_hz)
         .filter(|_| tune.is_none() && saved_frequency.is_some())
@@ -228,6 +234,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             center,
             sample_rate,
             filter,
+            delay,
             mode,
             width,
             de_emphasis,

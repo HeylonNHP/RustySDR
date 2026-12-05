@@ -17,6 +17,7 @@ pub enum Setting {
     FrameRate(u32),
     /// Samples a second.
     SampleRate(u32),
+    CaptureDelayMs(u32),
     /// The tuner's filter width in hertz, or 0 for automatic.
     TunerBandwidth(u32),
     ColorMap(String),
@@ -75,6 +76,12 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
     match setting {
         Setting::FrameRate(rate) => set(document, "spectrum", "fft_rate", whole(*rate)),
         Setting::SampleRate(hz) => set(document, "device", "sample_rate", f64::from(*hz).into()),
+        Setting::CaptureDelayMs(ms) => set(
+            document,
+            "device",
+            "capture_delay_ms",
+            i64::from(*ms).into(),
+        ),
         Setting::TunerBandwidth(hz) => {
             set(document, "device", "tuner_bandwidth", f64::from(*hz).into())
         },

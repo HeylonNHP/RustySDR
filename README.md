@@ -38,7 +38,7 @@ Settings are read from `config.toml` in the platform's config directory, which i
 run. To use another directory, pass `--config-dir <path>` or set `RUSTYSDR_CONFIG_DIR`.
 
 The window writes what you change back into that file, keeping your comments: the display and
-panel layout, the window size, the sample rate and tuner filter, and, in `[session]`, how the
+panel layout, the window size, the sample rate, tuner filter and delay, and, in `[session]`, how the
 receiver was left. Delete `[session]` to go back to the starting values.
 
 ## License
@@ -100,7 +100,7 @@ It waits for Start, and opens as it was left; `--tune MHZ` starts on another sta
 
 - **Tune** by typing a frequency, with Up, Down or the scroll wheel over a frequency box, or by
   clicking on the spectrum or waterfall.
-- **The side panel** sets the radio (sample rate, tuner filter, gain, DC spike removal), the
+- **The side panel** sets the radio (sample rate, tuner filter, an optional delay, gain, DC spike removal), the
   receiver (wide or narrow FM, de-emphasis, channel width, squelch), the volume, the display and
   verbose logging.
 - A red note under the top bar says when samples are being lost.

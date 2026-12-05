@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::domain::{
-    ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch,
-    TunerBandwidth, VfoId, Volume,
+    CaptureDelay, ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain,
+    SampleRate, Squelch, TunerBandwidth, VfoId, Volume,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -14,6 +14,7 @@ pub struct DeviceSettings {
     pub sample_rate: SampleRate,
     /// `None` is automatic: the tuner's filter follows the sample rate.
     pub tuner_bandwidth: Option<TunerBandwidth>,
+    pub capture_delay: Option<CaptureDelay>,
     /// The manual gain, which is in use while `tuner_agc` is off and remembered while it is on.
     /// `None` until one has been chosen or a radio has said what its steps are.
     pub gain: Option<Gain>,
@@ -90,6 +91,9 @@ pub enum Command {
     /// The tuner's filter, or `None` to follow the sample rate. The centre moves if the
     /// station would be outside it.
     SetTunerBandwidth(Option<TunerBandwidth>),
+    /// Delay everything heard and seen by this much, or not at all. Applies at once, with a
+    /// short silence.
+    SetCaptureDelay(Option<CaptureDelay>),
     SetGain(Gain),
     SetTunerAgc(bool),
     SetRtlAgc(bool),
@@ -207,6 +211,7 @@ mod tests {
                 center: frequency,
                 sample_rate: SampleRate::from_hz(2_048_000).unwrap(),
                 tuner_bandwidth: None,
+                capture_delay: None,
                 gain: None,
                 tuner_agc: false,
                 rtl_agc: false,

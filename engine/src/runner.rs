@@ -13,13 +13,14 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 
 use messages::{
-    ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate, SpectrumFrame,
-    Squelch, TunerBandwidth,
+    CaptureDelay, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate,
+    SpectrumFrame, Squelch, TunerBandwidth,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
 use thiserror::Error;
 
+use crate::delay::{self, Delay, DelayError, DelayInput};
 use crate::demod::DemodError;
 use crate::demod::fm::check_offset;
 use crate::demod::worker::{DemodSettings, DemodWorker, WorkerError, WorkerStats};
@@ -95,6 +96,8 @@ pub struct ListenSettings {
     pub sample_rate: SampleRate,
     /// The tuner's filter, or `None` to follow the sample rate.
     pub filter: Option<TunerBandwidth>,
+    /// How far behind the radio to run, or `None` for no delay.
+    pub delay: Option<CaptureDelay>,
     pub mode: DemodMode,
     pub width: ChannelWidth,
     pub de_emphasis: DeEmphasis,
@@ -127,6 +130,8 @@ pub enum RunnerError {
         "{frequency_hz} Hz with the radio {offset_hz} Hz away from it is outside what it can tune"
     )]
     OutOfRange { frequency_hz: u64, offset_hz: i64 },
+    #[error(transparent)]
+    Delay(#[from] DelayError),
     #[error("could not start the capture thread")]
     Thread(#[source] std::io::Error),
     #[error("the capture thread panicked")]
@@ -136,8 +141,11 @@ pub enum RunnerError {
 /// What a session has counted so far.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct Status {
-    /// Radio samples the demodulator lost by falling behind. The spectrum's are separate.
+    /// Radio samples the demodulator lost by falling behind, and any there was no room for in
+    /// the delay. The spectrum's are separate.
     pub samples_lost: u64,
+    /// Times the delay emptied and had to fill again.
+    pub refills: u64,
     pub worker: WorkerStats,
     /// What the spectrum worker has done, if there is one.
     pub spectrum: Option<SpectrumStats>,
@@ -211,6 +219,7 @@ pub struct Session {
     captured: Arc<AtomicU64>,
     /// Taken when the session stops.
     worker: Option<DemodWorker>,
+    delay: Option<Delay>,
     front: FrontEndControl,
     /// Kept alive with the session: it is how consumers are added and removed.
     _fanout: FanoutControl,
@@ -270,7 +279,7 @@ impl Session {
         apply_gain(radio.as_mut(), settings.gain)?;
         allow_unsupported(radio.set_rtl_agc(settings.rtl_agc))?;
 
-        let (mut fanout, fanout_control) = Fanout::create();
+        let (fanout, fanout_control) = Fanout::create();
         let consumer = fanout_control.add_consumer()?;
         let worker = DemodWorker::spawn(
             consumer,
@@ -305,6 +314,14 @@ impl Session {
         let running = Arc::clone(&capture_running);
         let captured = Arc::new(AtomicU64::new(0));
         let count = Arc::clone(&captured);
+        // With a delay, its thread takes the fan-out over and the capture thread fills it.
+        let (mut out, delay) = match settings.delay {
+            Some(wanted) => {
+                let (input, delay) = delay::start(fanout, settings.sample_rate, wanted)?;
+                (Onward::Delayed(input), Some(delay))
+            },
+            None => (Onward::Direct(fanout), None),
+        };
         let capture = std::thread::Builder::new()
             .name("capture".into())
             .spawn({
@@ -318,7 +335,10 @@ impl Session {
                         block.clear();
                         block.extend_from_slice(samples);
                         front.process(&mut block);
-                        fanout.copy_block(&block);
+                        match &mut out {
+                            Onward::Direct(fanout) => fanout.copy_block(&block),
+                            Onward::Delayed(input) => input.push(&block),
+                        }
                         ControlFlow::Continue(())
                     });
                     running.store(false, Ordering::Relaxed);
@@ -333,6 +353,7 @@ impl Session {
             offset_hz,
             sample_rate_hz = settings.sample_rate.hz(),
             output_rate_hz = settings.output_rate_hz,
+            delay_ms = settings.delay.map_or(0, CaptureDelay::ms),
             "receive chain started",
         );
         Ok(Self {
@@ -347,6 +368,7 @@ impl Session {
             captured,
             worker: Some(worker),
             front: front_control,
+            delay,
             _fanout: fanout_control,
             spectrum,
         })
@@ -360,7 +382,8 @@ impl Session {
         let worker = self.worker.as_ref();
         let stats = worker.map(DemodWorker::stats).unwrap_or_default();
         Status {
-            samples_lost: stats.samples_lost,
+            samples_lost: stats.samples_lost + self.delay.as_ref().map_or(0, Delay::samples_lost),
+            refills: self.delay.as_ref().map_or(0, Delay::refills),
             worker: stats,
             spectrum: self.spectrum.as_ref().map(|(worker, _)| worker.stats()),
             level_db: worker.and_then(DemodWorker::channel_level_db),
@@ -393,6 +416,10 @@ impl Session {
         )?;
         if self.settings.center != Some(center) {
             self.radio.set_center_frequency(center)?;
+            // What waits in the delay was heard at the old centre.
+            if let Some(delay) = &self.delay {
+                delay.flush();
+            }
             if let Some((spectrum, _)) = &mut self.spectrum {
                 spectrum.set_center(center);
             }
@@ -441,6 +468,9 @@ impl Session {
                 self.radio.set_center_frequency(old)?;
             }
             return Err(error.into());
+        }
+        if moved && let Some(delay) = &self.delay {
+            delay.flush();
         }
         if moved && let Some((spectrum, _)) = &mut self.spectrum {
             spectrum.set_center(center);
@@ -540,6 +570,9 @@ impl Session {
             Some(thread) => thread.join().map_err(|_| RunnerError::CapturePanicked)?,
             None => Ok(()),
         };
+        let delayed_lost = self.delay.as_ref().map_or(0, Delay::samples_lost);
+        let refills = self.delay.as_ref().map_or(0, Delay::refills);
+        self.delay = None;
         let level_db = self.worker.as_ref().and_then(DemodWorker::channel_level_db);
         let worker = self
             .worker
@@ -549,7 +582,8 @@ impl Session {
         let spectrum = self.spectrum.take().map(|(worker, _)| worker.stop());
         tracing::info!(
             event = "listening_stopped",
-            samples_lost = worker.samples_lost,
+            samples_lost = worker.samples_lost + delayed_lost,
+            delay_refills = refills,
             spectrum_samples_lost = spectrum.map_or(0, |s| s.samples_lost),
             audio_out = worker.audio_out,
             audio_dropped = worker.audio_dropped,
@@ -557,7 +591,8 @@ impl Session {
         );
         result?;
         Ok(Status {
-            samples_lost: worker.samples_lost,
+            samples_lost: worker.samples_lost + delayed_lost,
+            refills,
             worker,
             spectrum,
             level_db,
@@ -566,6 +601,12 @@ impl Session {
             capture_running: false,
         })
     }
+}
+
+/// Where the capture thread puts its blocks.
+enum Onward {
+    Direct(Fanout),
+    Delayed(DelayInput),
 }
 
 /// Add the spectrum's consumer and start its worker.

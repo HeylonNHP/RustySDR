@@ -164,6 +164,9 @@ export component MainWindow inherits Window {
 
     in-out property <[string]> sample-rates;
     in-out property <int> sample-rate-index: -1;
+    in-out property <[string]> delays;
+    in-out property <int> delay-index: -1;
+    callback choose-delay(int);
     in-out property <[string]> filter-widths;
     in-out property <int> filter-index: -1;
     // Said while samples are being lost, otherwise empty.
@@ -382,6 +385,16 @@ export component MainWindow inherits Window {
                                 current-index <=> root.filter-index;
                                 enabled: root.filter-widths.length > 1;
                                 selected => { root.choose-filter(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        Row {
+                            RowName { text: "Delay"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: root.delays;
+                                current-index <=> root.delay-index;
+                                selected => { root.choose-delay(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                         }

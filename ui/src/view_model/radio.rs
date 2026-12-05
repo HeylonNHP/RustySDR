@@ -1,6 +1,6 @@
 //! The part of the view model for the sample rate and the tuner's filter.
 
-use messages::{Command, DeviceSettings, SampleRate, TunerBandwidth, VfoSettings};
+use messages::{CaptureDelay, Command, DeviceSettings, SampleRate, TunerBandwidth, VfoSettings};
 
 use super::ViewModel;
 
@@ -9,7 +9,62 @@ const RATES_HZ: [u32; 9] = [
     250_000, 1_024_000, 1_536_000, 1_920_000, 2_048_000, 2_400_000, 2_560_000, 2_880_000, 3_200_000,
 ];
 
+/// The delays offered (answer CV). The config may hold another, which is listed with them.
+const DELAYS_MS: [u32; 5] = [100, 250, 500, 1_000, 2_000];
+
 impl ViewModel {
+    /// How the radio is set, once known.
+    pub(crate) fn device_settings(&self) -> Option<DeviceSettings> {
+        Some(self.state.as_ref()?.device)
+    }
+
+    /// No delay, then the lengths.
+    fn delays(&self) -> Vec<Option<CaptureDelay>> {
+        let mut delays: Vec<_> = DELAYS_MS
+            .into_iter()
+            .filter_map(CaptureDelay::from_ms)
+            .collect();
+        if let Some(current) = self
+            .device_settings()
+            .and_then(|device| device.capture_delay)
+            && !delays.contains(&current)
+        {
+            delays.push(current);
+            delays.sort();
+        }
+        std::iter::once(None)
+            .chain(delays.into_iter().map(Some))
+            .collect()
+    }
+
+    pub(crate) fn delay_names(&self) -> Vec<String> {
+        self.delays()
+            .into_iter()
+            .map(|delay| {
+                delay.map_or_else(
+                    || "None".to_owned(),
+                    |delay| format!("{} s", f64::from(delay.ms()) / 1e3),
+                )
+            })
+            .collect()
+    }
+
+    pub(crate) fn delay_index(&self) -> i32 {
+        let current = self
+            .device_settings()
+            .and_then(|device| device.capture_delay);
+        position(&self.delays(), Some(&current))
+    }
+
+    pub(crate) fn choose_delay(&mut self, index: i32) -> Option<Command> {
+        let delay = *self.delays().get(usize::try_from(index).ok()?)?;
+        if self.device_settings()?.capture_delay == delay {
+            return None;
+        }
+        self.error = None;
+        Some(Command::SetCaptureDelay(delay))
+    }
+
     /// The sample rate and filter in use, once known.
     pub(crate) fn capture(&self) -> Option<(SampleRate, Option<TunerBandwidth>)> {
         let device = &self.state.as_ref()?.device;
@@ -192,5 +247,29 @@ mod tests {
         model.apply(Event::Losing(true));
         model.apply(Event::State(state(false, Some("r0"))));
         assert_eq!(model.losing_text(), "");
+    }
+
+    #[test]
+    fn delays_are_none_and_a_few_lengths_with_an_odd_one_in_its_place() {
+        let mut model = ViewModel::default();
+        assert_eq!(model.choose_delay(1), None, "nothing known yet");
+        model.apply(Event::State(state(false, None)));
+        assert_eq!(
+            model.delay_names(),
+            ["None", "0.1 s", "0.25 s", "0.5 s", "1 s", "2 s"]
+        );
+        assert_eq!(model.delay_index(), 0);
+        assert_eq!(model.choose_delay(0), None, "already in use");
+        assert_eq!(
+            model.choose_delay(4),
+            Some(Command::SetCaptureDelay(CaptureDelay::from_ms(1_000)))
+        );
+
+        let mut odd = state(false, None);
+        odd.device.capture_delay = CaptureDelay::from_ms(750);
+        model.apply(Event::State(odd));
+        assert_eq!(model.delay_names()[4], "0.75 s");
+        assert_eq!(model.delay_index(), 4);
+        assert_eq!(model.choose_delay(0), Some(Command::SetCaptureDelay(None)));
     }
 }

@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use flume::{Receiver, RecvTimeoutError, Sender};
-use messages::{DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
+use messages::{CaptureDelay, DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
 use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
 use ui::Saved;
@@ -107,6 +107,7 @@ fn setting(saved: Saved) -> Setting {
     match saved {
         Saved::FrameRate(rate) => Setting::FrameRate(rate.per_second()),
         Saved::SampleRate(rate) => Setting::SampleRate(rate.hz()),
+        Saved::CaptureDelay(delay) => Setting::CaptureDelayMs(delay.map_or(0, CaptureDelay::ms)),
         Saved::TunerBandwidth(width) => {
             Setting::TunerBandwidth(width.map_or(0, TunerBandwidth::hz))
         },

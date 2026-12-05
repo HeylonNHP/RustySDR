@@ -186,6 +186,9 @@ pub struct DeviceConfig {
     /// The tuner's filter width in hertz; 0 lets it follow the sample rate.
     #[serde(default)]
     pub tuner_bandwidth: f64,
+    /// How far behind the radio to run, in milliseconds; 0 is no delay.
+    #[serde(default)]
+    pub capture_delay_ms: u32,
     /// Default device-side gain (dB). The one in use is saved in `[session]`.
     #[serde(rename = "device_gain_dB", default = "device_gain_db_default")]
     pub device_gain_db: f64,
@@ -228,6 +231,7 @@ impl Default for DeviceConfig {
             default_device_type: default_device_type_default(),
             sample_rate: sample_rate_default(),
             tuner_bandwidth: 0.0,
+            capture_delay_ms: 0,
             device_gain_db: device_gain_db_default(),
             channel_gain_db: channel_gain_db_default(),
             dc_block: false,

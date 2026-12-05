@@ -2,6 +2,7 @@
 
 pub mod audio;
 pub mod controller;
+pub mod delay;
 pub mod demod;
 pub mod device;
 pub mod dsp;

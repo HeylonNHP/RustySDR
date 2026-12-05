@@ -61,6 +61,9 @@ sample_rate = 2048000
 # The tuner's filter width (Hz); 0 lets it follow the sample rate.
 tuner_bandwidth = 0
 
+# Run this far behind the radio (milliseconds, 50 to 5000), to ride out gaps in supply; 0 is none.
+capture_delay_ms = 0
+
 # Gain stage defaults (dB). The gain in use is saved in [session].
 # device_gain_dB: gain applied on the device itself (RF-ish).
 # channel_gain_dB: gain applied on the channel / DSP side.

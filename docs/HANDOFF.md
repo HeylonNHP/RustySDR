@@ -25,7 +25,7 @@ user, and the detail for the parts that are left.
 | Crate | Has |
 |---|---|
 | `messages` | Checked value types, commands, events, state snapshot |
-| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM demodulator and its worker thread. `frontend.rs`: the switchable DC blocker. `audio/`, `spectrum/`, `runner.rs` (the receive chain), `tuning.rs`, `controller.rs` (carries out the window's commands) |
+| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM demodulator and its worker thread. `frontend.rs`: the switchable DC blocker. `delay.rs`: the optional paced delay ahead of the fan-out. `audio/`, `spectrum/`, `runner.rs` (the receive chain), `tuning.rs`, `controller.rs` (carries out the window's commands) |
 | `settings` | Config loading, saving, migration (used by the program only) |
 | `ui` | The window: `app.slint`, its view model, and the link to the message channels |
 | root (`src/logging.rs`) | The NDJSON file, quiet terminal and the verbosity toggle; see [LOGGING_PLAN.md](LOGGING_PLAN.md) "As built" |
@@ -135,6 +135,10 @@ needs its maximized run, screen size and USB port, and the development PC its 60
 Suggested while that happens, not yet agreed: the config fixes below, which need no hardware.
 GPU drawing has been researched ([GPU_RESEARCH.md](GPU_RESEARCH.md)); its questions are unanswered.
 Step 9, "Colour only new rows" (a checkbox under Display), is built and waits to be tried.
+
+A delay of up to 2 s ("Delay", in the radio controls) was added at the user's request and waits
+to be tried; no radio was connected when it was built. The user wants to connect to `rtl_tcp`
+servers later, which is what the delay is for. That is not started or planned in detail.
 
 ## Also outstanding
 

@@ -95,6 +95,24 @@ impl TunerBandwidth {
     }
 }
 
+/// How far behind the radio everything is heard and seen, so that a gap in supply shorter than
+/// this is not. No delay is `None` where one is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct CaptureDelay(u32);
+
+impl CaptureDelay {
+    /// The shortest and longest accepted, in milliseconds.
+    pub const MS: std::ops::RangeInclusive<u32> = 50..=5_000;
+
+    pub fn from_ms(ms: u32) -> Option<Self> {
+        Self::MS.contains(&ms).then_some(Self(ms))
+    }
+
+    pub fn ms(self) -> u32 {
+        self.0
+    }
+}
+
 /// Audio volume from silent (0.0) to full (1.0).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Volume(f32);

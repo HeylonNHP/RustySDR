@@ -307,6 +307,7 @@ pub(crate) mod tests {
             selected_device: selected.map(|id| DeviceId(id.to_owned())),
             device: DeviceSettings {
                 tuner_bandwidth: None,
+                capture_delay: None,
                 center: frequency,
                 sample_rate: SampleRate::from_hz(2_048_000).expect("rate"),
                 gain: None,

@@ -131,6 +131,7 @@ struct Shown {
     rate: Option<String>,
     rate_asked: bool,
     sample_rates: Vec<String>,
+    delays: Vec<String>,
     filters: Vec<String>,
     axis: Vec<SharedString>,
     /// Commands sent whose state has not come back. While there are any, the controls are left
@@ -486,7 +487,7 @@ impl Link {
         });
     }
 
-    /// The sample rate and the tuner's filter.
+    /// The sample rate, the tuner's filter and the delay.
     fn connect_capture(&self, window: &MainWindow) {
         window.on_choose_sample_rate({
             let link = self.clone();
@@ -495,6 +496,10 @@ impl Link {
         window.on_choose_filter({
             let link = self.clone();
             move |index| link.act(|model| model.choose_filter(index))
+        });
+        window.on_choose_delay({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_delay(index))
         });
     }
 
@@ -682,6 +687,11 @@ impl Link {
         }
         let was_running = self.model.borrow().running();
         let before = self.model.borrow().capture();
+        let delay = self
+            .model
+            .borrow()
+            .device_settings()
+            .map(|d| d.capture_delay);
         let tuned = self.model.borrow().tuned();
         let changed = self.model.borrow_mut().apply(event);
         // Saved from what the engine reports, so that a rate the radio refused is not.
@@ -694,6 +704,16 @@ impl Link {
             if new_filter != filter {
                 self.save(Saved::TunerBandwidth(new_filter));
             }
+        }
+        let new_delay = self
+            .model
+            .borrow()
+            .device_settings()
+            .map(|d| d.capture_delay);
+        if let (Some(old), Some(new)) = (delay, new_delay)
+            && old != new
+        {
+            self.save(Saved::CaptureDelay(new));
         }
         let now = self.model.borrow().tuned();
         if tuned.is_some()
@@ -787,6 +807,15 @@ impl Link {
         }
         if new_rates || shown.awaiting == 0 {
             window.set_sample_rate_index(model.rate_index());
+        }
+        let delays = model.delay_names();
+        let new_delays = shown.delays != delays;
+        if new_delays {
+            window.set_delays(list(&delays));
+            shown.delays = delays;
+        }
+        if new_delays || shown.awaiting == 0 {
+            window.set_delay_index(model.delay_index());
         }
         let filters = model.filter_names();
         let new_filters = shown.filters != filters;
@@ -934,7 +963,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..68 {
+        for _ in 0..69 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -1205,6 +1234,7 @@ mod tests {
         let mut changed = state(false, None);
         changed.device.sample_rate = messages::SampleRate::from_hz(250_000).expect("rate");
         changed.device.tuner_bandwidth = messages::TunerBandwidth::from_hz(350_000);
+        changed.device.capture_delay = messages::CaptureDelay::from_ms(500);
         link.take(Event::State(changed.clone()));
         link.take(Event::State(changed.clone()));
         assert_eq!(
@@ -1212,6 +1242,7 @@ mod tests {
             [
                 Saved::SampleRate(changed.device.sample_rate),
                 Saved::TunerBandwidth(changed.device.tuner_bandwidth),
+                Saved::CaptureDelay(changed.device.capture_delay),
                 Saved::Tuned {
                     device: changed.device,
                     vfo: changed.vfos[0].settings,
@@ -1221,6 +1252,7 @@ mod tests {
         link.refresh();
         assert_eq!(window.get_sample_rate_index(), 0);
         assert_eq!(window.get_filter_index(), 1);
+        assert_eq!(window.get_delay_index(), 3);
 
         the_verbose_switch_follows_the_logging(&link, window);
     }
@@ -1362,6 +1394,7 @@ mod tests {
         "colors",
         "dc block",
         "de-emphasis",
+        "delay",
         "diagnostics",
         "display",
         "floor",
@@ -1432,6 +1465,10 @@ mod tests {
         window.set_sample_rate_index(0);
         window.set_filter_widths(two());
         window.set_filter_index(0);
+        window.set_delays(two());
+        window.set_delay_index(0);
+        let note = used.note("delay");
+        window.on_choose_delay(move |_| note());
         let note = used.note("sample rate");
         window.on_choose_sample_rate(move |_| note());
         let note = used.note("tuner filter");

@@ -236,6 +236,7 @@ fn listen_settings(
         sample_rate: SampleRate::from_hz(config.device.sample_rate.round() as u32)
             .context("the config's sample rate")?,
         filter: None,
+        delay: None,
         mode,
         width,
         de_emphasis,

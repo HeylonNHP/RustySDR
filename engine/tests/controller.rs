@@ -12,8 +12,8 @@ use engine::device::{
 use engine::runner::{FrameQueue, ListenSettings, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
-    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, Event, FrameRate,
-    Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId, Volume,
+    CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, Event,
+    FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId, Volume,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -24,6 +24,7 @@ fn listen() -> ListenSettings {
         center: None,
         sample_rate: SampleRate::from_hz(1_024_000).expect("rate"),
         filter: None,
+        delay: None,
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,
         de_emphasis: DeEmphasis::Us50,
@@ -1036,4 +1037,30 @@ fn running_totals_are_sent_while_receiving() {
     assert!(last.captured > first.captured, "{first:?} then {last:?}");
     assert_eq!(last.underruns, 0);
     harness.quit();
+}
+
+#[test]
+fn the_delay_applies_at_once_and_is_kept_for_start() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let delay = CaptureDelay::from_ms(500);
+    let state = |command| {
+        harness.send(command);
+        harness.next_state()
+    };
+
+    // Chosen while stopped, used at Start.
+    let (stopped, error) = state(Command::SetCaptureDelay(delay));
+    assert_eq!((stopped.device.capture_delay, error), (delay, None));
+    let (running, error) = state(Command::Start);
+    assert!(running.running, "{error:?}");
+    assert_eq!(running.device.capture_delay, delay);
+
+    // Changed while receiving: it starts again and goes on.
+    let (changed, error) = state(Command::SetCaptureDelay(None));
+    assert!(changed.running, "{error:?}");
+    assert_eq!(changed.device.capture_delay, None);
 }

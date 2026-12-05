@@ -20,6 +20,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         center: None,
         sample_rate: SampleRate::from_hz(RATE_HZ).expect("rate"),
         filter: None,
+        delay: None,
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,
         de_emphasis: DeEmphasis::Off,
@@ -319,4 +320,37 @@ fn the_lowest_and_highest_rates_give_audio_for_wide_fm() {
         let end = session.stop().expect("clean stop");
         assert_kept_up(end.samples_lost, &format!("at {rate_hz} samples a second"));
     }
+}
+
+#[test]
+fn a_delayed_station_is_heard_late_and_a_new_centre_empties_the_delay() {
+    let mut settings = settings(48_000);
+    settings.delay = messages::CaptureDelay::from_ms(1_000);
+    let station = synthetic::Station {
+        frequency: settings.frequency,
+        tone_hz: 1_000.0,
+        deviation_hz: 75_000.0,
+    };
+    let (center, _) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
+    let open = synthetic::open(station, center, settings.sample_rate, true);
+    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let mut session = Session::start(open, settings, producer).expect("session");
+
+    assert_eq!(collect(&mut audio_out, Duration::from_millis(700)).len(), 0);
+    let heard = collect_over_a_second_of_audio(&mut audio_out, 48_000);
+    let tone = level(&heard[heard.len() - 24_000..], 1_000.0, 48_000.0);
+    assert!((tone - 1.0).abs() < 0.03, "the tone was {tone}");
+
+    // What waits was heard at the old centre, so none of it comes out after the move.
+    let moved = Frequency::from_hz(center.hz() + 25_000).expect("frequency");
+    session
+        .retune(moved, session.settings().frequency)
+        .expect("retune");
+    collect(&mut audio_out, Duration::from_millis(100));
+    assert_eq!(collect(&mut audio_out, Duration::from_millis(500)).len(), 0);
+    let back = collect(&mut audio_out, Duration::from_millis(1_000));
+    assert_ne!(back.len(), 0);
+
+    let end = session.stop().expect("clean stop");
+    assert_kept_up(end.samples_lost, "delayed");
 }

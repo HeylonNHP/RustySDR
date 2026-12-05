@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
-    ChannelWidth, Command, Counts, DemodMode, DeviceId, DeviceInfo, DeviceSettings, Event,
-    FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId,
+    CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId, DeviceInfo, DeviceSettings,
+    Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId,
     VfoSettings, VfoState, Volume,
 };
 use ringbuf::HeapCons;
@@ -382,6 +382,7 @@ impl<B: Backend> Controller<B> {
             },
             Command::SetSampleRate(rate) => self.set_sample_rate(rate),
             Command::SetTunerBandwidth(filter) => self.set_filter(filter),
+            Command::SetCaptureDelay(delay) => self.set_delay(delay),
         }
     }
 
@@ -482,6 +483,30 @@ impl<B: Backend> Controller<B> {
                         Err(message) => self.report(message),
                     }
                 },
+            }
+        }
+        self.send_state();
+    }
+
+    /// Change the delay. The receiver is started again, as its buffers are of a fixed size.
+    fn set_delay(&mut self, delay: Option<CaptureDelay>) {
+        let before = self.defaults.listen.delay;
+        if delay != before {
+            let was_running = self.running.is_some();
+            self.stop();
+            self.defaults.listen.delay = delay;
+            if was_running {
+                match self.try_start() {
+                    Ok(running) => self.running = Some(running),
+                    Err(message) => {
+                        self.report(message);
+                        self.defaults.listen.delay = before;
+                        match self.try_start() {
+                            Ok(running) => self.running = Some(running),
+                            Err(message) => self.report(message),
+                        }
+                    },
+                }
             }
         }
         self.send_state();
@@ -886,6 +911,7 @@ impl<B: Backend> Controller<B> {
                 center: self.tuning().center,
                 sample_rate: listen.sample_rate,
                 tuner_bandwidth: listen.filter,
+                capture_delay: listen.delay,
                 gain: self.manual_gain,
                 tuner_agc: self.tuner_agc,
                 rtl_agc: listen.rtl_agc,

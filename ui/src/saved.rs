@@ -2,7 +2,7 @@
 //!
 //! The window only says which setting changed; the binary writes it to the config.
 
-use messages::{DeviceSettings, FrameRate, SampleRate, TunerBandwidth, VfoSettings};
+use messages::{CaptureDelay, DeviceSettings, FrameRate, SampleRate, TunerBandwidth, VfoSettings};
 
 /// The panel's sections, by the names they are saved under.
 pub(crate) const SECTIONS: [&str; 5] = ["radio", "receiver", "audio", "display", "diagnostics"];
@@ -12,6 +12,7 @@ pub(crate) const SECTIONS: [&str; 5] = ["radio", "receiver", "audio", "display",
 pub enum Saved {
     FrameRate(FrameRate),
     SampleRate(SampleRate),
+    CaptureDelay(Option<CaptureDelay>),
     TunerBandwidth(Option<TunerBandwidth>),
     ColorMap(&'static str),
     AutomaticRange(bool),

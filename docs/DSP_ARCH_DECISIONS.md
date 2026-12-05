@@ -877,3 +877,53 @@ Tried on the development PC only, **with the built-in synthetic radio put in by 
 No hidden copy of the buffers was seen. These figures are not comparable with runs on a real
 radio.
 
+
+## Delay decisions (2026-12-05)
+
+The user asked to choose the length of the capture buffer in the Radio section, "say perhaps ...
+1 second", with `rtl_tcp` servers in mind for later (not part of this).
+
+| | Question | Answer |
+|---|---|---|
+| CU | Spare room for when the computer stalls, a delay that fills before playing, or both? | A delay now. |
+| CV | Which choices? | None, 0.1, 0.25, 0.5, 1 and 2 s. |
+| CW | The sound only, or the spectrum and waterfall too? | Both. |
+| CX | What happens to what waits when the radio's centre moves? | Empty it and fill again. |
+
+## Delay as built (2026-12-05)
+
+- A "Delay" list under "Tuner filter", saved as `[device] capture_delay_ms` (0 is none). The
+  config accepts 50 to 5000 ms; a length that is not in the list is listed with it.
+- With a delay, the capture thread puts blocks in one ring (`engine/src/delay.rs`) and a pacer
+  thread lets them into the fan-out at the sample rate by the computer's clock. So the sound and
+  the pictures are late together, and everything after the fan-out is as before.
+- With none there is no such ring or thread: the receiver runs as it did before.
+- A ring that only gave back what it had as soon as it had it would protect nothing, which is why
+  the blocks are paced.
+- A radio's clock differs slightly from the computer's, so the pace is nudged, by a tenth of a
+  percent at most, to hold the delay's length.
+- A gap in supply shorter than the delay is not heard. A longer one empties it, and it fills
+  again before anything comes out; each time is logged (`delay_ran_dry`).
+
+Choices made without asking:
+
+- The first entry says "None", not "Automatic": nothing adapts.
+- Changing the delay restarts the receiver, with a short silence.
+- Choosing a delay means silence and still pictures for that long at each Start, and after each
+  move of the centre. Tuning within the captured band, mode, squelch and volume act at once.
+  Gain, tuner filter and DC spike removal changes are heard and seen late by the delay. The
+  spectrum's VFO marker moves at once, ahead of the sound.
+- `--listen` (the command line) takes no delay.
+- The ring has room for the delay, plus a quarter of it or half a second (the larger), plus four
+  blocks. At 2 s and 3.2 MS/s that is about 65 MB, more than the 20 to 26 MB the choices
+  question mentioned for 1 s. It is allocated at Start.
+- After the computer itself stalls, what piled up stays as extra delay and drains at the nudged
+  pace, which takes at least a thousand times as long as the stall.
+- Samples that find the ring full are counted with the demodulator's lost samples.
+- The pacer looks every 4 ms and lets out at most three blocks at a time.
+- `--measure` prints the delay.
+
+Tried with the synthetic radio only (no radio was connected), release build, 2.4 MS/s, wide FM,
+spectrum on, 20 s each with none, 0.1 s and 2 s: first sound after the delay, nothing lost, no
+refills, no audio dropped. Riding out real gaps cannot be shown until there is a source that has
+them, such as `rtl_tcp`.

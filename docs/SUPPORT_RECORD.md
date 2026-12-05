@@ -16,6 +16,7 @@ A machine with no run recorded here is not claimed to work.
    |---|---|
    | Sample rate | 2.048 MS/s |
    | Tuner filter | Automatic |
+   | Delay | None |
    | Mode | Wide FM |
    | Frames a second | 30 |
    | Waterfall | Shown |
@@ -34,7 +35,8 @@ cargo run --release -- --measure 60
 5. Add: whether it looked smooth and sounded clean, the screen's size, the USB port used, and the
    radio's model.
 
-The runs recorded so far were made before that checkbox existed, so they redrew everything.
+The runs recorded so far were made before that checkbox and the delay existed, so they redrew
+everything and had no delay.
 
 ## Machines
 

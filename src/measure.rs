@@ -28,6 +28,7 @@ pub(crate) struct Opened {
 pub(crate) struct Receiver {
     sample_rate_hz: u32,
     filter_hz: Option<u32>,
+    delay_ms: Option<u32>,
     mode: DemodMode,
     frequency_hz: u64,
     frames_per_second: u32,
@@ -40,6 +41,7 @@ impl Receiver {
         Self {
             sample_rate_hz: listen.sample_rate.hz(),
             filter_hz: listen.filter.map(messages::TunerBandwidth::hz),
+            delay_ms: listen.delay.map(messages::CaptureDelay::ms),
             mode: listen.mode,
             frequency_hz: listen.frequency.hz(),
             frames_per_second: defaults.frame_rate.per_second(),
@@ -181,6 +183,12 @@ fn render(report: &ui::Report, opened: &Opened, receiver: &Receiver, machine: &s
             ui::Drawing::Mixed => "mixed (changed during the run)",
         }
     ));
+    line(format!(
+        "Delay: {}",
+        receiver
+            .delay_ms
+            .map_or_else(|| "none".to_owned(), |ms| format!("{ms} ms"))
+    ));
     line(format!("Measured for {seconds:.1} s"));
     line(format!("Processor use: {cpu}"));
     line(format!(
@@ -253,6 +261,7 @@ mod tests {
         let receiver = Receiver {
             sample_rate_hz: 1_000,
             filter_hz: None,
+            delay_ms: None,
             mode: DemodMode::FmWide,
             frequency_hz: 100_000_000,
             frames_per_second: 30,
@@ -276,6 +285,7 @@ mod tests {
         assert!(good.contains("50.0% of one core"), "{good}");
         assert!(good.contains("30.0 a second"), "{good}");
         assert!(good.contains("everything at each update"), "{good}");
+        assert!(good.contains("Delay: none"), "{good}");
         assert!(good.contains("sound: yes"), "{good}");
 
         // A tenth of the samples never came from the radio.

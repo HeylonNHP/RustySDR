@@ -39,7 +39,7 @@ cargo run --release -- --measure 60
 |---|---|---|
 | Development PC (i9-14900HX) | Not yet | A 10-second muted check of the measuring itself, below |
 | Raspberry Pi 4, 64-bit OS | Not yet | |
-| 2010 first-generation Core i laptop (i7 M 640) | 2026-12-05, not maximized; the maximized run is still to do | Kept up in wide and narrow FM: nothing lost. Smoothness and sound by ear not yet reported |
+| 2010 first-generation Core i laptop (i7 M 640) | 2026-12-05, not maximized; the maximized run is still to do | Kept up in wide and narrow FM: nothing lost. The user: "It looked smooth and sounded clean." |
 
 ## Runs
 
@@ -70,7 +70,7 @@ Nothing lost on the way to the sound: yes
 
 Run by the user. It differs from the settings above in one way: the mode was narrow FM, not wide
 FM, so it says nothing yet about processor use in wide FM. The graphics chip, screen size and USB
-port are not recorded, nor whether it looked smooth and sounded clean.
+port are not recorded.
 
 ```text
 RustySDR 0.1.0 measurement
@@ -93,7 +93,9 @@ Nothing lost on the way to the sound: yes
 
 ### 2010 laptop, 2026-12-05: not maximized, wide FM
 
-Run by the user, with the settings above as far as the summary shows them.
+Run by the user, with the settings above as far as the summary shows them. Asked about the
+laptop after this run, they said: "It looked smooth and sounded clean." The screen size and USB
+port are not recorded.
 
 ```text
 RustySDR 0.1.0 measurement

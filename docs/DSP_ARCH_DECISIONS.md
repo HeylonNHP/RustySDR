@@ -470,6 +470,29 @@ RTL-SDR accepts a frequency before refusing (it may report "PLL not locked" and 
 | BM | A "remove DC spike" control in the window? | Yes, a checkbox. |
 | BN | The channel width control? | Narrow FM: 12.5 or 25 kHz, or typed. Wide FM: fixed at 200 kHz. |
 
+## Step 7c as built (2026-12-05)
+
+Code: `engine/src/controller.rs`, `Session::{set_channel, set_gain, set_rtl_agc}` in
+`engine/src/runner.rs`, `ui/src/view_model/controls.rs`, `ui/src/window.rs` and `app.slint`.
+
+| Choice | Value | Why |
+|---|---|---|
+| First manual gain | The middle of the radio's steps, when automatic gain is switched off and none has been chosen. | The same as the radio is given when opened. The config's `device_gain_dB` is still unused. |
+| Gain after Stop | The slider keeps the last radio's steps and stays usable; choosing another radio greys it again. | BJ speaks of the first Start only. |
+| Squelch while off | The slider is greyed and keeps its place. It starts at the config's `default_squelch` (-60 dB). | The engine keeps the threshold. |
+| Level | Shown while receiving, whether the squelch is on or not, ten times a second. | BC. |
+| Narrow width | Switching back to narrow FM returns to the last narrow width (12.5 kHz at first). | |
+| Typed width | 1 to 500 kHz, as the protocol allows; a width that cannot be built at the sample rate is refused. | |
+| Mode change | The centre moves only if the wider channel no longer fits (BE). A short gap in the sound. De-emphasis is left as it is. | |
+| Switches | RTL automatic gain and the DC checkbox are not saved. | Only the frame rate is saved (7e). |
+| Slider steps by keyboard | Gain one radio step, volume 5%, squelch 1 dB. | |
+| While a change is in flight | The controls keep what the user did until the engine has answered. | Otherwise a dragged slider is pulled back. |
+
+**Known:** in an 8 s test at 2.048 MS/s the sound ran short a few times at widths of 1 and 2 kHz,
+and not at 3 kHz or above. No radio samples were lost. The cause is not investigated.
+
+**Not yet checked:** a person using these controls with a radio.
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

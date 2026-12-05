@@ -17,7 +17,7 @@ user, and the detail for the parts that are left.
   pilot tone (106.6 MHz) sounded clean at `--gain 49.6`; 102.3 MHz was less clean on music, put
   down to spotty reception there (not confirmed). Not yet checked: automatic gain against fixed
   gain, squelch levels, long runs, Windows and the Pi.
-- The program loads the config, logs a startup line and can check a radio. The window (steps 7a and 7b) starts,
+- The program loads the config, logs a startup line and can check a radio. The window (steps 7a to 7c) starts,
   stops and tunes; it cannot change anything else yet.
 
 | Crate | Has |
@@ -73,7 +73,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 7. GUI | 7a and 7b done; 7c mode, gain, volume; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
+| 7. GUI | 7a to 7c done; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
@@ -108,7 +108,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 - `cargo run --release -- --tune 102.3` opens the window. Press Start, listen, press Stop.
 - Worth trying: unplug the radio while it plays; press Look again with no radio; start while
   another program holds the radio; close the window while it plays; use only the keyboard.
-- The volume is the config's `default_volume` until 7c adds the control.
+- The volume starts at the config's `default_volume`.
 
 ### Trying step 7b
 
@@ -116,15 +116,13 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 - Step past the edge of the captured band and watch the Center box jump; move the Center far
   and watch the station follow.
 
-### Starting step 7c
+### Trying step 7c
 
-- A mode change must rebuild the demodulator and may change what fits in the captured band
-  (`engine::tuning`). The step list already follows the mode until the user picks a step.
-- `engine::controller` turns `messages::Command`s into actions; the commands it does not handle
-  yet are logged as not available. `latest_spectrum()` gives
-  `messages::SpectrumFrame`s and `status()` the level, squelch and loss counts.
-- `Session::retune` moves centre and station while receiving. Changing mode or width while
-  receiving has no method yet (`DemodWorker::reconfigure` exists).
+The list is at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
+
+### Starting step 7d
+
+- [STEP7_PLAN.md](STEP7_PLAN.md) has the detail and the questions to ask first.
 - Windows CI builds with `--no-default-features`, so it never compiles the sound output.
   Enable `audio_output` for that matrix entry, in `ci.yml` and the copy in `TOOLING_PLAN.md`.
 

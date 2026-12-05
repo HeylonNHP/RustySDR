@@ -1,6 +1,14 @@
 // The main window. It only shows what it is given and says what was done; the logic is in
 // view_model.rs.
-import { Button, ComboBox, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+import {
+    Button, CheckBox, ComboBox, HorizontalBox, LineEdit, Slider, VerticalBox,
+} from "std-widgets.slint";
+
+// The name in front of a row of controls.
+component RowName inherits Text {
+    min-width: 90px;
+    vertical-alignment: center;
+}
 
 // A frequency in MHz: type and press Enter, or step with Up, Down or the scroll wheel.
 component FrequencyBox inherits TouchArea {
@@ -46,9 +54,9 @@ component FrequencyBox inherits TouchArea {
 export component MainWindow inherits Window {
     title: "RustySDR";
     min-width: 460px;
-    min-height: 290px;
+    min-height: 480px;
     preferred-width: 560px;
-    preferred-height: 320px;
+    preferred-height: 500px;
 
     in-out property <[string]> devices;
     in-out property <int> selected-device: -1;
@@ -60,6 +68,38 @@ export component MainWindow inherits Window {
     in-out property <string> center-text;
     in property <[string]> steps;
     in-out property <int> step-index;
+
+    in property <bool> narrow;
+    in-out property <int> mode-index;
+    in-out property <int> de-emphasis-index;
+    in-out property <int> width-index;
+    in-out property <string> width-text;
+    in-out property <bool> tuner-agc;
+    in-out property <bool> rtl-agc;
+    in-out property <bool> dc-block;
+    in property <bool> gain-known;
+    in property <float> gain-last: 1;
+    in-out property <float> gain-position;
+    in property <string> gain-text;
+    in-out property <float> volume;
+    in-out property <bool> muted;
+    in-out property <bool> squelch-on;
+    in-out property <float> squelch-db: -60;
+    in property <string> level-text;
+
+    callback choose-mode(int);
+    callback choose-de-emphasis(int);
+    callback choose-width(int);
+    callback submit-width(string);
+    callback abandon-width();
+    callback gain-moved(float);
+    callback tuner-agc-toggled(bool);
+    callback rtl-agc-toggled(bool);
+    callback dc-block-toggled(bool);
+    callback volume-moved(float);
+    callback muted-toggled(bool);
+    callback squelch-toggled(bool);
+    callback squelch-moved(float);
 
     callback start-stop();
     callback choose-device(int);
@@ -149,6 +189,138 @@ export component MainWindow inherits Window {
             text: "Type a frequency and press Enter, or step with Up, Down or the scroll wheel.";
             wrap: word-wrap;
             font-size: 11px;
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            RowName { text: "Mode"; }
+            ComboBox {
+                horizontal-stretch: 1;
+                model: ["Wide FM", "Narrow FM"];
+                current-index <=> root.mode-index;
+                selected => { root.choose-mode(self.current-index); }
+            }
+            Text {
+                text: "De-emphasis";
+                vertical-alignment: center;
+            }
+            ComboBox {
+                width: 120px;
+                model: ["Off", "50 µs", "75 µs"];
+                current-index <=> root.de-emphasis-index;
+                selected => { root.choose-de-emphasis(self.current-index); }
+            }
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            RowName { text: "Width kHz"; }
+            ComboBox {
+                horizontal-stretch: 1;
+                enabled: root.narrow;
+                model: ["12.5", "25"];
+                current-index <=> root.width-index;
+                selected => { root.choose-width(self.current-index); }
+            }
+            LineEdit {
+                width: 120px;
+                enabled: root.narrow;
+                text <=> root.width-text;
+                accepted(value) => { root.submit-width(value); }
+                changed has-focus => {
+                    if !self.has-focus {
+                        root.abandon-width();
+                    }
+                }
+            }
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            RowName { text: "Gain"; }
+            CheckBox {
+                text: "Automatic";
+                checked <=> root.tuner-agc;
+                toggled => { root.tuner-agc-toggled(self.checked); }
+            }
+            Slider {
+                enabled: root.gain-known && !root.tuner-agc;
+                maximum: root.gain-last;
+                step: 1;
+                value <=> root.gain-position;
+                changed(value) => { root.gain-moved(value); }
+            }
+            Text {
+                text: root.gain-text;
+                min-width: 70px;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            RowName { }
+            CheckBox {
+                text: "RTL automatic gain";
+                checked <=> root.rtl-agc;
+                toggled => { root.rtl-agc-toggled(self.checked); }
+            }
+            CheckBox {
+                text: "Remove DC spike";
+                checked <=> root.dc-block;
+                toggled => { root.dc-block-toggled(self.checked); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            RowName { text: "Volume"; }
+            Slider {
+                maximum: 100;
+                step: 5;
+                value <=> root.volume;
+                changed(value) => { root.volume-moved(value); }
+            }
+            Text {
+                text: round(root.volume) + " %";
+                min-width: 70px;
+                vertical-alignment: center;
+            }
+            CheckBox {
+                text: "Mute";
+                checked <=> root.muted;
+                toggled => { root.muted-toggled(self.checked); }
+            }
+        }
+
+        HorizontalBox {
+            padding: 0px;
+            RowName { text: "Squelch"; }
+            CheckBox {
+                text: "On";
+                checked <=> root.squelch-on;
+                toggled => { root.squelch-toggled(self.checked); }
+            }
+            Slider {
+                enabled: root.squelch-on;
+                minimum: -120;
+                maximum: 0;
+                step: 1;
+                value <=> root.squelch-db;
+                changed(value) => { root.squelch-moved(value); }
+            }
+            Text {
+                text: round(root.squelch-db) + " dB";
+                min-width: 70px;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.level-text;
+            // Keeps its place when empty, so nothing below it moves.
+            height: 16px;
         }
 
         start-button := Button {

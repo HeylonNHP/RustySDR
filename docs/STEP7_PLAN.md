@@ -16,9 +16,24 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 |---|---|
 | 7a window, device picker, Start/Stop, errors | Built. Tried by the user: "looks and runs fine". |
 | 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
-| 7c mode, gain, volume, squelch | Being built; its questions are answered (BI to BN) |
+| 7c mode, gain, volume, squelch | Built. **Not yet tried by the user.** |
 | 7d spectrum and waterfall | Not started |
 | 7e settings panel | Not started |
+
+## First: get the user's result for 7c
+
+Decision BA: stop after each part for the user to try it. Do not start 7d before asking how 7c went.
+
+```bash
+cargo run --release -- --tune 102.3
+```
+
+- Change mode, width and de-emphasis while listening. Is the short gap acceptable?
+- Switch automatic gain off and move the gain slider; try both other switches.
+- Volume and Mute.
+- Watch the signal level on a station and on an empty frequency, then set the squelch between.
+  Do this with a fixed gain.
+- Use only the keyboard.
 
 ## How the pieces fit
 
@@ -37,11 +52,13 @@ Things to keep when adding controls:
 
 - A new control follows one path: `.slint` callback, `Link` in `window.rs`, a `ViewModel` method
   returning a `Command`, an arm in `Controller::handle`, a new `State` back.
-- Commands not handled yet have an explicit arm that logs `command_not_available`. Move each one
-  out of it as it is built. There is no catch-all.
+- Commands not handled yet (sample rate, frame rate) have an explicit arm that logs
+  `command_not_available`. Move each one out of it as it is built. There is no catch-all.
+- Answer every command with a `State`: the window counts answers to know when it may rewrite its
+  controls (`Shown::awaiting`).
 - **Do not rewrite a control the user is using.** `Shown` in `window.rs` writes text boxes and
   lists only when the value changes, and rewrites a submitted box only when the answer arrives.
-  Sliders will need the same care while being dragged. Step buttons or sliders that send several
+  Sliders, lists and checkboxes are left alone while an answer is awaited. Step buttons or sliders that send several
   changes quickly should not compute from a value the window has not received yet (see the relative
   `StepVfoFrequency` command).
 - The controller owns the live values, in `Defaults` (`listen`, `volume`, `muted`, `frame_rate`),
@@ -54,46 +71,8 @@ Things to keep when adding controls:
 
 ## 7c: mode, de-emphasis, gain, AGC, volume, mute, squelch
 
-**Decided:** wide and narrow FM; de-emphasis off, 50 µs, 75 µs; narrow width 12.5 or 25 kHz or the
-user's own (answers N and O in the step 4 parameters); gain slider with separate tuner AGC and RTL
-AGC checkboxes (E); volume and mute on the default output (J); squelch on/off and a slider with the
-channel level beside it (BC).
-
-### Engine work
-
-| Command | What is there | What is missing |
-|---|---|---|
-| `SetDeEmphasis` | `Session::set_de_emphasis` | The controller arm |
-| `SetSquelch` | `Session::set_squelch`, `Squelch::from_db(-120..=0)` | The controller arm |
-| `SetVolume`, `SetMuted` | `audio::AudioControl::{set_volume, set_muted}` | The controller's `Sound` trait has only `underruns()`: add the two setters and implement them in `src/gui.rs` and the test fake |
-| `SetGain`, `SetTunerAgc`, `SetRtlAgc` | `Radio::{gains, set_gain, set_tuner_agc, set_rtl_agc}` through `Session::radio()` | Controller arms; keeping `listen.gain` current so Start reapplies it; an RTL AGC field to remember (it is not in `ListenSettings`) |
-| `SetMode`, `SetChannelWidth` | `DemodWorker::reconfigure(DemodSettings)` (short audio gap, allowed) | A `Session` method that uses it |
-| `SetDcBlock` | `Session::set_dc_block` | The controller arm, if it gets a control |
-
-Details that are easy to miss:
-
-- **A wider channel can stop fitting.** On a mode or width change, run
-  `tuning::tune_station` with the new width, and move the centre if it says so. `Session::retune`
-  checks the offset against the *current* width, so one `Session` method that takes mode, width,
-  centre and station together is probably cleanest (proposed).
-- **`send_state` has placeholders:** `rtl_agc: false` is hard-coded, and `gain` and `tuner_agc`
-  come from `listen.gain` (`None` means tuner AGC).
-- **Gain steps** are known only once the radio is open. `Event::GainSteps` exists and nothing sends
-  it; send it after Start, and handle it in `ViewModel::apply` (ignored today). The RTL-SDR picks
-  the nearest step to what is asked.
-- **Sources without gain control** return `DeviceError::Unsupported`; the runner treats that as
-  success (`allow_unsupported`). Do the same for live changes.
-- **The channel level has no event.** `Session::status()` has `level_db` and `squelch_open`.
-  Proposed: a new `Event::Level { db, squelch_open }` sent from `Controller::watch` (every 100 ms),
-  not inside `State`.
-- **The level is not the spectrum's scale,** and it moves with the gain. Under the tuner's
-  automatic gain it is not stable, so a squelch set then will not hold. The config's -60 dB default
-  has never been tuned on a real receiver; do not change it without numbers from the user.
-- Volume gain is volume squared. The window starts at the config's `default_volume` (0.8), much
-  louder than `--listen`'s 0.3.
-- The step list already follows the mode (100 kHz wide, 12.5 kHz narrow) until the user picks one.
-
-The questions for this part are answered: BI to BN in `DSP_ARCH_DECISIONS.md`.
+Built; see "Step 7c as built" in `DSP_ARCH_DECISIONS.md`. The config's -60 dB squelch default has
+never been tuned on a real receiver; do not change it without numbers from the user.
 
 ## 7d: spectrum and waterfall
 

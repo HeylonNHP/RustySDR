@@ -54,6 +54,11 @@ struct Shown {
     /// Boxes whose text was sent to the engine, to be rewritten from its answer.
     station_asked: bool,
     center_asked: bool,
+    width: Option<String>,
+    width_asked: bool,
+    /// Commands sent whose state has not come back. While there are any, the controls are left
+    /// as the user put them: an older state would pull a slider back under the pointer.
+    awaiting: u32,
 }
 
 impl Shown {
@@ -74,6 +79,12 @@ impl Shown {
         if std::mem::take(&mut self.center_asked) {
             self.forget(Target::Center);
         }
+        if std::mem::take(&mut self.width_asked) {
+            self.width = None;
+        }
+        // The engine answers every command with a state; it also sends some unasked, which can
+        // only end the wait early.
+        self.awaiting = self.awaiting.saturating_sub(1);
     }
 
     /// Forget what a box shows, so that the next refresh writes it again.
@@ -171,7 +182,82 @@ impl Link {
                 });
             }
         });
+        link.connect_channel(window);
+        link.connect_levels(window);
         link
+    }
+
+    /// Mode, de-emphasis and channel width.
+    fn connect_channel(&self, window: &MainWindow) {
+        window.on_choose_mode({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_mode(index))
+        });
+        window.on_choose_de_emphasis({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_de_emphasis(index))
+        });
+        window.on_choose_width({
+            let link = self.clone();
+            move |index| {
+                link.shown.borrow_mut().width_asked = true;
+                link.act(|model| model.choose_width(index));
+            }
+        });
+        window.on_submit_width({
+            let link = self.clone();
+            move |text| {
+                let command = link.model.borrow_mut().submit_width(&text);
+                if let Some(command) = command {
+                    link.shown.borrow_mut().width_asked = true;
+                    link.send(command);
+                }
+                link.refresh();
+            }
+        });
+        window.on_abandon_width({
+            let link = self.clone();
+            move || {
+                link.shown.borrow_mut().width = None;
+                link.refresh();
+            }
+        });
+    }
+
+    /// Gain, volume, squelch and the switches.
+    fn connect_levels(&self, window: &MainWindow) {
+        window.on_gain_moved({
+            let link = self.clone();
+            move |position| link.act(|model| model.move_gain(position))
+        });
+        window.on_tuner_agc_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| Some(model.set_tuner_agc(on)))
+        });
+        window.on_rtl_agc_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| Some(model.set_rtl_agc(on)))
+        });
+        window.on_dc_block_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| Some(model.set_dc_block(on)))
+        });
+        window.on_volume_moved({
+            let link = self.clone();
+            move |percent| link.act(|model| model.move_volume(percent))
+        });
+        window.on_muted_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| model.set_muted(on))
+        });
+        window.on_squelch_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| model.set_squelch_on(on))
+        });
+        window.on_squelch_moved({
+            let link = self.clone();
+            move |db| link.act(|model| model.move_squelch(db))
+        });
     }
 
     /// Take an event from the engine. Returns whether the window needs refreshing.
@@ -183,6 +269,7 @@ impl Link {
     }
 
     fn send(&self, command: Command) {
+        self.shown.borrow_mut().awaiting += 1;
         if self.commands.send(command).is_err() {
             tracing::error!(event = "engine_gone", "the engine is not listening");
         }
@@ -230,6 +317,32 @@ impl Link {
         window.set_can_start(model.can_start());
         window.set_status(model.status().into());
         window.set_error(model.error().into());
+
+        window.set_narrow(model.narrow());
+        window.set_gain_known(model.gain_known());
+        window.set_gain_text(model.gain_text().into());
+        window.set_level_text(model.level_text().into());
+
+        let width = model.width_text();
+        if shown.width.as_ref() != Some(&width) {
+            window.set_width_text(width.as_str().into());
+            shown.width = Some(width);
+        }
+        if shown.awaiting == 0 {
+            window.set_mode_index(model.mode_index());
+            window.set_de_emphasis_index(model.de_emphasis_index());
+            window.set_width_index(model.width_index());
+            window.set_tuner_agc(model.tuner_agc());
+            window.set_rtl_agc(model.rtl_agc());
+            window.set_dc_block(model.dc_block());
+            // The end of the slider before its position, and never the same as its start.
+            window.set_gain_last(model.gain_last().max(1) as f32);
+            window.set_gain_position(model.gain_index() as f32);
+            window.set_volume(model.volume_percent());
+            window.set_muted(model.muted());
+            window.set_squelch_on(model.squelch_on());
+            window.set_squelch_db(model.squelch_db());
+        }
     }
 }
 
@@ -244,6 +357,7 @@ fn target(center: bool) -> Target {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::collections::BTreeSet;
 
     use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
     use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
@@ -314,7 +428,10 @@ mod tests {
             move || looked.set(looked.get() + 1)
         });
         window.show().expect("show");
-        adapter.set_size(slint::PhysicalSize::new(560, 320));
+        adapter.set_size(slint::PhysicalSize::new(560, 500));
+        // Every other control, enabled, noting when it is used.
+        let used = Rc::new(Used::default());
+        watch_controls(&window, &used);
         window
             .window()
             .dispatch_event(WindowEvent::WindowActiveChanged(true));
@@ -332,10 +449,11 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..10 {
+        for _ in 0..24 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
+            let used_before = used.times.get();
             press(&window, Key::DownArrow);
             if stepped.borrow().len() > steps_before {
                 // A frequency box: Up and Enter work there too.
@@ -343,13 +461,38 @@ mod tests {
                 press(&window, Key::Return);
                 continue;
             }
-            if chosen_step.get() != chosen_before {
+            // Lists answer to Down, sliders to Right, boxes and buttons to Space, and the
+            // width box to Enter.
+            press(&window, Key::RightArrow);
+            if chosen_step.get() != chosen_before || used.times.get() != used_before {
                 continue;
             }
             let before = looked.get();
             press(&window, " ");
             looked_at |= looked.get() > before;
+            if used.times.get() == used_before && looked.get() == before {
+                press(&window, Key::Return);
+            }
         }
+        let reached: Vec<_> = used.names.borrow().iter().copied().collect();
+        assert_eq!(
+            reached,
+            [
+                "dc block",
+                "de-emphasis",
+                "gain",
+                "mode",
+                "muted",
+                "rtl agc",
+                "squelch level",
+                "squelch on",
+                "tuner agc",
+                "volume",
+                "width",
+                "width typed",
+            ],
+            "every control works by keyboard"
+        );
         assert!(looked_at, "Tab must reach Look again");
         for center in [false, true] {
             assert!(stepped.borrow().contains(&(center, -1)), "{center}: Down");
@@ -361,9 +504,12 @@ mod tests {
         }
         assert!(chosen_step.get() >= 0, "the step list works by keyboard");
 
+        // A list may be left open by the keys above; it would take the pointer.
+        press(&window, Key::Escape);
+
         // The scroll wheel steps over the frequency boxes and nowhere else.
         let mut over = Vec::new();
-        for y in (4..320).step_by(8) {
+        for y in (4..500).step_by(8) {
             let before = scrolled.borrow().len();
             window
                 .window()
@@ -382,6 +528,104 @@ mod tests {
         assert!((6..=10).contains(&over.len()), "{over:?}");
 
         typing_is_only_overwritten_by_news(&window);
+        a_slider_is_not_pulled_back_by_an_old_state(&window);
+    }
+
+    /// Which controls have been used, and how many uses in all.
+    #[derive(Default)]
+    struct Used {
+        names: RefCell<BTreeSet<&'static str>>,
+        times: Cell<u32>,
+    }
+
+    impl Used {
+        fn note(self: &Rc<Self>, name: &'static str) -> impl Fn() + 'static {
+            let used = Rc::clone(self);
+            move || {
+                used.names.borrow_mut().insert(name);
+                used.times.set(used.times.get() + 1);
+            }
+        }
+    }
+
+    /// Enable every control and record its use.
+    fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
+        window.set_narrow(true);
+        window.set_gain_known(true);
+        window.set_gain_last(2.0);
+        window.set_squelch_on(true);
+        window.set_mode_index(0);
+        window.set_de_emphasis_index(0);
+        window.set_width_index(0);
+
+        let note = used.note("mode");
+        window.on_choose_mode(move |_| note());
+        let note = used.note("de-emphasis");
+        window.on_choose_de_emphasis(move |_| note());
+        let note = used.note("width");
+        window.on_choose_width(move |_| note());
+        let note = used.note("width typed");
+        window.on_submit_width(move |_| note());
+        let note = used.note("tuner agc");
+        // The slider after it must stay enabled, so the box is put back.
+        let weak = window.as_weak();
+        window.on_tuner_agc_toggled(move |_| {
+            note();
+            if let Some(window) = weak.upgrade() {
+                window.set_tuner_agc(false);
+            }
+        });
+        let note = used.note("gain");
+        window.on_gain_moved(move |_| note());
+        let note = used.note("rtl agc");
+        window.on_rtl_agc_toggled(move |_| note());
+        let note = used.note("dc block");
+        window.on_dc_block_toggled(move |_| note());
+        let note = used.note("volume");
+        window.on_volume_moved(move |_| note());
+        let note = used.note("muted");
+        window.on_muted_toggled(move |_| note());
+        let note = used.note("squelch on");
+        let weak = window.as_weak();
+        window.on_squelch_toggled(move |_| {
+            note();
+            if let Some(window) = weak.upgrade() {
+                window.set_squelch_on(true);
+            }
+        });
+        let note = used.note("squelch level");
+        window.on_squelch_moved(move |_| note());
+    }
+
+    /// Run from the test above, which owns the platform.
+    fn a_slider_is_not_pulled_back_by_an_old_state(window: &MainWindow) {
+        use crate::view_model::tests::state;
+
+        let (commands, sent) = flume::unbounded();
+        let link = Link::connect(window, commands);
+        let report = |percent: f32| {
+            let mut shown = state(false, None);
+            shown.vfos[0].settings.volume = messages::Volume::new(percent / 100.0).expect("volume");
+            link.take(Event::State(shown));
+            link.refresh();
+        };
+        report(30.0);
+        assert_eq!(window.get_volume(), 30.0);
+
+        // Two moves of a drag, before the engine has answered either.
+        window.set_volume(50.0);
+        window.invoke_volume_moved(50.0);
+        window.set_volume(70.0);
+        window.invoke_volume_moved(70.0);
+        assert_eq!(sent.try_iter().count(), 2);
+        report(50.0);
+        assert_eq!(window.get_volume(), 70.0, "the older answer is not shown");
+        report(70.0);
+        assert_eq!(window.get_volume(), 70.0);
+
+        // Nothing outstanding, so what the engine says is shown, as after a refusal.
+        report(40.0);
+        assert_eq!(window.get_volume(), 40.0);
     }
 
     /// Run from the test above, which owns the platform.

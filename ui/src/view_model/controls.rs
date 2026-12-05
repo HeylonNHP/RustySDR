@@ -1,0 +1,365 @@
+//! The part of the view model for mode, width, gain, volume and squelch.
+
+use messages::{
+    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, Squelch, VfoId, VfoSettings,
+    Volume,
+};
+
+use super::ViewModel;
+
+/// The modes, in the order of the list in the window.
+const MODES: [DemodMode; 2] = [DemodMode::FmWide, DemodMode::FmNarrow];
+/// The de-emphasis choices, in the order of the list in the window.
+const DE_EMPHASES: [DeEmphasis; 3] = [DeEmphasis::Off, DeEmphasis::Us50, DeEmphasis::Us75];
+/// The narrow widths offered; others are typed.
+const WIDTHS: [ChannelWidth; 2] = [ChannelWidth::NARROW_12_5_KHZ, ChannelWidth::NARROW_25_KHZ];
+
+impl ViewModel {
+    fn vfo(&self) -> Option<&VfoSettings> {
+        self.state.as_ref()?.active().map(|vfo| &vfo.settings)
+    }
+
+    fn device(&self) -> Option<&DeviceSettings> {
+        self.state.as_ref().map(|state| &state.device)
+    }
+
+    /// A command for the active VFO. What went wrong before no longer applies.
+    fn for_vfo(&mut self, command: impl FnOnce(VfoId) -> Command) -> Option<Command> {
+        let vfo = self.state.as_ref()?.active_vfo;
+        self.error = None;
+        Some(command(vfo))
+    }
+
+    fn for_device(&mut self, command: Command) -> Command {
+        self.error = None;
+        command
+    }
+
+    pub(crate) fn mode_index(&self) -> i32 {
+        index_of(&MODES, self.vfo().map(|vfo| vfo.mode))
+    }
+
+    pub(crate) fn choose_mode(&mut self, index: i32) -> Option<Command> {
+        let mode = *MODES.get(usize::try_from(index).ok()?)?;
+        self.for_vfo(|vfo| Command::SetMode { vfo, mode })
+    }
+
+    pub(crate) fn de_emphasis_index(&self) -> i32 {
+        index_of(&DE_EMPHASES, self.vfo().map(|vfo| vfo.de_emphasis))
+    }
+
+    pub(crate) fn choose_de_emphasis(&mut self, index: i32) -> Option<Command> {
+        let de_emphasis = *DE_EMPHASES.get(usize::try_from(index).ok()?)?;
+        self.for_vfo(|vfo| Command::SetDeEmphasis { vfo, de_emphasis })
+    }
+
+    /// Whether the width can be changed.
+    pub(crate) fn narrow(&self) -> bool {
+        self.vfo()
+            .is_some_and(|vfo| vfo.mode == DemodMode::FmNarrow)
+    }
+
+    /// Which offered width is in use, or -1 for another.
+    pub(crate) fn width_index(&self) -> i32 {
+        index_of(&WIDTHS, self.vfo().map(|vfo| vfo.channel_width))
+    }
+
+    /// The channel width in kilohertz, as shown in its box.
+    pub(crate) fn width_text(&self) -> String {
+        self.vfo()
+            .map(|vfo| format!("{}", f64::from(vfo.channel_width.hz()) / 1e3))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn choose_width(&mut self, index: i32) -> Option<Command> {
+        let width = *WIDTHS.get(usize::try_from(index).ok()?)?;
+        self.for_vfo(|vfo| Command::SetChannelWidth { vfo, width })
+    }
+
+    /// A width in kilohertz was typed and Enter pressed.
+    pub(crate) fn submit_width(&mut self, text: &str) -> Option<Command> {
+        let width = text
+            .trim()
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|khz| (0.0..=1e6).contains(khz))
+            .and_then(|khz| ChannelWidth::from_hz((khz * 1e3).round() as u32));
+        let Some(width) = width else {
+            self.error = Some(format!(
+                "\u{201c}{text}\u{201d} is not a channel width from {} to {} kHz.",
+                ChannelWidth::MIN_HZ / 1_000,
+                ChannelWidth::MAX_HZ / 1_000
+            ));
+            return None;
+        };
+        self.for_vfo(|vfo| Command::SetChannelWidth { vfo, width })
+    }
+
+    pub(crate) fn tuner_agc(&self) -> bool {
+        self.device().is_some_and(|device| device.tuner_agc)
+    }
+
+    pub(crate) fn set_tuner_agc(&mut self, on: bool) -> Command {
+        self.for_device(Command::SetTunerAgc(on))
+    }
+
+    pub(crate) fn rtl_agc(&self) -> bool {
+        self.device().is_some_and(|device| device.rtl_agc)
+    }
+
+    pub(crate) fn set_rtl_agc(&mut self, on: bool) -> Command {
+        self.for_device(Command::SetRtlAgc(on))
+    }
+
+    pub(crate) fn dc_block(&self) -> bool {
+        self.device().is_some_and(|device| device.dc_block)
+    }
+
+    pub(crate) fn set_dc_block(&mut self, on: bool) -> Command {
+        self.for_device(Command::SetDcBlock(on))
+    }
+
+    /// Whether the radio has said what its gain steps are.
+    pub(crate) fn gain_known(&self) -> bool {
+        !self.gain_steps.is_empty()
+    }
+
+    /// The last position of the gain slider.
+    pub(crate) fn gain_last(&self) -> usize {
+        self.gain_steps.len().saturating_sub(1)
+    }
+
+    /// The step nearest the gain in use.
+    pub(crate) fn gain_index(&self) -> usize {
+        let Some(gain) = self.device().map(|device| device.gain) else {
+            return 0;
+        };
+        self.gain_steps
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, step)| step.tenths_db().abs_diff(gain.tenths_db()))
+            .map_or(0, |(index, _)| index)
+    }
+
+    pub(crate) fn gain_text(&self) -> String {
+        if self.tuner_agc() {
+            "automatic".to_owned()
+        } else {
+            self.gain_steps
+                .get(self.gain_index())
+                .map_or_else(String::new, |gain| format!("{:.1} dB", gain.db()))
+        }
+    }
+
+    /// The gain slider was moved to a position.
+    pub(crate) fn move_gain(&mut self, position: f32) -> Option<Command> {
+        // A position past the end gives the last step; a negative one the first.
+        let index = (position.round().max(0.0) as usize).min(self.gain_last());
+        let gain = *self.gain_steps.get(index)?;
+        Some(self.for_device(Command::SetGain(gain)))
+    }
+
+    pub(crate) fn volume_percent(&self) -> f32 {
+        self.vfo()
+            .map_or(0.0, |vfo| (vfo.volume.level() * 100.0).round())
+    }
+
+    pub(crate) fn move_volume(&mut self, percent: f32) -> Option<Command> {
+        let volume = Volume::new((percent.round() / 100.0).clamp(0.0, 1.0))?;
+        self.for_vfo(|vfo| Command::SetVolume { vfo, volume })
+    }
+
+    pub(crate) fn muted(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.muted)
+    }
+
+    pub(crate) fn set_muted(&mut self, muted: bool) -> Option<Command> {
+        self.for_vfo(|vfo| Command::SetMuted { vfo, muted })
+    }
+
+    pub(crate) fn squelch_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.squelch.is_some())
+    }
+
+    /// Where the squelch slider stands, in decibels.
+    pub(crate) fn squelch_db(&self) -> f32 {
+        self.vfo()
+            .map_or(Squelch::MIN_DB, |vfo| vfo.squelch_threshold.db())
+    }
+
+    pub(crate) fn set_squelch_on(&mut self, on: bool) -> Option<Command> {
+        let threshold = self.vfo()?.squelch_threshold;
+        self.for_vfo(|vfo| Command::SetSquelch {
+            vfo,
+            squelch: on.then_some(threshold),
+        })
+    }
+
+    pub(crate) fn move_squelch(&mut self, db: f32) -> Option<Command> {
+        let squelch = Squelch::from_db(db.round().clamp(Squelch::MIN_DB, Squelch::MAX_DB))?;
+        self.for_vfo(|vfo| Command::SetSquelch {
+            vfo,
+            squelch: Some(squelch),
+        })
+    }
+
+    /// The channel's level, on the same scale as the squelch. Empty when not receiving.
+    pub(crate) fn level_text(&self) -> String {
+        match self.level {
+            Some((db, true)) => format!("Signal level {db:.0} dB"),
+            Some((db, false)) => format!("Signal level {db:.0} dB, muted by squelch"),
+            None => String::new(),
+        }
+    }
+}
+
+/// Where `value` is in `list`, or -1.
+fn index_of<T: PartialEq>(list: &[T], value: Option<T>) -> i32 {
+    value
+        .and_then(|value| list.iter().position(|item| *item == value))
+        .and_then(|index| i32::try_from(index).ok())
+        .unwrap_or(-1)
+}
+
+#[cfg(test)]
+mod tests {
+    use messages::{Event, Gain};
+
+    use super::super::tests::state;
+    use super::*;
+
+    fn model(change: impl FnOnce(&mut messages::StateSnapshot)) -> ViewModel {
+        let mut shown = state(false, None);
+        change(&mut shown);
+        let mut model = ViewModel::default();
+        model.apply(Event::State(shown));
+        model
+    }
+
+    const V0: VfoId = VfoId(0);
+
+    #[test]
+    fn mode_width_and_de_emphasis_are_shown_and_chosen() {
+        let mut wide = model(|_| {});
+        assert_eq!((wide.mode_index(), wide.de_emphasis_index()), (0, 1));
+        assert!(!wide.narrow());
+        assert_eq!(wide.width_text(), "200");
+        assert_eq!(
+            wide.choose_mode(1),
+            Some(Command::SetMode {
+                vfo: V0,
+                mode: DemodMode::FmNarrow
+            })
+        );
+        assert_eq!(
+            wide.choose_de_emphasis(2),
+            Some(Command::SetDeEmphasis {
+                vfo: V0,
+                de_emphasis: DeEmphasis::Us75
+            })
+        );
+        assert_eq!(wide.choose_mode(-1), None);
+
+        let mut narrow = model(|state| {
+            state.vfos[0].settings.mode = DemodMode::FmNarrow;
+            state.vfos[0].settings.channel_width = ChannelWidth::NARROW_12_5_KHZ;
+        });
+        assert!(narrow.narrow());
+        assert_eq!(
+            (narrow.width_index(), narrow.width_text().as_str()),
+            (0, "12.5")
+        );
+        let width = |hz| {
+            Some(Command::SetChannelWidth {
+                vfo: V0,
+                width: ChannelWidth::from_hz(hz).expect("width"),
+            })
+        };
+        assert_eq!(narrow.choose_width(1), width(25_000));
+        assert_eq!(narrow.submit_width(" 8,33 "), width(8_330));
+        for bad in ["", "wide", "0", "0.5", "501", "-8", "inf"] {
+            assert_eq!(narrow.submit_width(bad), None, "{bad}");
+            assert!(narrow.error().contains("channel width"), "{bad}");
+        }
+        let other = model(|state| {
+            state.vfos[0].settings.channel_width = ChannelWidth::from_hz(8_000).expect("width");
+        });
+        assert_eq!(other.width_index(), -1);
+    }
+
+    #[test]
+    fn the_gain_slider_waits_for_the_steps() {
+        let mut model = model(|state| {
+            state.device.tuner_agc = false;
+            state.device.gain = Gain::from_tenths_db(100);
+        });
+        assert!(!model.gain_known());
+        assert_eq!(model.move_gain(1.0), None);
+        assert_eq!(model.gain_text(), "");
+
+        let steps = [0, 90, 496].map(Gain::from_tenths_db).to_vec();
+        assert!(model.apply(Event::GainSteps(steps)));
+        assert!(model.gain_known());
+        assert_eq!((model.gain_last(), model.gain_index()), (2, 1));
+        assert_eq!(model.gain_text(), "9.0 dB");
+        let set = |tenths| Some(Command::SetGain(Gain::from_tenths_db(tenths)));
+        assert_eq!(model.move_gain(1.6), set(496));
+        assert_eq!(model.move_gain(99.0), set(496));
+        assert_eq!(model.move_gain(-1.0), set(0));
+
+        let mut automatic = state(false, None);
+        automatic.device.tuner_agc = true;
+        model.apply(Event::State(automatic));
+        assert_eq!(model.gain_text(), "automatic");
+    }
+
+    #[test]
+    fn volume_squelch_and_switches_send_their_commands() {
+        let mut model = model(|_| {});
+        assert_eq!(model.volume_percent(), 30.0);
+        assert_eq!(
+            model.move_volume(55.2),
+            Some(Command::SetVolume {
+                vfo: V0,
+                volume: Volume::new(0.55).expect("volume")
+            })
+        );
+        assert_eq!(
+            model.set_muted(true),
+            Some(Command::SetMuted {
+                vfo: V0,
+                muted: true
+            })
+        );
+        assert_eq!(model.set_tuner_agc(false), Command::SetTunerAgc(false));
+        assert_eq!(model.set_rtl_agc(true), Command::SetRtlAgc(true));
+        assert_eq!(model.set_dc_block(true), Command::SetDcBlock(true));
+
+        let squelch = |db: Option<f32>| {
+            Some(Command::SetSquelch {
+                vfo: V0,
+                squelch: db.and_then(Squelch::from_db),
+            })
+        };
+        assert!(!model.squelch_on());
+        assert_eq!(model.squelch_db(), -60.0);
+        assert_eq!(model.set_squelch_on(true), squelch(Some(-60.0)));
+        assert_eq!(model.set_squelch_on(false), squelch(None));
+        assert_eq!(model.move_squelch(-42.4), squelch(Some(-42.0)));
+        assert_eq!(model.move_squelch(5.0), squelch(Some(0.0)));
+    }
+
+    #[test]
+    fn the_level_is_shown_only_while_receiving() {
+        let mut model = model(|state| state.running = true);
+        assert_eq!(model.level_text(), "");
+        let level = |db, squelch_open| Event::Level { db, squelch_open };
+        model.apply(level(-35.4, true));
+        assert_eq!(model.level_text(), "Signal level -35 dB");
+        model.apply(level(-80.0, false));
+        assert!(model.level_text().contains("muted by squelch"));
+        model.apply(Event::State(state(false, None)));
+        assert_eq!(model.level_text(), "");
+    }
+}

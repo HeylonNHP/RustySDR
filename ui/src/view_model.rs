@@ -1,7 +1,9 @@
 //! What the window shows, worked out from the engine's events. Plain Rust, so it is tested
 //! without a window.
 
-use messages::{Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, StateSnapshot};
+use messages::{Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, StateSnapshot};
+
+mod controls;
 
 /// The step sizes offered, in hertz (answer BG).
 pub(crate) const STEPS_HZ: [i64; 8] = [
@@ -28,6 +30,10 @@ pub(crate) struct ViewModel {
     error: Option<String>,
     /// The step the user chose; until then it suits the mode.
     chosen_step: Option<usize>,
+    /// Empty until a radio has been started.
+    gain_steps: Vec<Gain>,
+    /// The channel level and whether the squelch is passing audio, while receiving.
+    level: Option<(f32, bool)>,
     /// Scrolling not yet amounting to a notch, and over which box.
     scrolled: Option<(Target, f32)>,
 }
@@ -37,13 +43,17 @@ impl ViewModel {
     pub(crate) fn apply(&mut self, event: Event) -> bool {
         match event {
             Event::DevicesFound(devices) => self.devices = devices,
-            Event::State(state) => self.state = Some(state),
+            Event::State(state) => {
+                if !state.running {
+                    self.level = None;
+                }
+                self.state = Some(state);
+            },
+            Event::GainSteps(steps) => self.gain_steps = steps,
+            Event::Level { db, squelch_open } => self.level = Some((db, squelch_open)),
             Event::Error(message) => self.error = Some(message),
-            // Shown from step 7c and 7d.
-            Event::GainSteps(_)
-            | Event::Level { .. }
-            | Event::Spectrum(_)
-            | Event::Losses { .. } => return false,
+            // Shown from step 7d.
+            Event::Spectrum(_) | Event::Losses { .. } => return false,
         }
         true
     }

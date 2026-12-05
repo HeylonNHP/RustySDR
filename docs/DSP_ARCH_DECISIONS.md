@@ -662,3 +662,28 @@ the MVP. Asked and answered one at a time. The criteria themselves (A1 to A10) a
 - How the support record is stored (a file in `docs/`, or a release note).
 - A4, A3 and A6 procedures; they wait on a fixture, the scanner and the first-run flow.
 
+### Side panel (2026-12-05)
+
+Asked for by the user after trying 7d: the pictures on the right and the settings in a dockable
+panel on the left, as other SDR programs do.
+
+| | Question | Answer |
+|---|---|---|
+| BX | `slint` has no docking. What does "dockable" include? | Hide and show, drag its edge to resize, and swap it to the right side. No floating window. |
+| BY | Where do the frequencies, step and Start/Stop go? | A bar along the top, in sight when the panel is hidden. |
+| BZ | Is the panel split into sections? | Yes, ones that fold. |
+| CA | Are its width, side, hidden state and folded sections remembered? | Yes, built with the saving in 7e. |
+
+**As built**, choices made without asking:
+
+- Sections: Radio (device, gain, AGC, DC spike), Receiver (mode, de-emphasis, width, squelch,
+  level), Audio (volume, mute) and Display (range, colors, side).
+- The side is changed by a "Panel on the right" box in Display.
+- The panel starts 300 pixels wide and can be 260 to 520, always leaving 400 for the pictures.
+- Its edge is dragged, or reached with Tab and moved with Left and Right.
+- The panel scrolls when it does not fit, and scrolls to a control that is given the keyboard.
+- The window now prefers 1100 by 700 and is at least 820 by 480.
+
+The panel is our own layout, not a docking library, so there is no new dependency.
+`MainWindow.layout-changed` reports what 7e will need to save.
+

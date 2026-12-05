@@ -18,6 +18,7 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
 | 7c mode, gain, volume, squelch | Built and tried. The gain slider was fixed (BO) and now works well. |
 | 7d spectrum and waterfall | Built and tried. Full-resolution drawing and click-to-tune added (BU to BW); **those are not yet tried.** |
+| Side panel (BX to CA) | Built. **Not yet tried by the user.** |
 | 7e settings panel | Not started |
 
 ## First: get the user's result for 7d
@@ -28,6 +29,7 @@ Decision BA: stop after each part for the user to try it. Do not start 7e before
 cargo run --release -- --tune 102.3
 ```
 
+- Side panel: hide it, drag its edge, put it on the right, fold sections, make the window short.
 - Maximize the window: is the waterfall sharp, and is it still smooth?
 - Click on stations in both pictures, with 100 kHz steps and with a smaller step.
 - Note RustySDR's processor use in `top` while it runs, small and maximized. Put it in the
@@ -90,8 +92,10 @@ measurements.
   controller's `Backend` trait, implemented in `src/gui.rs`, so the fake can test it.
 - The window's frame timer is started once, at the config's rate (`run` in `ui/src/window.rs`);
   a live change must restart it too.
-- The window prefers 740 pixels of height plus its title bar, which will not fit a 768-pixel
-  laptop screen. Check how it opens on the 2010 laptop (step 8).
+- Save the side panel's layout too (answer CA): width, side, hidden and folded sections.
+  `MainWindow` has a property for each and calls `layout-changed` when the user changes one.
+  New config keys need adding to `settings`.
+- Check how the window (preferred 1100 by 700) opens on the 2010 laptop's screen (step 8).
 - Drawing the pictures costs more the larger the window (5.3 ms a frame maximised at 1920 wide on
   a fast machine). If step 8 finds it too slow, scroll the old pixels and colour only the new row,
   recolouring all of it only when the scale has moved noticeably. Measure first.
@@ -123,7 +127,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BX onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CB onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

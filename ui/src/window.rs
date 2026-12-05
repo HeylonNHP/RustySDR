@@ -597,7 +597,7 @@ mod tests {
             move || looked.set(looked.get() + 1)
         });
         window.show().expect("show");
-        adapter.set_size(slint::PhysicalSize::new(700, 740));
+        adapter.set_size(slint::PhysicalSize::new(1_100, 700));
         // Every other control, enabled, noting when it is used.
         let used = Rc::new(Used::default());
         watch_controls(&window, &used);
@@ -618,7 +618,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..32 {
+        for _ in 0..48 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -647,21 +647,28 @@ mod tests {
         assert_eq!(
             reached,
             [
+                "audio",
                 "auto range",
                 "colors",
                 "dc block",
                 "de-emphasis",
+                "display",
                 "floor",
                 "gain",
                 "mode",
                 "muted",
+                "panel",
+                "radio",
                 "range",
+                "receiver",
                 "rtl agc",
+                "side",
                 "squelch level",
                 "squelch on",
                 "tuner agc",
                 "volume",
                 "width",
+                "width dragged",
                 "width typed",
             ],
             "every control works by keyboard"
@@ -680,48 +687,140 @@ mod tests {
         // A list may be left open by the keys above; it would take the pointer.
         press(&window, Key::Escape);
 
-        // The scroll wheel steps over the frequency boxes and the pictures, nowhere else.
-        let mut over = Vec::new();
-        for y in (4..740).step_by(8) {
+        // The scroll wheel steps over the frequency boxes and the pictures; over the panel it
+        // does not tune.
+        let tunes_at = |x: f32, y: f32| {
             let before = scrolled.borrow().len();
             window
                 .window()
                 .dispatch_event(WindowEvent::PointerScrolled {
-                    position: slint::LogicalPosition::new(200.0, y as f32),
+                    position: slint::LogicalPosition::new(x, y),
                     delta_x: 0.0,
                     delta_y: 60.0,
                 });
-            if scrolled.borrow().len() > before {
-                over.push(y);
-            }
-        }
-        assert!(scrolled.borrow().contains(&(false, 60.0)), "station box");
-        assert!(scrolled.borrow().contains(&(true, 60.0)), "centre box");
-        // Three places: the two boxes, then the pictures down to near the bottom.
-        let mut runs: Vec<(i32, i32)> = Vec::new();
-        for &y in &over {
-            match runs.last_mut() {
-                Some(run) if run.1 + 8 == y => run.1 = y,
-                _ => runs.push((y, y)),
-            }
-        }
-        assert_eq!(runs.len(), 3, "{runs:?}");
-        for (from, to) in &runs[..2] {
-            assert!(to - from <= 32, "a box is about 32 pixels high: {runs:?}");
-        }
-        assert!(runs[2].1 - runs[2].0 >= 150 && runs[2].1 >= 700, "{runs:?}");
+            scrolled.borrow().get(before).map(|(center, _)| *center)
+        };
+        let in_bar: Vec<_> = (4..1_100)
+            .step_by(10)
+            .filter_map(|x| tunes_at(x as f32, 22.0))
+            .collect();
+        assert!(in_bar.contains(&false), "station box");
+        assert!(in_bar.contains(&true), "centre box");
+        assert_eq!(tunes_at(150.0, 600.0), None, "over the panel");
+        assert_eq!(tunes_at(700.0, 600.0), Some(false), "over the pictures");
 
-        the_pictures_follow_the_window_and_a_click_tunes(&window, &adapter, runs[2].0 + 20);
+        the_panel_hides_resizes_and_swaps_sides(&window, &tunes_at);
+        the_pictures_follow_the_window_and_a_click_tunes(&window, &adapter);
         typing_is_only_overwritten_by_news(&window);
         a_slider_is_not_pulled_back_by_an_old_state(&window);
         frames_are_drawn_and_a_new_start_clears_them(&window);
     }
 
     /// Run from the test above, which owns the platform.
+    fn the_panel_hides_resizes_and_swaps_sides(
+        window: &MainWindow,
+        tunes_at: &dyn Fn(f32, f32) -> Option<bool>,
+    ) {
+        // Callbacks from the keyboard test would put things back.
+        window.on_layout_changed(|_| {});
+        let width = || {
+            slint::platform::update_timers_and_animations();
+            window.get_picture_width()
+        };
+        window.set_panel_width(300.0);
+        let open = width();
+        assert_eq!(window.get_picture_left(), 6.0 + 308.0);
+
+        window.set_panel_shown(false);
+        assert_eq!(width(), open + 308.0);
+        window.set_panel_shown(true);
+
+        // Drag the edge 60 pixels to the right.
+        let button = slint::platform::PointerEventButton::Left;
+        let at = |x| slint::LogicalPosition::new(x, 600.0);
+        for event in [
+            WindowEvent::PointerMoved {
+                position: at(310.0),
+            },
+            WindowEvent::PointerPressed {
+                position: at(310.0),
+                button,
+            },
+            WindowEvent::PointerMoved {
+                position: at(370.0),
+            },
+            WindowEvent::PointerReleased {
+                position: at(370.0),
+                button,
+            },
+        ] {
+            window.window().dispatch_event(event);
+        }
+        assert_eq!(window.get_panel_width(), 360.0);
+        assert_eq!(width(), open - 60.0);
+        // However far it is asked for, the pictures keep some room.
+        window.set_panel_width(5_000.0);
+        assert_eq!(width(), open - 220.0);
+        window.set_panel_width(300.0);
+
+        window.set_panel_right(true);
+        assert_eq!(width(), open);
+        assert_eq!(window.get_picture_left(), 6.0);
+        assert_eq!(tunes_at(100.0, 600.0), Some(false));
+        assert_eq!(tunes_at(1_000.0, 600.0), None);
+        window.set_panel_right(false);
+
+        // A panel scrolled to its end does not stay there once it all fits.
+        let button_at = |height| {
+            window
+                .window()
+                .set_size(slint::PhysicalSize::new(1_100, height));
+            slint::platform::update_timers_and_animations();
+        };
+        button_at(480);
+        window.set_panel_scroll(-200.0);
+        slint::platform::update_timers_and_animations();
+        button_at(1_400);
+        assert_eq!(window.get_panel_scroll(), 0.0);
+        button_at(700);
+
+        // Controls that were taken away come back showing what they showed.
+        let settle = || {
+            slint::platform::update_timers_and_animations();
+            window.window().request_redraw();
+        };
+        window.set_devices(ModelRc::new(VecModel::from(vec![
+            SharedString::from("one"),
+            SharedString::from("two"),
+        ])));
+        window.set_selected_device(1);
+        window.set_mode_index(1);
+        window.set_width_text("15".into());
+        window.set_gain_last(20.0);
+        window.set_gain_position(12.0);
+        window.set_volume(65.0);
+        window.set_muted(true);
+        settle();
+        window.set_panel_shown(false);
+        settle();
+        window.set_panel_shown(true);
+        window.set_radio_open(false);
+        settle();
+        window.set_radio_open(true);
+        settle();
+        assert_eq!(window.get_selected_device(), 1);
+        assert_eq!(window.get_mode_index(), 1);
+        assert_eq!(window.get_width_text(), "15");
+        assert_eq!(window.get_gain_position(), 12.0);
+        assert_eq!(window.get_volume(), 65.0);
+        assert!(window.get_muted());
+        window.set_muted(false);
+    }
+
+    /// Run from the test above, which owns the platform.
     fn the_pictures_follow_the_window_and_a_click_tunes(
         window: &MainWindow,
         adapter: &MinimalSoftwareWindow,
-        on_picture: i32,
     ) {
         use crate::view_model::tests::state;
 
@@ -738,20 +837,22 @@ mod tests {
             (plot.width, waterfall.height)
         };
         let before = sizes();
-        // Less the window's padding.
-        assert!((660..=700).contains(&before.0), "{before:?}");
+        assert_eq!(before.0, window.get_picture_width().round() as u32);
 
         adapter.set_size(slint::PhysicalSize::new(1_900, 1_000));
         slint::platform::update_timers_and_animations();
         link.draw_if_resized();
         let after = sizes();
-        assert!((1_860..=1_900).contains(&after.0), "{after:?}");
+        assert_eq!(after.0, before.0 + 800, "{before:?} {after:?}");
         assert!(after.1 > before.1, "{before:?} {after:?}");
-        adapter.set_size(slint::PhysicalSize::new(700, 740));
+        adapter.set_size(slint::PhysicalSize::new(1_100, 700));
         slint::platform::update_timers_and_animations();
 
         // The middle of the pictures is the centre frequency, 102.3 MHz.
-        let position = slint::LogicalPosition::new(350.0, on_picture as f32);
+        let position = slint::LogicalPosition::new(
+            window.get_picture_left() + window.get_picture_width() / 2.0,
+            window.get_picture_top() + 200.0,
+        );
         let button = slint::platform::PointerEventButton::Left;
         for event in [
             WindowEvent::PointerMoved { position },
@@ -889,6 +990,35 @@ mod tests {
         window.on_range_moved(move |_| note());
         let note = used.note("colors");
         window.on_color_map_chosen(move |_| note());
+        // The panel's own controls. What they change is put back, so that Tab can go on.
+        let notes: Vec<_> = [
+            ("panel", "panel"),
+            ("radio", "radio"),
+            ("receiver", "receiver"),
+            ("audio", "audio"),
+            ("display", "display"),
+            ("side", "side"),
+            ("width", "width dragged"),
+        ]
+        .into_iter()
+        .map(|(what, name)| (what, used.note(name)))
+        .collect();
+        let weak = window.as_weak();
+        window.on_layout_changed(move |changed| {
+            for (what, note) in &notes {
+                if *what == changed.as_str() {
+                    note();
+                }
+            }
+            if let Some(window) = weak.upgrade() {
+                window.set_panel_shown(true);
+                window.set_panel_right(false);
+                window.set_radio_open(true);
+                window.set_receiver_open(true);
+                window.set_audio_open(true);
+                window.set_display_open(true);
+            }
+        });
     }
 
     /// Run from the test above, which owns the platform.

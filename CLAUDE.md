@@ -1318,13 +1318,10 @@ processing). Don't design the DSP pipeline to preclude it, but don't build it ye
 
 ### 13.8 slint widget richness for panels
 
-**Status: open.** Per `docs/GUI_PLAN.md` §7 and `docs/ARCH_PLAN.md` §12.7: confirm slint covers frequency entry,
-gain sliders, demodulator selection, menus, and docking/resizable panels if desired. If it doesn't, that
-may affect the GUI framework decision (fall back in `docs/GUI_PLAN.md`'s decision).
-
-- **Leaning:** slint's std widgets + custom controls should cover the core (frequency entry, gain sliders,
-  demodulator selection, menus). Docking/resizable panels are the uncertain part — confirm before building
-  the panel layout, or fall back to a simpler fixed layout if slint doesn't support it well.
+**Status: decided for the panel; menus are untried.** slint's std widgets cover frequency entry,
+sliders and demodulator selection. It has no docking, so the side panel (hide, resize, either side,
+folding sections) is our own layout in `ui/src/app.slint`. Floating windows are not planned. See
+"Side panel" in `docs/DSP_ARCH_DECISIONS.md` (answers BX to CA).
 
 ### 13.9 Config file format and location
 

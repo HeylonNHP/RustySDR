@@ -10,6 +10,7 @@ use crate::domain::{
 pub struct DeviceSettings {
     pub center: Frequency,
     pub sample_rate: SampleRate,
+    /// The manual gain, which is in use while `tuner_agc` is off and remembered while it is on.
     pub gain: Gain,
     pub tuner_agc: bool,
     pub rtl_agc: bool,
@@ -26,6 +27,8 @@ pub struct VfoSettings {
     pub de_emphasis: DeEmphasis,
     /// `None` is off: the audio is never muted for a weak signal.
     pub squelch: Option<Squelch>,
+    /// Where the squelch is, or will be when switched on.
+    pub squelch_threshold: Squelch,
     pub volume: Volume,
     pub muted: bool,
 }
@@ -135,6 +138,12 @@ pub enum Event {
     GainSteps(Vec<Gain>),
     State(StateSnapshot),
     Spectrum(SpectrumFrame),
+    /// The channel's power while receiving, on the scale the squelch uses, and whether the
+    /// squelch is passing audio.
+    Level {
+        db: f32,
+        squelch_open: bool,
+    },
     /// Totals since start.
     Losses {
         samples_lost: u64,
@@ -159,6 +168,7 @@ mod tests {
                 channel_width: ChannelWidth::WIDE_200_KHZ,
                 de_emphasis: DeEmphasis::Us50,
                 squelch: None,
+                squelch_threshold: Squelch::from_db(-60.0).unwrap(),
                 volume: Volume::new(0.8).unwrap(),
                 muted: false,
             },

@@ -5,15 +5,16 @@
 //! through [`Backend`], so it is tested with a synthetic radio and no sound card.
 
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
-    Command, DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, StateSnapshot,
-    VfoId, VfoSettings, VfoState, Volume,
+    ChannelWidth, Command, DemodMode, DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate,
+    Frequency, Gain, Squelch, StateSnapshot, VfoId, VfoSettings, VfoState, Volume,
 };
 use ringbuf::HeapCons;
 
+use crate::demod::fm::FmDemodulator;
 use crate::demod::worker::audio_ring;
 use crate::device::{DeviceError, OpenRadio};
 use crate::runner::{ListenSettings, RunnerError, Session};
@@ -36,6 +37,8 @@ pub trait Backend {
 pub trait Sound {
     /// How many times it has run out of audio.
     fn underruns(&self) -> u64;
+    fn set_volume(&self, volume: Volume);
+    fn set_muted(&self, muted: bool);
 }
 
 /// A sound output that has been found but is not playing yet.
@@ -59,6 +62,8 @@ pub struct Defaults {
     pub listen: ListenSettings,
     pub volume: Volume,
     pub muted: bool,
+    /// Where the squelch goes when switched on.
+    pub squelch_threshold: Squelch,
     pub frame_rate: FrameRate,
 }
 
@@ -87,8 +92,16 @@ pub fn spawn<B: Backend>(
         .name("controller".into())
         .spawn(move || {
             let _entered = span.enter();
+            let listen = defaults.listen;
             Controller {
                 backend: backend(),
+                tuner_agc: listen.gain.is_none(),
+                manual_gain: listen.gain,
+                gain_steps: Vec::new(),
+                narrow_width: match listen.mode {
+                    DemodMode::FmNarrow => listen.width,
+                    DemodMode::FmWide => ChannelWidth::NARROW_12_5_KHZ,
+                },
                 defaults,
                 events,
                 devices: Vec::new(),
@@ -118,16 +131,31 @@ struct Controller<B> {
     devices: Vec<DeviceInfo>,
     selected: Option<DeviceId>,
     running: Option<Running>,
+    /// The gain settings are the truth; `defaults.listen.gain` is made from them at Start.
+    tuner_agc: bool,
+    /// Not known until chosen, or until a radio has said what its steps are.
+    manual_gain: Option<Gain>,
+    /// The steps of the radio last started, empty before that.
+    gain_steps: Vec<Gain>,
+    /// The narrow FM width to come back to after wide FM.
+    narrow_width: ChannelWidth,
 }
 
 impl<B: Backend> Controller<B> {
     fn run(mut self, commands: &Receiver<Command>) {
         self.find_devices();
+        // Watching goes by the clock, not by quiet: a slider being dragged sends commands
+        // without a pause, and that is when the level is wanted most.
+        let mut next_watch = Instant::now() + POLL;
         loop {
-            match commands.recv_timeout(POLL) {
+            match commands.recv_deadline(next_watch) {
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(command) => self.handle(command),
-                Err(RecvTimeoutError::Timeout) => self.watch(),
+                Err(RecvTimeoutError::Timeout) => {},
+            }
+            if Instant::now() >= next_watch {
+                self.watch();
+                next_watch = Instant::now() + POLL;
             }
         }
         self.stop();
@@ -135,18 +163,24 @@ impl<B: Backend> Controller<B> {
     }
 
     fn handle(&mut self, command: Command) {
-        // A scroll wheel sends many tuning commands, so they are only logged when debugging.
+        // A scroll wheel or a slider sends many commands, so those are only logged when
+        // debugging.
         if matches!(
             command,
             Command::SetVfoFrequency { .. }
                 | Command::StepVfoFrequency { .. }
                 | Command::SetCenterFrequency(_)
                 | Command::StepCenterFrequency(_)
+                | Command::SetGain(_)
+                | Command::SetSquelch { .. }
+                | Command::SetVolume { .. }
         ) {
             tracing::debug!(event = "command", command = ?command, "received");
         } else {
             tracing::info!(event = "command", command = ?command, "received");
         }
+        // Every command but Quit is answered with at least one state: the window counts on it
+        // to know when its controls are up to date.
         match command {
             Command::FindDevices => self.find_devices(),
             Command::SelectDevice(id) => self.select(id),
@@ -175,21 +209,149 @@ impl<B: Backend> Controller<B> {
                 Some(center) => self.move_center(center),
                 None => self.refuse_tuning(),
             },
-            Command::SetSampleRate(_)
-            | Command::SetGain(_)
-            | Command::SetTunerAgc(_)
-            | Command::SetRtlAgc(_)
-            | Command::SetDcBlock(_)
-            | Command::SetMode { .. }
-            | Command::SetChannelWidth { .. }
-            | Command::SetDeEmphasis { .. }
-            | Command::SetSquelch { .. }
-            | Command::SetVolume { .. }
-            | Command::SetMuted { .. }
-            | Command::SetFrameRate(_) => {
+            Command::SetGain(gain) => self.set_gain(self.tuner_agc, Some(gain)),
+            Command::SetTunerAgc(on) => self.set_gain(on, self.manual_gain),
+            Command::SetRtlAgc(on) => self.set_rtl_agc(on),
+            Command::SetDcBlock(on) => {
+                self.defaults.listen.dc_block = on;
+                if let Some(running) = &mut self.running {
+                    running.session.set_dc_block(on);
+                }
+                self.send_state();
+            },
+            Command::SetMode { vfo, mode } => {
+                if self.known(vfo) {
+                    let width = match mode {
+                        DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
+                        DemodMode::FmNarrow => self.narrow_width,
+                    };
+                    self.set_channel(mode, width);
+                }
+            },
+            Command::SetChannelWidth { vfo, width } => {
+                if self.known(vfo) {
+                    if self.defaults.listen.mode == DemodMode::FmNarrow {
+                        self.set_channel(DemodMode::FmNarrow, width);
+                    } else {
+                        self.report("Wide FM has a fixed width.".to_owned());
+                        self.send_state();
+                    }
+                }
+            },
+            Command::SetDeEmphasis { vfo, de_emphasis } => {
+                if self.known(vfo) {
+                    self.defaults.listen.de_emphasis = de_emphasis;
+                    if let Some(running) = &mut self.running {
+                        running.session.set_de_emphasis(de_emphasis);
+                    }
+                    self.send_state();
+                }
+            },
+            Command::SetSquelch { vfo, squelch } => {
+                if self.known(vfo) {
+                    self.defaults.listen.squelch = squelch;
+                    if let Some(threshold) = squelch {
+                        self.defaults.squelch_threshold = threshold;
+                    }
+                    if let Some(running) = &mut self.running {
+                        running.session.set_squelch(squelch);
+                    }
+                    self.send_state();
+                }
+            },
+            Command::SetVolume { vfo, volume } => {
+                if self.known(vfo) {
+                    self.defaults.volume = volume;
+                    if let Some(running) = &self.running {
+                        running.sound.set_volume(volume);
+                    }
+                    self.send_state();
+                }
+            },
+            Command::SetMuted { vfo, muted } => {
+                if self.known(vfo) {
+                    self.defaults.muted = muted;
+                    if let Some(running) = &self.running {
+                        running.sound.set_muted(muted);
+                    }
+                    self.send_state();
+                }
+            },
+            Command::SetSampleRate(_) | Command::SetFrameRate(_) => {
                 tracing::warn!(event = "command_not_available", command = ?command, "ignored");
+                self.send_state();
             },
         }
+    }
+
+    /// Change the tuner gain. If the radio refuses, the old setting stands.
+    fn set_gain(&mut self, tuner_agc: bool, manual: Option<Gain>) {
+        let manual = manual.or_else(|| middle(&self.gain_steps));
+        if let Some(running) = &mut self.running
+            && let Err(error) = running
+                .session
+                .set_gain(if tuner_agc { None } else { manual })
+        {
+            tracing::warn!(event = "gain_failed", %error);
+            self.report("The radio would not change the gain.".to_owned());
+        } else {
+            self.tuner_agc = tuner_agc;
+            self.manual_gain = manual;
+        }
+        self.send_state();
+    }
+
+    fn set_rtl_agc(&mut self, on: bool) {
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.set_rtl_agc(on)
+        {
+            tracing::warn!(event = "rtl_agc_failed", %error);
+            self.report("The radio would not change its automatic gain.".to_owned());
+        } else {
+            self.defaults.listen.rtl_agc = on;
+        }
+        self.send_state();
+    }
+
+    /// Change the mode and width, moving the centre only if the channel no longer fits.
+    fn set_channel(&mut self, mode: DemodMode, width: ChannelWidth) {
+        let listen = self.defaults.listen;
+        let new = tuning::tune_station(self.tuning(), listen.frequency, listen.sample_rate, width)
+            .filter(|new| {
+                // Try building it, so a width that cannot be used is refused now, not at Start.
+                FmDemodulator::with_output_rate(
+                    listen.sample_rate,
+                    mode,
+                    width,
+                    listen.de_emphasis,
+                    new.offset_hz(),
+                    listen.output_rate_hz,
+                )
+                .inspect_err(|error| tracing::warn!(event = "channel_refused", %error))
+                .is_ok()
+            });
+        let Some(new) = new else {
+            self.report(format!(
+                "A channel {} kHz wide cannot be received here.",
+                f64::from(width.hz()) / 1e3
+            ));
+            self.send_state();
+            return;
+        };
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.set_channel(mode, width, new.center)
+        {
+            tracing::warn!(event = "channel_failed", %error);
+            self.report("The receiver could not change the channel.".to_owned());
+        } else {
+            self.defaults.listen.mode = mode;
+            self.defaults.listen.width = width;
+            self.defaults.listen.center = Some(new.center);
+            if mode == DemodMode::FmNarrow {
+                self.narrow_width = width;
+            }
+        }
+        self.send_state();
     }
 
     /// Where the radio and the station are now, or will be at Start.
@@ -207,6 +369,7 @@ impl<B: Backend> Controller<B> {
         let known = vfo == VfoId(0);
         if !known {
             self.report(format!("There is no receiver number {}.", vfo.0));
+            self.send_state();
         }
         known
     }
@@ -274,6 +437,7 @@ impl<B: Backend> Controller<B> {
             .as_ref()
             .is_some_and(|id| self.devices.iter().any(|d| d.id == *id));
         if !still_there {
+            self.forget_gain_steps();
             self.selected = match self.devices.as_slice() {
                 [only] => Some(only.id.clone()),
                 _ => None,
@@ -287,6 +451,9 @@ impl<B: Backend> Controller<B> {
         if self.running.is_some() {
             self.report("Stop the receiver before choosing another radio.".to_owned());
         } else if self.devices.iter().any(|d| d.id == id) {
+            if self.selected.as_ref() != Some(&id) {
+                self.forget_gain_steps();
+            }
             self.selected = Some(id);
         } else {
             self.report("That radio is no longer there. Look for radios again.".to_owned());
@@ -294,12 +461,25 @@ impl<B: Backend> Controller<B> {
         self.send_state();
     }
 
+    /// Another radio may have other steps.
+    fn forget_gain_steps(&mut self) {
+        if !self.gain_steps.is_empty() {
+            self.gain_steps.clear();
+            self.send(Event::GainSteps(Vec::new()));
+        }
+    }
+
     fn start(&mut self) {
         if self.running.is_some() {
+            self.send_state();
             return;
         }
         match self.try_start() {
-            Ok(running) => self.running = Some(running),
+            Ok(running) => {
+                self.gain_steps = running.session.gain_steps().to_vec();
+                self.send(Event::GainSteps(self.gain_steps.clone()));
+                self.running = Some(running);
+            },
             Err(message) => self.report(message),
         }
         self.send_state();
@@ -320,7 +500,13 @@ impl<B: Backend> Controller<B> {
             .backend
             .open_radio(&id)
             .map_err(|error| device_message(&error))?;
+        self.manual_gain = self.manual_gain.or_else(|| middle(open.radio.gains()));
         let settings = ListenSettings {
+            gain: if self.tuner_agc {
+                None
+            } else {
+                self.manual_gain
+            },
             output_rate_hz: sink.rate_hz(),
             ..self.defaults.listen
         };
@@ -364,6 +550,12 @@ impl<B: Backend> Controller<B> {
             return;
         };
         let status = running.session.status();
+        if let Some(db) = status.level_db {
+            let _ = self.events.send(Event::Level {
+                db,
+                squelch_open: status.squelch_open,
+            });
+        }
         let underruns = running.sound.underruns();
         // A few are warnings; after that it is a steady fault, so say less (CLAUDE.md 4.3).
         if underruns > running.underruns {
@@ -425,9 +617,9 @@ impl<B: Backend> Controller<B> {
             device: DeviceSettings {
                 center: self.tuning().center,
                 sample_rate: listen.sample_rate,
-                gain: listen.gain.unwrap_or_default(),
-                tuner_agc: listen.gain.is_none(),
-                rtl_agc: false,
+                gain: self.manual_gain.unwrap_or_default(),
+                tuner_agc: self.tuner_agc,
+                rtl_agc: listen.rtl_agc,
                 dc_block: listen.dc_block,
             },
             vfos: vec![VfoState {
@@ -438,6 +630,7 @@ impl<B: Backend> Controller<B> {
                     channel_width: listen.width,
                     de_emphasis: listen.de_emphasis,
                     squelch: listen.squelch,
+                    squelch_threshold: self.defaults.squelch_threshold,
                     volume: self.defaults.volume,
                     muted: self.defaults.muted,
                 },
@@ -469,6 +662,11 @@ fn news(reports: &mut u32, now: u64, before: u64) -> Option<News> {
     } else {
         None
     }
+}
+
+/// A gain to start from when automatic gain is switched off and none has been chosen.
+fn middle(steps: &[Gain]) -> Option<Gain> {
+    steps.get(steps.len() / 2).copied()
 }
 
 /// `from` moved by `by_hz`, if that is still a frequency.

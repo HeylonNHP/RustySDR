@@ -25,6 +25,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         squelch: None,
         dc_block: true,
         gain: None,
+        rtl_agc: false,
         output_rate_hz,
         spectrum: None,
     }
@@ -249,5 +250,37 @@ fn the_latest_spectrum_is_the_newest_even_after_nobody_collected_for_a_while() {
     let far = Frequency::from_hz(moved.hz() + 5_000_000).expect("frequency");
     assert!(session.retune(moved, far).is_err());
     assert_eq!(session.settings().frequency, station);
+    session.stop().expect("clean stop");
+}
+
+#[test]
+fn the_mode_and_width_change_while_running() {
+    let (mut session, mut audio_out) = start(48_000);
+    collect(&mut audio_out, Duration::from_millis(500));
+    let center = session.settings().center.expect("centre");
+    let narrow = ChannelWidth::NARROW_25_KHZ;
+    session
+        .set_channel(DemodMode::FmNarrow, narrow, center)
+        .expect("narrow");
+    assert_eq!(session.settings().width, narrow);
+    collect(&mut audio_out, Duration::from_millis(300));
+    session
+        .set_channel(DemodMode::FmWide, ChannelWidth::WIDE_200_KHZ, center)
+        .expect("wide");
+    // Longer than the audio ring holds, so what is measured was made after the change.
+    collect(&mut audio_out, Duration::from_millis(1_500));
+    let audio = collect(&mut audio_out, Duration::from_millis(1_000));
+    let tone = level(&audio, 1_000.0, 48_000.0);
+    assert!((tone - 1.0).abs() < 0.03, "the tone was {tone}");
+
+    // A centre that would leave the station outside is refused, and nothing changes.
+    let far = Frequency::from_hz(center.hz() + 5_000_000).expect("frequency");
+    assert!(
+        session
+            .set_channel(DemodMode::FmNarrow, narrow, far)
+            .is_err()
+    );
+    assert_eq!(session.settings().mode, DemodMode::FmWide);
+    assert_eq!(session.settings().center, Some(center));
     session.stop().expect("clean stop");
 }

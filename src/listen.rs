@@ -224,6 +224,7 @@ fn listen_settings(
         squelch,
         dc_block: args.dc_block || config.device.dc_block,
         gain,
+        rtl_agc: false,
         output_rate_hz,
         spectrum: args
             .spectrum

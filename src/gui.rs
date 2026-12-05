@@ -83,6 +83,14 @@ impl Sound for Playing {
     fn underruns(&self) -> u64 {
         self.0.control().underruns()
     }
+
+    fn set_volume(&self, volume: Volume) {
+        self.0.control().set_volume(volume);
+    }
+
+    fn set_muted(&self, muted: bool) {
+        self.0.control().set_muted(muted);
+    }
 }
 
 /// What the receiver starts with, from the config.
@@ -104,10 +112,11 @@ fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
             width,
             de_emphasis: de_emphasis_from_config(&config.demod.de_emphasis)
                 .unwrap_or(DeEmphasis::Off),
-            // Off until the window can show the level to set it by.
+            // Off until the user switches it on in the window.
             squelch: None::<Squelch>,
             dc_block: config.device.dc_block,
             gain: None,
+            rtl_agc: false,
             // Replaced with the sound device's rate at Start.
             output_rate_hz: 48_000,
             spectrum: None,
@@ -115,6 +124,10 @@ fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
         volume: Volume::new(volume)
             .with_context(|| format!("the config's default_volume {volume}"))?,
         muted: false,
+        // The config's value, or the same -60 dB if it is out of range.
+        squelch_threshold: Squelch::from_db(config.demod.default_squelch as f32)
+            .or_else(|| Squelch::from_db(-60.0))
+            .context("the squelch threshold")?,
         frame_rate: FrameRate::new(config.spectrum.fft_rate)
             .with_context(|| format!("the config's fft_rate {}", config.spectrum.fft_rate))?,
     })

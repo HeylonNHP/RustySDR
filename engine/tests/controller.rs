@@ -1,8 +1,8 @@
 //! The controller: commands in, events out, with a synthetic radio and no sound card.
 
 use std::ops::ControlFlow;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use engine::controller::{AudioSink, Backend, Defaults, Sound, spawn};
@@ -12,7 +12,7 @@ use engine::device::{
 use engine::runner::{ListenSettings, tuning};
 use messages::{
     ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, Event, FrameRate,
-    Frequency, Gain, SampleRate, StateSnapshot, VfoId, Volume,
+    Frequency, Gain, SampleRate, Squelch, StateSnapshot, VfoId, Volume,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -28,6 +28,7 @@ fn listen() -> ListenSettings {
         squelch: None,
         dc_block: false,
         gain: None,
+        rtl_agc: false,
         output_rate_hz: 48_000,
         spectrum: None,
     }
@@ -47,9 +48,22 @@ struct Plan {
     limit_hz: u64,
     /// Set while the sound is playing.
     playing: Arc<AtomicBool>,
+    /// The volume last given to the sound, as `f32` bits, and whether it was muted.
+    volume_bits: Arc<AtomicU32>,
+    muted: Arc<AtomicBool>,
+    /// The radio's gain steps, and what it was last told about gain.
+    gains: Vec<Gain>,
+    gain: Arc<Mutex<GainSeen>>,
 }
 
 struct Fake(Plan);
+
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+struct GainSeen {
+    gain: Option<Gain>,
+    tuner_agc: bool,
+    rtl_agc: bool,
+}
 
 /// Records where the radio is tuned, and refuses frequencies above its limit.
 #[derive(Debug)]
@@ -57,11 +71,13 @@ struct Watched {
     inner: Box<dyn Radio>,
     center_hz: Arc<AtomicU64>,
     limit_hz: u64,
+    gains: Vec<Gain>,
+    gain: Arc<Mutex<GainSeen>>,
 }
 
 impl Radio for Watched {
     fn gains(&self) -> &[Gain] {
-        self.inner.gains()
+        &self.gains
     }
     fn set_center_frequency(&mut self, frequency: Frequency) -> Result<(), DeviceError> {
         if self.limit_hz != 0 && frequency.hz() > self.limit_hz {
@@ -77,13 +93,16 @@ impl Radio for Watched {
         self.inner.set_sample_rate(rate)
     }
     fn set_gain(&mut self, gain: Gain) -> Result<(), DeviceError> {
-        self.inner.set_gain(gain)
+        self.gain.lock().expect("gain").gain = Some(gain);
+        Ok(())
     }
     fn set_tuner_agc(&mut self, on: bool) -> Result<(), DeviceError> {
-        self.inner.set_tuner_agc(on)
+        self.gain.lock().expect("gain").tuner_agc = on;
+        Ok(())
     }
     fn set_rtl_agc(&mut self, on: bool) -> Result<(), DeviceError> {
-        self.inner.set_rtl_agc(on)
+        self.gain.lock().expect("gain").rtl_agc = on;
+        Ok(())
     }
 }
 
@@ -114,6 +133,7 @@ struct FakeSink(Plan);
 
 /// Stands for the playing sound: dropping it stops it. It keeps the ring so audio can arrive.
 struct Playing {
+    plan: Plan,
     flag: Arc<AtomicBool>,
     ring: HeapCons<f32>,
 }
@@ -121,6 +141,14 @@ struct Playing {
 impl Sound for Playing {
     fn underruns(&self) -> u64 {
         0
+    }
+    fn set_volume(&self, volume: Volume) {
+        self.plan
+            .volume_bits
+            .store(volume.level().to_bits(), Ordering::SeqCst);
+    }
+    fn set_muted(&self, muted: bool) {
+        self.plan.muted.store(muted, Ordering::SeqCst);
     }
 }
 
@@ -160,6 +188,8 @@ impl Backend for Fake {
             inner: open.radio,
             center_hz: Arc::clone(&self.0.center_hz),
             limit_hz: self.0.limit_hz,
+            gains: self.0.gains.clone(),
+            gain: Arc::clone(&self.0.gain),
         });
         Ok(open)
     }
@@ -180,11 +210,16 @@ impl AudioSink for FakeSink {
     fn play(
         self: Box<Self>,
         ring: HeapCons<f32>,
-        _volume: Volume,
-        _muted: bool,
+        volume: Volume,
+        muted: bool,
     ) -> Result<Box<dyn Sound>, String> {
         self.0.playing.store(true, Ordering::SeqCst);
+        self.0
+            .volume_bits
+            .store(volume.level().to_bits(), Ordering::SeqCst);
+        self.0.muted.store(muted, Ordering::SeqCst);
         Ok(Box::new(Playing {
+            plan: self.0.clone(),
             flag: Arc::clone(&self.0.playing),
             ring,
         }))
@@ -207,6 +242,7 @@ impl Harness {
                 listen: listen(),
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
+                squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
                 frame_rate: FrameRate::new(30).expect("fps"),
             },
             command_rx,
@@ -508,5 +544,212 @@ fn a_tuning_the_radio_refuses_changes_nothing() {
         frequency: hz(100_000_000),
     });
     assert!(matches!(harness.next(), Event::Error(message) if message.contains("number 7")));
+    harness.quit();
+}
+
+fn gain(tenths: i32) -> Gain {
+    Gain::from_tenths_db(tenths)
+}
+
+#[test]
+fn volume_mute_and_squelch_apply_live_and_are_kept_for_start() {
+    let plan = Plan {
+        radios: 1,
+        ..Plan::default()
+    };
+    let (volume, muted) = (Arc::clone(&plan.volume_bits), Arc::clone(&plan.muted));
+    let heard = move || f32::from_bits(volume.load(Ordering::SeqCst));
+    let harness = Harness::start(plan);
+    harness.next();
+    harness.next_state();
+
+    let level = |v| Volume::new(v).expect("volume");
+    harness.send(Command::SetVolume {
+        vfo: V0,
+        volume: level(0.25),
+    });
+    assert_eq!(harness.next_state().0.vfos[0].settings.volume, level(0.25));
+    harness.send(Command::Start);
+    harness.next_state();
+    assert!((heard() - 0.25).abs() < 1e-6);
+
+    harness.send(Command::SetVolume {
+        vfo: V0,
+        volume: level(0.5),
+    });
+    harness.send(Command::SetMuted {
+        vfo: V0,
+        muted: true,
+    });
+    harness.next_state();
+    assert!(harness.next_state().0.vfos[0].settings.muted);
+    assert!((heard() - 0.5).abs() < 1e-6);
+    assert!(muted.load(Ordering::SeqCst));
+
+    // A squelch nothing can pass, then off: the threshold is remembered.
+    let strict = Squelch::from_db(0.0).expect("squelch");
+    harness.send(Command::SetSquelch {
+        vfo: V0,
+        squelch: Some(strict),
+    });
+    harness.next_state();
+    let wait_for_level = |open: bool| {
+        let end = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Event::Level { db, squelch_open } = harness.next()
+                && squelch_open == open
+            {
+                return db;
+            }
+            assert!(Instant::now() < end, "no level with the squelch {open}");
+        }
+    };
+    assert!(wait_for_level(false) < 0.0);
+    harness.send(Command::SetSquelch {
+        vfo: V0,
+        squelch: None,
+    });
+    let settings = harness.next_state().0.vfos[0].settings;
+    assert_eq!(settings.squelch, None);
+    assert_eq!(settings.squelch_threshold, strict);
+    wait_for_level(true);
+    harness.quit();
+}
+
+#[test]
+fn the_level_keeps_coming_while_commands_do_not_stop() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next();
+    harness.next_state();
+    harness.send(Command::Start);
+    harness.next_state();
+    // As a slider being dragged: a command every few milliseconds.
+    let end = Instant::now() + Duration::from_secs(30);
+    let mut levels = 0;
+    while levels < 3 {
+        assert!(Instant::now() < end, "the level stopped coming");
+        harness.send(Command::SetMuted {
+            vfo: V0,
+            muted: false,
+        });
+        std::thread::sleep(Duration::from_millis(5));
+        levels += harness
+            .events
+            .try_iter()
+            .filter(|event| matches!(event, Event::Level { .. }))
+            .count();
+    }
+    harness.quit();
+}
+
+#[test]
+fn gain_waits_for_the_radios_steps_and_is_then_set_live() {
+    let plan = Plan {
+        radios: 1,
+        gains: vec![gain(0), gain(90), gain(496)],
+        ..Plan::default()
+    };
+    let seen = Arc::clone(&plan.gain);
+    let now = move || *seen.lock().expect("gain");
+    let harness = Harness::start(plan);
+    harness.next();
+    assert!(harness.next_state().0.device.tuner_agc);
+
+    // Automatic gain switched off before the radio has been asked for its steps.
+    harness.send(Command::SetTunerAgc(false));
+    assert!(!harness.next_state().0.device.tuner_agc);
+    harness.send(Command::Start);
+    let steps = loop {
+        if let Event::GainSteps(steps) = harness.next() {
+            break steps;
+        }
+    };
+    assert_eq!(steps.len(), 3);
+    assert_eq!(harness.next_state().0.device.gain, gain(90), "the middle");
+    assert_eq!(now().gain, Some(gain(90)));
+    assert!(!now().tuner_agc);
+
+    harness.send(Command::SetGain(gain(496)));
+    harness.next_state();
+    assert_eq!(now().gain, Some(gain(496)));
+    harness.send(Command::SetTunerAgc(true));
+    let state = harness.next_state().0;
+    assert!(now().tuner_agc);
+    assert_eq!(state.device.gain, gain(496), "remembered");
+    harness.send(Command::SetRtlAgc(true));
+    assert!(harness.next_state().0.device.rtl_agc);
+    assert!(now().rtl_agc);
+
+    // Both survive a stop and start.
+    harness.send(Command::Stop);
+    harness.next_state();
+    harness.send(Command::SetTunerAgc(false));
+    harness.next_state();
+    harness.send(Command::Start);
+    harness.next_state();
+    assert_eq!(now().gain, Some(gain(496)));
+    assert!(now().rtl_agc);
+    harness.quit();
+}
+
+#[test]
+fn mode_and_width_change_live_and_the_narrow_width_is_remembered() {
+    let plan = Plan {
+        radios: 1,
+        ..Plan::default()
+    };
+    let radio_center = Arc::clone(&plan.center_hz);
+    let harness = Harness::start(plan);
+    harness.next();
+    harness.next_state();
+    harness.send(Command::Start);
+    harness.next_state();
+
+    let width = |state: &StateSnapshot| state.vfos[0].settings.channel_width.hz();
+    let narrow = |hz| Command::SetChannelWidth {
+        vfo: V0,
+        width: ChannelWidth::from_hz(hz).expect("width"),
+    };
+    let mode = |mode| Command::SetMode { vfo: V0, mode };
+
+    harness.send(narrow(25_000));
+    let (state, error) = harness.next_state();
+    assert!(error.expect("a message").contains("fixed width"));
+    assert_eq!(width(&state), 200_000);
+
+    harness.send(mode(DemodMode::FmNarrow));
+    let (state, error) = harness.next_state();
+    assert_eq!(error, None);
+    assert_eq!(width(&state), 12_500);
+    harness.send(narrow(8_000));
+    assert_eq!(width(&harness.next_state().0), 8_000);
+
+    // Near the edge of the band with a narrow channel, a wide one no longer fits.
+    harness.send(Command::SetVfoFrequency {
+        vfo: V0,
+        frequency: hz(99_972_000 + 400_000),
+    });
+    assert_eq!(tuned(&harness.next_state().0), (100_372_000, 99_972_000));
+    harness.send(mode(DemodMode::FmWide));
+    let (state, error) = harness.next_state();
+    assert_eq!(error, None);
+    assert_eq!(width(&state), 200_000);
+    assert_eq!(tuned(&state), (100_372_000, 100_244_000));
+    assert_eq!(radio_center.load(Ordering::SeqCst), 100_244_000);
+
+    harness.send(mode(DemodMode::FmNarrow));
+    assert_eq!(width(&harness.next_state().0), 8_000);
+
+    // The narrowest and widest the protocol allows are either used or refused in words.
+    for extreme in [ChannelWidth::MIN_HZ, ChannelWidth::MAX_HZ] {
+        harness.send(narrow(extreme));
+        let (state, error) = harness.next_state();
+        eprintln!("{extreme} Hz: width now {}, {error:?}", width(&state));
+        assert!(state.running);
+        assert!(width(&state) == extreme || error.is_some());
+    }
     harness.quit();
 }

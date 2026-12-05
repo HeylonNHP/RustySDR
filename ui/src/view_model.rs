@@ -40,7 +40,10 @@ impl ViewModel {
             Event::State(state) => self.state = Some(state),
             Event::Error(message) => self.error = Some(message),
             // Shown from step 7c and 7d.
-            Event::GainSteps(_) | Event::Spectrum(_) | Event::Losses { .. } => return false,
+            Event::GainSteps(_)
+            | Event::Level { .. }
+            | Event::Spectrum(_)
+            | Event::Losses { .. } => return false,
         }
         true
     }
@@ -221,7 +224,7 @@ fn parse_mhz(text: &str) -> Option<Frequency> {
 pub(crate) mod tests {
     use messages::{
         ChannelWidth, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Frequency, Gain,
-        SampleRate, VfoId, VfoSettings, VfoState, Volume,
+        SampleRate, Squelch, VfoId, VfoSettings, VfoState, Volume,
     };
 
     use super::*;
@@ -256,6 +259,7 @@ pub(crate) mod tests {
                     channel_width: ChannelWidth::WIDE_200_KHZ,
                     de_emphasis: DeEmphasis::Us50,
                     squelch: None,
+                    squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
                     volume: Volume::new(0.3).expect("volume"),
                     muted: false,
                 },

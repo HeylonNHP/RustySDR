@@ -60,6 +60,8 @@ pub struct ListenSettings {
     pub dc_block: bool,
     /// A fixed tuner gain, or `None` for the tuner's own automatic gain.
     pub gain: Option<Gain>,
+    /// The demodulator chip's own automatic gain, separate from the tuner's.
+    pub rtl_agc: bool,
     /// The rate of the audio ring, which is the sound device's rate.
     pub output_rate_hz: u32,
     /// `None` costs nothing: no consumer and no thread.
@@ -137,6 +139,18 @@ fn allow_unsupported(result: Result<(), DeviceError>) -> Result<(), DeviceError>
     }
 }
 
+/// A fixed tuner gain, or `None` for the tuner's own automatic gain. A source with no gain
+/// control (a recording, a synthetic station) is not an error.
+fn apply_gain(radio: &mut dyn Radio, gain: Option<Gain>) -> Result<(), DeviceError> {
+    match gain {
+        Some(gain) => {
+            allow_unsupported(radio.set_tuner_agc(false))?;
+            allow_unsupported(radio.set_gain(gain))
+        },
+        None => allow_unsupported(radio.set_tuner_agc(true)),
+    }
+}
+
 /// A running receive chain.
 #[derive(Debug)]
 pub struct Session {
@@ -184,14 +198,8 @@ impl Session {
         };
         radio.set_sample_rate(settings.sample_rate)?;
         radio.set_center_frequency(center)?;
-        // A source with no gain control (a recording, a synthetic station) is not an error.
-        match settings.gain {
-            Some(gain) => {
-                allow_unsupported(radio.set_tuner_agc(false))?;
-                allow_unsupported(radio.set_gain(gain))?;
-            },
-            None => allow_unsupported(radio.set_tuner_agc(true))?,
-        }
+        apply_gain(radio.as_mut(), settings.gain)?;
+        allow_unsupported(radio.set_rtl_agc(settings.rtl_agc))?;
 
         let (mut fanout, fanout_control) = Fanout::create();
         let consumer = fanout_control.add_consumer()?;
@@ -315,6 +323,79 @@ impl Session {
         Ok(())
     }
 
+    /// Change the mode and channel width, moving the radio's centre to `center` if it differs.
+    /// The audio has a short gap while the new filters fill.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the channel would not be inside the captured band, the
+    /// demodulator cannot be built for it, or the radio will not tune to `center`. Nothing is
+    /// changed in any of these cases.
+    pub fn set_channel(
+        &mut self,
+        mode: DemodMode,
+        width: ChannelWidth,
+        center: Frequency,
+    ) -> Result<(), RunnerError> {
+        let offset_hz = Tuning {
+            center,
+            station: self.settings.frequency,
+        }
+        .offset_hz();
+        let old_center = self.settings.center;
+        let moved = old_center != Some(center);
+        if moved {
+            self.radio.set_center_frequency(center)?;
+        }
+        if let Some(worker) = &mut self.worker
+            && let Err(error) = worker.reconfigure(DemodSettings {
+                mode,
+                width,
+                offset_hz,
+                ..worker.settings()
+            })
+        {
+            if moved && let Some(old) = old_center {
+                self.radio.set_center_frequency(old)?;
+            }
+            return Err(error.into());
+        }
+        if moved && let Some((spectrum, _)) = &mut self.spectrum {
+            spectrum.set_center(center);
+        }
+        self.settings.mode = mode;
+        self.settings.width = width;
+        self.settings.center = Some(center);
+        Ok(())
+    }
+
+    /// Change the tuner gain while receiving: a fixed gain, or `None` for automatic.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the radio rejects it.
+    pub fn set_gain(&mut self, gain: Option<Gain>) -> Result<(), RunnerError> {
+        apply_gain(self.radio.as_mut(), gain)?;
+        self.settings.gain = gain;
+        Ok(())
+    }
+
+    /// Switch the demodulator chip's automatic gain while receiving.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the radio rejects it.
+    pub fn set_rtl_agc(&mut self, on: bool) -> Result<(), RunnerError> {
+        allow_unsupported(self.radio.set_rtl_agc(on))?;
+        self.settings.rtl_agc = on;
+        Ok(())
+    }
+
+    /// The radio's manual gain steps, lowest first. Empty if its gain cannot be changed.
+    pub fn gain_steps(&self) -> &[Gain] {
+        self.radio.gains()
+    }
+
     pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
         self.settings.squelch = squelch;
         if let Some(worker) = &mut self.worker {
@@ -332,11 +413,6 @@ impl Session {
     pub fn set_dc_block(&mut self, on: bool) {
         self.settings.dc_block = on;
         self.front.set_dc_block(on);
-    }
-
-    /// The radio's own settings, for gain and the like.
-    pub fn radio(&mut self) -> &mut dyn Radio {
-        self.radio.as_mut()
     }
 
     /// Stop everything and wait for the threads. Returns the final counts.

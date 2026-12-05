@@ -75,7 +75,8 @@ Command-line args  >  Environment variables  >  User config file(s)  >  System-w
 | Device selection + sample rate + gain range | Config | — | Possibly (as part of a profile preset) | — |
 | Current tuned frequency | `[session]`, written by the program (since 2026-12-05) | Saved | Part of a tuning preset if named | — |
 | Demod mode / filter / squelch as currently set | `[session]`, written by the program (since 2026-12-05) | Saved | Part of a tuning preset if named | — |
-| AGC state, noise blanker state | — | Ephemeral | — | — |
+| Automatic gain switches | `[session]`, written by the program (since 2026-12-05) | Saved | — | — |
+| Noise blanker state | — | Ephemeral | — | — |
 | UI theme, FFT size, waterfall colors | Config | — | — | — |
 | Window geometry / panel layout | Config (validated on restore; never written back when bad) | — | — | — |
 | Band plan selection | Config | — | Named artefact (the band plan itself is named) | — |

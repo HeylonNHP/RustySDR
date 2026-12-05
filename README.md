@@ -87,10 +87,10 @@ On Linux the window also needs the fontconfig development files (`libfontconfig1
 To open the window:
 
 ```bash
-cargo run --release -- --tune 100.1
+cargo run --release
 ```
 
-It waits for Start. `--tune` sets the station it opens on; tune further in the window by typing,
+It waits for Start. It opens as it was left; `--tune MHZ` starts on another station instead; tune further in the window by typing,
 Up and Down, or the scroll wheel over a frequency box. The window also sets the mode, channel
 width, de-emphasis, gain, volume and squelch, and shows the spectrum and waterfall; click on either to tune.
 

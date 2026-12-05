@@ -29,8 +29,10 @@ Added after 7e at the user's request: sample rate and tuner filter controls (ans
 Decision BA: stop after each part for the user to try it.
 
 ```bash
-cargo run --release -- --tune 102.3
+cargo run --release
 ```
+
+It opens as it was left. Add `-- --tune 102.3` only to start somewhere else.
 
 - Change the frame rate, colors, range and panel layout, resize the window, close and reopen it:
   does it come back the same? Try it maximized too.

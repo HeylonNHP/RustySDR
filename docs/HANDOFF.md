@@ -73,7 +73,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 7. GUI | 7a to 7e built, and sample rate and tuner filter controls; 7e and those not yet tried | Everything works by keyboard; changes are heard | Yes |
+| 7. GUI | 7a to 7e built, and sample rate and tuner filter controls, saving of what was tuned; not all tried yet | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
@@ -105,7 +105,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 ### Trying step 7a
 
-- `cargo run --release -- --tune 102.3` opens the window. Press Start, listen, press Stop.
+- `cargo run --release` opens the window as it was left (`-- --tune 102.3` starts elsewhere). Press Start, listen, press Stop.
 - Worth trying: unplug the radio while it plays; press Look again with no radio; start while
   another program holds the radio; close the window while it plays; use only the keyboard.
 - The volume starts at the config's `default_volume`.

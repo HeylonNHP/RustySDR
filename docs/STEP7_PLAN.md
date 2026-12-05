@@ -97,9 +97,9 @@ measurements.
   New config keys need adding to `settings`. Dragging the edge reports `width` on every pointer
   move: save on release, or hold writes back as the gain slider's are. Never one write a move.
 - Check how the window (preferred 1100 by 700) opens on the 2010 laptop's screen (step 8).
-- Drawing the pictures costs more the larger the window (5.3 ms a frame maximised at 1920 wide on
-  a fast machine). If step 8 finds it too slow, scroll the old pixels and colour only the new row,
-  recolouring all of it only when the scale has moved noticeably. Measure first.
+- Drawing the pictures costs more the larger the window. The fixes wait for step 8 to show a need:
+  see "Later: drawing performance" in [MVP_PLAN.md](MVP_PLAN.md). Run release builds when judging
+  speed; a debug build lags when maximised.
 - `SpectrumWorker::set_frame_rate` exists; `Session` needs a method that calls it.
   `Command::SetFrameRate` is waiting in the not-available arm. Limit the choices to something
   sensible, such as 5 to 60.

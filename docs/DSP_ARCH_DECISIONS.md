@@ -552,8 +552,8 @@ long as has been gathered since Start. Shrinking the window loses no history; a 
 
 **Measured:** drawing both pictures and the window took 1.2 ms a frame at 700 by 740 and 5.3 ms
 at 1920 by 1030 (16% of one core at 30 frames a second), release build, off screen, on an
-i9-14900HX. The load on a real display is not measured, nor anything on the target machines
-(step 8).
+i9-14900HX. Seen by the user on a real display: a release build is smooth when maximised, a debug
+build lags. Processor use is not measured, nor anything on the target machines (step 8).
 
 ## Front-end corrections (2026-12-02)
 

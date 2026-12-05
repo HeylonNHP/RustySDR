@@ -150,6 +150,35 @@ Measure processor use, and find a frame rate each machine can sustain. Radio: ye
 Do an early build on the Pi and the laptop after step 5, so a performance problem shows up before
 the GUI is built around it.
 
+## Later: drawing performance
+
+Added 2026-12-05. On the development machine a release build is smooth when maximised (seen by the
+user); a debug build lags. So neither step is needed yet. Do them only if step 8 shows the Pi or
+the 2010 laptop cannot draw fast enough, measuring before and after.
+
+Time for one frame, release build, off screen, i9-14900HX (30 frames a second allows 33 ms):
+
+| Window | Colouring the pictures (ours) | `slint` drawing the window |
+|---|---|---|
+| 1111 by 700 | 1.3 ms | 1.1 ms |
+| 1920 by 1030 | 3.7 ms | 1.9 ms |
+| 2560 by 1390 | 7.2 ms | 3.4 ms |
+| 3840 by 2100 | 17.7 ms | 8.5 ms |
+
+Putting the pixels on a real screen is not included and has not been measured.
+
+### 9. Colour only the new waterfall row
+
+Every row is recoloured on every frame, though only one is new. Scroll the old pixels down and
+colour the new row. Recolour everything only when the picture's size, the color map or the range
+changes; with automatic range, only when it has moved noticeably. This helps with or without a GPU.
+
+### 10. GPU rendering
+
+Add `slint`'s `femtovg` renderer, keeping the software renderer as the fallback
+([GUI_PLAN.md](GUI_PLAN.md) section 6 says which machines get which). It can speed up drawing the
+window, not the colouring in step 9. Try it on the real machines before making it a default.
+
 ## Deferred past the MVP
 
 Windows packaging, GPU rendering, and everything listed

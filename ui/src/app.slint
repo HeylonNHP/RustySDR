@@ -179,8 +179,7 @@ export component MainWindow inherits Window {
     callback choose-speed(int);
     in-out property <bool> tone-on;
     in-out property <float> tone-db;
-    callback tone-toggled(bool);
-    callback tone-moved(float);
+    callback tone-changed(bool, float);
     callback choose-delay(int);
     in-out property <[string]> filter-widths;
     in-out property <int> filter-index: -1;
@@ -505,7 +504,7 @@ export component MainWindow inherits Window {
                         CheckBox {
                             text: "Tone control";
                             checked <=> root.tone-on;
-                            toggled => { root.tone-toggled(self.checked); }
+                            toggled => { root.tone-changed(self.checked, root.tone-db); }
                             changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             Tooltip {
                                 text: @markdown("Raises or lowers the high notes. Each mode keeps its own setting. Unticked, the sound is left exactly as it is.");
@@ -518,7 +517,7 @@ export component MainWindow inherits Window {
                                 maximum: 12;
                                 step: 1;
                                 value <=> root.tone-db;
-                                changed(value) => { root.tone-moved(value); }
+                                changed(value) => { root.tone-changed(root.tone-on, value); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                             Text {

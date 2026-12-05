@@ -321,22 +321,13 @@ impl ViewModel {
         self.vfo().map_or(0.0, |vfo| f32::from(vfo.tone.db()))
     }
 
-    pub(crate) fn set_tone_on(&mut self, on: bool) -> Option<Command> {
-        let db = self.vfo()?.tone.db();
-        let tone = Tone::new(on, db)?;
-        self.for_vfo(|vfo| Command::SetTone { vfo, tone })
-    }
-
-    /// The tone slider moved.
-    pub(crate) fn move_tone(&mut self, db: f32) -> Option<Command> {
-        let current = self.vfo()?.tone;
+    /// The tone control's box or slider changed. Both come from the window, which may be ahead
+    /// of the last state received.
+    pub(crate) fn set_tone(&mut self, on: bool, db: f32) -> Option<Command> {
         let db = db
             .round()
             .clamp(f32::from(Tone::MIN_DB), f32::from(Tone::MAX_DB)) as i8;
-        if db == current.db() {
-            return None;
-        }
-        let tone = Tone::new(current.on, db)?;
+        let tone = Tone::new(on, db)?;
         self.for_vfo(|vfo| Command::SetTone { vfo, tone })
     }
 
@@ -579,10 +570,11 @@ mod tests {
                 tone,
             })
         };
-        assert_eq!(model.set_tone_on(true), set(true, 0));
-        assert_eq!(model.move_tone(6.4), set(false, 6));
-        assert_eq!(model.move_tone(-99.0), set(false, -12));
-        assert_eq!(model.move_tone(0.2), None, "no change");
+        assert_eq!(model.set_tone(true, 0.0), set(true, 0));
+        assert_eq!(model.set_tone(true, 6.4), set(true, 6));
+        // No answer yet: going back is still sent.
+        assert_eq!(model.set_tone(true, 0.0), set(true, 0));
+        assert_eq!(model.set_tone(false, -99.0), set(false, -12));
     }
 
     #[test]

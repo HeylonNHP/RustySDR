@@ -675,13 +675,9 @@ impl Link {
             let link = self.clone();
             move |on| link.act(|model| model.set_muted(on))
         });
-        window.on_tone_toggled({
+        window.on_tone_changed({
             let link = self.clone();
-            move |on| link.act(|model| model.set_tone_on(on))
-        });
-        window.on_tone_moved({
-            let link = self.clone();
-            move |db| link.act(|model| model.move_tone(db))
+            move |on, db| link.act(|model| model.set_tone(on, db))
         });
         window.on_squelch_toggled({
             let link = self.clone();
@@ -1503,17 +1499,21 @@ mod tests {
         window.set_gain_known(true);
         window.set_gain_last(2.0);
         window.set_tone_on(true);
-        let note = used.note("tone on");
+        // One callback for both: the box leaves it unticked, which only the box can do here.
+        let toggled = used.note("tone on");
+        let moved = used.note("tone level");
         let weak = window.as_weak();
-        window.on_tone_toggled(move |_| {
-            note();
-            // Unticking it would take the slider out of reach.
-            if let Some(window) = weak.upgrade() {
-                window.set_tone_on(true);
+        window.on_tone_changed(move |on, _| {
+            if on {
+                moved();
+            } else {
+                toggled();
+                // Unticking it would take the slider out of reach.
+                if let Some(window) = weak.upgrade() {
+                    window.set_tone_on(true);
+                }
             }
         });
-        let note = used.note("tone level");
-        window.on_tone_moved(move |_| note());
         window.set_squelch_on(true);
         window.set_mode_index(0);
         window.set_de_emphasis_index(0);

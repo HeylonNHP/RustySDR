@@ -731,7 +731,7 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
 | | Question | Answer |
 |---|---|---|
 | CF | Which is controlled? | Both the sample rate and the tuner's filter. |
-| CG | Which sample rates? | "Up to 3.2 too" and 0.25: 0.25, 1.024, 1.536, 1.92, 2.048, 2.4, 2.56, 2.88, 3.2 MS/s. A short gap on changing is accepted. |
+| CG | Which sample rates? | "Up to 3.2, and 0.25 too": 0.25, 1.024, 1.536, 1.92, 2.048, 2.4, 2.56, 2.88, 3.2 MS/s. A short gap on changing is accepted. |
 | CH | How is the filter chosen? | Automatic, or one of the tuner's real widths no wider than needed for the rate. The center moves as needed to keep the station inside it. |
 | CI | Saved? | Both. |
 | CJ | Wide FM at 0.25 MS/s, which is too slow for it? | "Still attempt to decode, just within the bounds of the sample rate." |
@@ -767,6 +767,7 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
 - Both are saved when the engine reports them changed, so a refused rate is not saved.
 - The waterfall and averaged spectrum start afresh when the sample rate changes.
 - The lost-samples note is in red in the line under the top bar.
+- At 0.25 MS/s wide FM, the marker is drawn 200 kHz wide although 192 kHz is decoded.
 
 Not yet tried on the radio.
 

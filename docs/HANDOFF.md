@@ -73,7 +73,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 7. GUI | 7a to 7e built; 7e not yet tried | Everything works by keyboard; changes are heard | Yes |
+| 7. GUI | 7a to 7e built, and sample rate and tuner filter controls; 7e and those not yet tried | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.

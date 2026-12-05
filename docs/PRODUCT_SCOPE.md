@@ -78,6 +78,8 @@ The product goal is a broad, useful set of rates comparable to leading desktop r
 | Above 2.56 MS/s through a backend-supported maximum (up to 3.2 MS/s where accepted) | Best effort with a clear warning and visible capture/drop status where the backend exposes it. Never call this universally stable. |
 | Low rates and other exact driver-supported values | Preserve the low-rate range and offer the exact values accepted by the selected backend where it can report them. Do not assume all intermediate rates are valid just because they fall between a minimum and maximum. |
 
+**Built 2026-12-05** (answers CF to CK in [`DSP_ARCH_DECISIONS.md`](./DSP_ARCH_DECISIONS.md#sample-rate-and-tuner-filter-2026-12-05)): 0.25, 1.024, 1.536, 1.92, 2.048, 2.4, 2.56, 2.88 and 3.2 MS/s are offered with no labels or warning beforehand; a note shows while samples are being lost. None of them has been tested for sustained capture on the reference machines.
+
 RF sample rate is the complex-I/Q capture rate and affects the instantaneous spectrum bandwidth. It is **not** the tuner's RF frequency range, the audio output rate (the audio plan targets 48 kHz demodulated audio), narrow-FM channel spacing, or the channel receive-filter width. The latter two remain distinct product/DSP parameters.
 
 ## 4. First-run path: live RF to audible audio

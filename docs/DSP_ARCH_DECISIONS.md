@@ -482,14 +482,16 @@ Code: `engine/src/controller.rs`, `Session::{set_channel, set_gain, set_rtl_agc}
 | Squelch while off | The slider is greyed and keeps its place. It starts at the config's `default_squelch` (-60 dB). | The engine keeps the threshold. |
 | Level | Shown while receiving, whether the squelch is on or not, ten times a second. | BC. |
 | Narrow width | Switching back to narrow FM returns to the last narrow width (12.5 kHz at first). | |
-| Typed width | 1 to 500 kHz, as the protocol allows; a width that cannot be built at the sample rate is refused. | |
+| Typed width | 3 to 500 kHz; a width that cannot be built at the sample rate is refused. | The protocol allows from 1 kHz; see below. |
 | Mode change | The centre moves only if the wider channel no longer fits (BE). A short gap in the sound. De-emphasis is left as it is. | |
 | Switches | RTL automatic gain and the DC checkbox are not saved. | Only the frame rate is saved (7e). |
 | Slider steps by keyboard | Gain one radio step, volume 5%, squelch 1 dB. | |
 | While a change is in flight | The controls keep what the user did until the engine has answered. | Otherwise a dragged slider is pulled back. |
 
-**Known:** in an 8 s test at 2.048 MS/s the sound ran short a few times at widths of 1 and 2 kHz,
-and not at 3 kHz or above. No radio samples were lost. The cause is not investigated.
+**Why 3 kHz:** at 2.048 MS/s the filters hand over audio in bursts of 136 ms at 1 kHz wide, 68 ms
+at 2 kHz and 32 ms at 3 kHz. The sound output starts with 60 ms in reserve (`PREBUFFER_S`), so
+the narrowest two ran short. Counted over 30 minutes at 3, 12.5, 25 and 200 kHz, the amount of
+audio stays within one burst of what it should be: no drift. `--listen --width` still accepts less.
 
 **Not yet checked:** a person using these controls with a radio.
 

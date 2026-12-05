@@ -13,6 +13,9 @@ const MODES: [DemodMode; 2] = [DemodMode::FmWide, DemodMode::FmNarrow];
 const DE_EMPHASES: [DeEmphasis; 3] = [DeEmphasis::Off, DeEmphasis::Us50, DeEmphasis::Us75];
 /// The narrow widths offered; others are typed.
 const WIDTHS: [ChannelWidth; 2] = [ChannelWidth::NARROW_12_5_KHZ, ChannelWidth::NARROW_25_KHZ];
+/// The narrowest width that may be typed. Below it the filter hands over audio in bursts longer
+/// than the sound output holds in reserve, so the sound breaks up.
+const NARROWEST_HZ: u32 = 3_000;
 
 impl ViewModel {
     fn vfo(&self) -> Option<&VfoSettings> {
@@ -84,11 +87,12 @@ impl ViewModel {
             .parse::<f64>()
             .ok()
             .filter(|khz| (0.0..=1e6).contains(khz))
-            .and_then(|khz| ChannelWidth::from_hz((khz * 1e3).round() as u32));
+            .and_then(|khz| ChannelWidth::from_hz((khz * 1e3).round() as u32))
+            .filter(|width| width.hz() >= NARROWEST_HZ);
         let Some(width) = width else {
             self.error = Some(format!(
                 "\u{201c}{text}\u{201d} is not a channel width from {} to {} kHz.",
-                ChannelWidth::MIN_HZ / 1_000,
+                NARROWEST_HZ / 1_000,
                 ChannelWidth::MAX_HZ / 1_000
             ));
             return None;
@@ -278,7 +282,7 @@ mod tests {
         };
         assert_eq!(narrow.choose_width(1), width(25_000));
         assert_eq!(narrow.submit_width(" 8,33 "), width(8_330));
-        for bad in ["", "wide", "0", "0.5", "501", "-8", "inf"] {
+        for bad in ["", "wide", "0", "0.5", "2.9", "501", "-8", "inf"] {
             assert_eq!(narrow.submit_width(bad), None, "{bad}");
             assert!(narrow.error().contains("channel width"), "{bad}");
         }

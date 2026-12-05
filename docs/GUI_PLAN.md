@@ -909,9 +909,10 @@ for the waterfall, which is the most graphically intensive part.
 **femtovg on OpenGL ES 2.0 is the low-GPU-barrier path:**
 - **Modern desktop:** femtovg via GLES 2.0 (or the `renderer-femtovg-wgpu` path for Metal/Vulkan/DX12
   if desired). GPU handles the rendering; the waterfall is smooth.
-- **Linux 2010 Core i (Ironlake):** software renderer; femtovg untested, deferred.
-- **Linux old Intel (Sandy/Ivy Bridge):** femtovg via Mesa GLES. The Mesa `i915` gallium driver
-  provides GLES 2.0 on Sandy/Ivy Bridge — this is the plausible fast GPU path on Linux old Intel. The
+- **Linux 2010 Core i (Ironlake):** software renderer; femtovg untested, deferred. The hardware
+  does offer what it asks for ([§6.7](#67-gpu-research-2026-12-05)).
+- **Linux old Intel (Sandy/Ivy Bridge):** femtovg via Mesa GLES (the `crocus` driver, per
+  [§6.7](#67-gpu-research-2026-12-05)) — this is the plausible fast GPU path on Linux old Intel. The
   bar is meaningfully lower than wgpu's GL 3.3 requirement.
 - **Pi 4/5:** femtovg via Mesa `vc4`/`v3d` GLES — the Pi's natural GPU path. No wgpu-limits bugs.
   This is the smooth path for the waterfall on Pi 4/5.
@@ -941,6 +942,8 @@ On 2010 Core i (Ironlake) no Windows 10 Intel driver was found, so plan on the s
 
 The app should detect GPU capabilities at startup and choose the backend automatically. Do not require
 the user to configure this manually.
+
+**Not built, and not automatic in `slint` on Linux:** see [§6.7](#67-gpu-research-2026-12-05).
 
 **Proposed detection logic (to document + implement):**
 
@@ -997,6 +1000,58 @@ slint supports Wayland and X11 on Linux (via winit). For a kiosk/fullscreen SDR 
 render directly to a display via DRM-KMS (e.g., a Pi with a display and no windowing system), that is
 a separate, later concern. slint's embedded platform abstraction may support it, but it is out of scope
 for the first version. Note it as a future concern only.
+
+### 6.7 GPU research (2026-12-05)
+
+Asked for by the user. Nothing here has been built or run. "Read" means read in `slint` 1.19.1's
+source or a primary page by a research agent; "reported" means a search summary or a user's report;
+"judgement" is ours.
+
+**The 2010 laptop's graphics** (the user's `glxinfo`; this is the firm evidence): Intel Ironlake,
+Mesa 25.2.8, accelerated, OpenGL 2.1 and OpenGL ES 2.0, GLSL ES 1.00.
+
+**Renderers** (read):
+
+- `renderer-femtovg` asks for OpenGL ES 2.0 and uses version 100 shaders, which that laptop
+  offers. It is the one candidate.
+- `renderer-femtovg-wgpu` in practice needs Vulkan on Linux (judgement), which Ironlake lacks.
+- `renderer-skia` is heavier to build; without a prebuilt binary it needs LLVM.
+
+**What would catch us out** (read unless marked):
+
+- Compiling femtovg in beside the software renderer makes femtovg the default everywhere. Software
+  would have to be chosen in code until femtovg has been measured.
+- On Linux there is no fallback if the OpenGL context cannot be made: the event loop ends with an
+  error, and some driver faults panic. Falling back means probing first or relaunching with
+  `winit-software` (judgement).
+- Mesa can silently draw in software (`llvmpipe`); `slint` does not check. We would have to read
+  `GL_RENDERER` and switch away. Reported once on Ironlake after a Mesa update:
+  [Launchpad 2120238](https://bugs.launchpad.net/ubuntu/+source/mesa/+bug/2120238).
+- femtovg makes a new texture for every changed `from_rgb8` image, so switching renderer alone
+  would upload both pictures whole, 30 times a second.
+- Images larger than the GPU's texture limit draw black
+  ([slint 11785](https://github.com/slint-ui/slint/issues/11785)). The limit is reported as 4096 on
+  the Pi; our pictures are already capped at 4096 pixels a side.
+- `--measure` prints "slint software" as fixed text.
+
+**Design for real GPU drawing** (judgement, following what SDRangel and CubicSDR do):
+
+1. Keep one waterfall texture of 8-bit levels (`LUMINANCE`) and upload only the new row with
+   `glTexSubImage2D`; draw it as two quads split at the newest row.
+2. Apply floor, range and colour map in the fragment shader with a 256-entry colour texture.
+3. Reduce bins to pixels on the processor by taking the maximum, so narrow peaks survive.
+4. Draw into a texture of our own and show it in `slint` with `BorrowedOpenGLTexture`, saving and
+   restoring the OpenGL state. Text, axes and the marker stay in `slint`.
+5. Keep the present drawing for the software renderer, which has no hook for any of this.
+
+**Windows on Ironlake:** no Windows 10 graphics driver from Intel was found, and Microsoft's OpenGL
+compatibility pack needs DirectX 12. ANGLE might work (judgement, untested). Plan on software.
+
+Sources: [slint 1.19.1](https://github.com/slint-ui/slint/tree/v1.19.1),
+[its OpenGL texture example](https://github.com/slint-ui/slint/tree/v1.19.1/examples/opengl_texture),
+[SDRangel](https://github.com/f4exb/sdrangel),
+[CubicSDR](https://github.com/cjcliffe/CubicSDR),
+[Mesa's V3D page](https://docs.mesa3d.org/drivers/v3d.html).
 
 ---
 

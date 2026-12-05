@@ -16,7 +16,7 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 |---|---|
 | 7a window, device picker, Start/Stop, errors | Built. Tried by the user: "looks and runs fine". |
 | 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
-| 7c mode, gain, volume, squelch | Built. **Not yet tried by the user.** |
+| 7c mode, gain, volume, squelch | Built and tried. The choppy gain slider is fixed (BO); **the fix is not yet tried.** |
 | 7d spectrum and waterfall | Not started |
 | 7e settings panel | Not started |
 
@@ -28,12 +28,8 @@ Decision BA: stop after each part for the user to try it. Do not start 7d before
 cargo run --release -- --tune 102.3
 ```
 
-- Change mode, width and de-emphasis while listening. Is the short gap acceptable?
-- Switch automatic gain off and move the gain slider; try both other switches.
-- Volume and Mute.
-- Watch the signal level on a station and on an empty frequency, then set the squelch between.
-  Do this with a fixed gain.
-- Use only the keyboard.
+With automatic gain off, drag the gain slider slowly and then flick it. Is the sound still
+choppy, and does it settle where it was let go?
 
 ## How the pieces fit
 
@@ -157,7 +153,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BO onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BQ onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

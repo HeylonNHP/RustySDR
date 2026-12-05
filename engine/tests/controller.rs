@@ -63,7 +63,13 @@ struct GainSeen {
     gain: Option<Gain>,
     tuner_agc: bool,
     rtl_agc: bool,
+    /// How many times a gain step and the automatic gain were written.
+    gain_writes: u32,
+    agc_writes: u32,
 }
+
+/// A gain the fake radio refuses.
+const REFUSED_TENTHS: i32 = 999;
 
 /// Records where the radio is tuned, and refuses frequencies above its limit.
 #[derive(Debug)]
@@ -93,11 +99,21 @@ impl Radio for Watched {
         self.inner.set_sample_rate(rate)
     }
     fn set_gain(&mut self, gain: Gain) -> Result<(), DeviceError> {
-        self.gain.lock().expect("gain").gain = Some(gain);
+        if gain.tenths_db() == REFUSED_TENTHS {
+            return Err(DeviceError::Control {
+                operation: "set gain",
+                code: -1,
+            });
+        }
+        let mut seen = self.gain.lock().expect("gain");
+        seen.gain = Some(gain);
+        seen.gain_writes += 1;
         Ok(())
     }
     fn set_tuner_agc(&mut self, on: bool) -> Result<(), DeviceError> {
-        self.gain.lock().expect("gain").tuner_agc = on;
+        let mut seen = self.gain.lock().expect("gain");
+        seen.tuner_agc = on;
+        seen.agc_writes += 1;
         Ok(())
     }
     fn set_rtl_agc(&mut self, on: bool) -> Result<(), DeviceError> {
@@ -751,5 +767,64 @@ fn mode_and_width_change_live_and_the_narrow_width_is_remembered() {
         assert!(state.running);
         assert!(width(&state) == extreme || error.is_some());
     }
+    harness.quit();
+}
+
+#[test]
+fn a_dragged_gain_slider_writes_only_the_newest_steps() {
+    let plan = Plan {
+        radios: 1,
+        gains: (0..=29).map(|n| gain(n * 17)).collect(),
+        ..Plan::default()
+    };
+    let seen = Arc::clone(&plan.gain);
+    let now = move || *seen.lock().expect("gain");
+    let harness = Harness::start(plan);
+    harness.next();
+    harness.next_state();
+    harness.send(Command::SetTunerAgc(false));
+    harness.next_state();
+    harness.send(Command::Start);
+    harness.next_state();
+    let before = now();
+
+    // A quick drag: every step twice over, as pointer movements repeat them.
+    let started = Instant::now();
+    for n in 0..60 {
+        harness.send(Command::SetGain(gain(n / 2 * 17)));
+    }
+    for _ in 0..60 {
+        harness.next_state();
+    }
+    let last = gain(29 * 17);
+    while now().gain != Some(last) {
+        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", now());
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // One at once, then one for each tenth of a second that went by.
+    let writes = now().gain_writes - before.gain_writes;
+    let allowed = 2 + started.elapsed().as_millis() / 100;
+    assert!(u128::from(writes) <= allowed, "{writes} writes");
+    assert_eq!(now().agc_writes, before.agc_writes, "left manual");
+
+    // The same step again is not written.
+    std::thread::sleep(Duration::from_millis(150));
+    let before = now();
+    harness.send(Command::SetGain(last));
+    harness.next_state();
+    assert_eq!(now(), before);
+
+    // A refused step leaves the one the radio has, and says so.
+    harness.send(Command::SetGain(gain(REFUSED_TENTHS)));
+    // The write may have been held back, so the refusal can follow the first answer.
+    let state = loop {
+        let (state, error) = harness.next_state();
+        if let Some(error) = error {
+            assert!(error.contains("change the gain"), "{error}");
+            break state;
+        }
+    };
+    assert_eq!(state.device.gain, last);
+    assert_eq!(now().gain, Some(last));
     harness.quit();
 }

@@ -493,7 +493,17 @@ at 2 kHz and 32 ms at 3 kHz. The sound output starts with 60 ms in reserve (`PRE
 the narrowest two ran short. Counted over 30 minutes at 3, 12.5, 25 and 200 kHz, the amount of
 audio stays within one burst of what it should be: no drift. `--listen --width` still accepts less.
 
-**Not yet checked:** a person using these controls with a radio.
+**Tried** by the user with a NESDR SMArt v5 (2026-12-05): dragging the gain slider made the sound
+choppy, as every position passed was written to the radio. See BO and BP.
+
+| | Question | Answer |
+|---|---|---|
+| BO | When does the radio change gain while the slider is dragged? | It follows the drag, but only the newest position is written, at most about ten times a second. |
+| BP | The volume and squelch sliders too? | No. They stay instant. |
+
+As built: the controller keeps the newest gain and writes it at most every 100 ms. A step the
+radio already has is not written. While the gain stays manual only the step is written; before,
+each change first put the previous step back.
 
 ## Front-end corrections (2026-12-02)
 

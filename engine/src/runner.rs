@@ -143,9 +143,10 @@ fn allow_unsupported(result: Result<(), DeviceError>) -> Result<(), DeviceError>
 /// control (a recording, a synthetic station) is not an error.
 fn apply_gain(radio: &mut dyn Radio, gain: Option<Gain>) -> Result<(), DeviceError> {
     match gain {
+        // The step first: leaving automatic gain then goes straight to it.
         Some(gain) => {
-            allow_unsupported(radio.set_tuner_agc(false))?;
-            allow_unsupported(radio.set_gain(gain))
+            allow_unsupported(radio.set_gain(gain))?;
+            allow_unsupported(radio.set_tuner_agc(false))
         },
         None => allow_unsupported(radio.set_tuner_agc(true)),
     }
@@ -375,7 +376,13 @@ impl Session {
     ///
     /// Returns a [`RunnerError`] if the radio rejects it.
     pub fn set_gain(&mut self, gain: Option<Gain>) -> Result<(), RunnerError> {
-        apply_gain(self.radio.as_mut(), gain)?;
+        match (self.settings.gain, gain) {
+            (old, new) if old == new => {},
+            // Already manual: only the new step is written. Switching the automatic gain off
+            // again would put the old step back for a moment.
+            (Some(_), Some(new)) => allow_unsupported(self.radio.set_gain(new))?,
+            _ => apply_gain(self.radio.as_mut(), gain)?,
+        }
         self.settings.gain = gain;
         Ok(())
     }

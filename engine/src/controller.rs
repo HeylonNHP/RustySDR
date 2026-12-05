@@ -23,6 +23,10 @@ use crate::tuning::{self, Tuning};
 /// How often the thread looks at a running session when no command arrives.
 const POLL: Duration = Duration::from_millis(100);
 
+/// The least time between two gain steps written to the radio (answer BO). A dragged slider asks
+/// for far more than that; only the newest is written.
+const GAIN_INTERVAL: Duration = Duration::from_millis(100);
+
 /// The hardware the controller drives.
 pub trait Backend {
     /// The radios attached now.
@@ -98,6 +102,8 @@ pub fn spawn<B: Backend>(
                 tuner_agc: listen.gain.is_none(),
                 manual_gain: listen.gain,
                 gain_steps: Vec::new(),
+                gain_waiting: false,
+                gain_written: None,
                 narrow_width: match listen.mode {
                     DemodMode::FmNarrow => listen.width,
                     DemodMode::FmWide => ChannelWidth::NARROW_12_5_KHZ,
@@ -137,6 +143,10 @@ struct Controller<B> {
     manual_gain: Option<Gain>,
     /// The steps of the radio last started, empty before that.
     gain_steps: Vec<Gain>,
+    /// Whether `manual_gain` has yet to be written to the running radio, and when a step was
+    /// last written.
+    gain_waiting: bool,
+    gain_written: Option<Instant>,
     /// The narrow FM width to come back to after wide FM.
     narrow_width: ChannelWidth,
 }
@@ -148,11 +158,16 @@ impl<B: Backend> Controller<B> {
         // without a pause, and that is when the level is wanted most.
         let mut next_watch = Instant::now() + POLL;
         loop {
-            match commands.recv_deadline(next_watch) {
+            let wake = match self.gain_written {
+                Some(written) if self.gain_waiting => next_watch.min(written + GAIN_INTERVAL),
+                _ => next_watch,
+            };
+            match commands.recv_deadline(wake) {
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                 Ok(command) => self.handle(command),
                 Err(RecvTimeoutError::Timeout) => {},
             }
+            self.write_waiting_gain();
             if Instant::now() >= next_watch {
                 self.watch();
                 next_watch = Instant::now() + POLL;
@@ -209,7 +224,12 @@ impl<B: Backend> Controller<B> {
                 Some(center) => self.move_center(center),
                 None => self.refuse_tuning(),
             },
-            Command::SetGain(gain) => self.set_gain(self.tuner_agc, Some(gain)),
+            Command::SetGain(gain) => {
+                self.manual_gain = Some(gain);
+                self.gain_waiting = self.running.is_some() && !self.tuner_agc;
+                self.write_waiting_gain();
+                self.send_state();
+            },
             Command::SetTunerAgc(on) => self.set_gain(on, self.manual_gain),
             Command::SetRtlAgc(on) => self.set_rtl_agc(on),
             Command::SetDcBlock(on) => {
@@ -284,8 +304,34 @@ impl<B: Backend> Controller<B> {
         }
     }
 
-    /// Change the tuner gain. If the radio refuses, the old setting stands.
+    /// Write the newest gain asked for, unless one was written too recently; the loop comes back
+    /// for it then. If the radio refuses, what it has stands.
+    fn write_waiting_gain(&mut self) {
+        if !self.gain_waiting
+            || self
+                .gain_written
+                .is_some_and(|written| written.elapsed() < GAIN_INTERVAL)
+        {
+            return;
+        }
+        self.gain_waiting = false;
+        let Some(running) = &mut self.running else {
+            return;
+        };
+        let result = running.session.set_gain(self.manual_gain);
+        self.gain_written = Some(Instant::now());
+        if let Err(error) = result {
+            tracing::warn!(event = "gain_failed", %error);
+            self.manual_gain = running.session.settings().gain;
+            self.report("The radio would not change the gain.".to_owned());
+            self.send_state();
+        }
+    }
+
+    /// Switch the tuner's automatic gain on or off. If the radio refuses, the old setting stands.
     fn set_gain(&mut self, tuner_agc: bool, manual: Option<Gain>) {
+        // This writes the newest step itself.
+        self.gain_waiting = false;
         let manual = manual.or_else(|| middle(&self.gain_steps));
         if let Some(running) = &mut self.running
             && let Err(error) = running
@@ -529,6 +575,8 @@ impl<B: Backend> Controller<B> {
 
     /// Stop whatever is running. Returns whether a fault was reported while doing so.
     fn stop(&mut self) -> bool {
+        // Start applies the newest gain.
+        self.gain_waiting = false;
         let Some(Running { sound, session, .. }) = self.running.take() else {
             return false;
         };

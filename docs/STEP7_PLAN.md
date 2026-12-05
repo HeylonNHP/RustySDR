@@ -16,20 +16,9 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 |---|---|
 | 7a window, device picker, Start/Stop, errors | Built. Tried by the user: "looks and runs fine". |
 | 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
-| 7c mode, gain, volume, squelch | Built and tried. The choppy gain slider is fixed (BO); **the fix is not yet tried.** |
-| 7d spectrum and waterfall | Not started |
+| 7c mode, gain, volume, squelch | Built and tried. The gain slider was fixed (BO) and now works well. |
+| 7d spectrum and waterfall | Being built; its questions are answered (BQ to BT) |
 | 7e settings panel | Not started |
-
-## First: get the user's result for 7c
-
-Decision BA: stop after each part for the user to try it. Do not start 7d before asking how 7c went.
-
-```bash
-cargo run --release -- --tune 102.3
-```
-
-With automatic gain off, drag the gain slider slowly and then flick it. Is the sound still
-choppy, and does it settle where it was let go?
 
 ## How the pieces fit
 
@@ -107,13 +96,7 @@ the MVP. `PRODUCT_SCOPE.md` A2 asks for at least 5 updates a second without a fr
   continuous), `color_map`, `fft_height`, `zoom_model`, `peak_hold`, and `[ui] show_waterfall`.
 - Update `GUI_PLAN.md` if the drawing differs from its section 8.
 
-### Ask before 7d
-
-1. After the centre moves, shift the old waterfall rows to keep signals lined up (suggested), clear
-   them, or leave them as they are?
-2. Brightness and range: follow the noise floor automatically (suggested), or two sliders?
-3. Should the scroll wheel over the spectrum tune the station (left open by answer BH)?
-4. Colours: one fixed dark-blue-to-yellow map first (suggested), or a choice?
+The questions for this part are answered: BQ to BT in `DSP_ARCH_DECISIONS.md`.
 
 ## 7e: settings panel
 
@@ -153,7 +136,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BQ onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BU onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

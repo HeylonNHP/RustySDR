@@ -505,6 +505,17 @@ As built: the controller keeps the newest gain and writes it at most every 100 m
 radio already has is not written. While the gain stays manual only the step is written; before,
 each change first put the previous step back.
 
+The user then reported the slider working well, and 7c is taken as done.
+
+## Step 7d decisions (2026-12-05)
+
+| | Question | Answer |
+|---|---|---|
+| BQ | The centre moves. What happens to the old waterfall rows? | They are left as they are. |
+| BR | Brightness and range? | A checkbox for automatic, which follows the noise floor. With it off, sliders set them. |
+| BS | Does the scroll wheel over the spectrum and waterfall tune the station? | Yes, by the chosen step. |
+| BT | Waterfall colours? | A choice of colour maps. |
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

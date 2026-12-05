@@ -5,6 +5,7 @@ use thiserror::Error;
 
 use crate::dsp::DspError;
 
+mod am;
 pub mod chain;
 mod fm;
 pub mod squelch;
@@ -42,11 +43,12 @@ pub enum DemodError {
 /// The peak frequency swing a full-scale audio signal makes, in hertz.
 ///
 /// Wide FM is the broadcast standard, 75 kHz. Narrow FM is a fifth of the channel width, so a
-/// 12.5 kHz channel swings 2.5 kHz and a 25 kHz channel 5 kHz.
-pub fn peak_deviation_hz(mode: DemodMode, width: ChannelWidth) -> f64 {
+/// 12.5 kHz channel swings 2.5 kHz and a 25 kHz channel 5 kHz. `None` for modes that are not FM.
+pub fn peak_deviation_hz(mode: DemodMode, width: ChannelWidth) -> Option<f64> {
     match mode {
-        DemodMode::FmWide => WIDE_DEVIATION_HZ,
-        DemodMode::FmNarrow => f64::from(width.hz()) / 5.0,
+        DemodMode::FmWide => Some(WIDE_DEVIATION_HZ),
+        DemodMode::FmNarrow => Some(f64::from(width.hz()) / 5.0),
+        DemodMode::Am => None,
     }
 }
 
@@ -192,17 +194,20 @@ mod tests {
     fn deviation_follows_the_mode_and_a_fifth_of_the_narrow_width() {
         assert_eq!(
             peak_deviation_hz(DemodMode::FmWide, ChannelWidth::WIDE_200_KHZ),
-            75_000.0
+            Some(75_000.0)
         );
         assert_eq!(
             peak_deviation_hz(DemodMode::FmNarrow, ChannelWidth::NARROW_12_5_KHZ),
-            2_500.0
+            Some(2_500.0)
         );
         assert_eq!(
             peak_deviation_hz(DemodMode::FmNarrow, ChannelWidth::NARROW_25_KHZ),
-            5_000.0
+            Some(5_000.0)
         );
         let custom = ChannelWidth::from_hz(20_000).expect("width");
-        assert_eq!(peak_deviation_hz(DemodMode::FmNarrow, custom), 4_000.0);
+        assert_eq!(
+            peak_deviation_hz(DemodMode::FmNarrow, custom),
+            Some(4_000.0)
+        );
     }
 }

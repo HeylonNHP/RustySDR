@@ -14,7 +14,7 @@ use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
 use ui::Saved;
 
-use crate::listen::{de_emphasis_name, mode_name};
+use crate::listen::{am_detector_name, de_emphasis_name, mode_name};
 
 /// How long without a change before writing.
 const QUIET: Duration = Duration::from_millis(500);
@@ -95,6 +95,8 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
             // What the newer one does not know is not forgotten.
             if let (Setting::Session(old), Setting::Session(new)) = (&*old, &mut new) {
                 new.narrow_width_hz = new.narrow_width_hz.or(old.narrow_width_hz);
+                new.am_width_hz = new.am_width_hz.or(old.am_width_hz);
+                new.am_detector = new.am_detector.take().or_else(|| old.am_detector.clone());
                 new.gain_db = new.gain_db.or(old.gain_db);
             }
             *old = new;
@@ -137,6 +139,8 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         center_hz: Some(device.center.hz()),
         mode: Some(mode_name(vfo.mode).to_owned()),
         narrow_width_hz: (vfo.mode == DemodMode::FmNarrow).then(|| vfo.channel_width.hz()),
+        am_width_hz: (vfo.mode == DemodMode::Am).then(|| vfo.channel_width.hz()),
+        am_detector: Some(am_detector_name(vfo.am_detector).to_owned()),
         de_emphasis: Some(de_emphasis_name(vfo.de_emphasis).to_owned()),
         gain_db: device.gain.map(|gain| (gain.db() * 10.0).round() / 10.0),
         tuner_agc: Some(device.tuner_agc),
@@ -189,6 +193,8 @@ mod tests {
     fn what_a_newer_state_does_not_know_is_not_forgotten() {
         let narrow = SessionConfig {
             narrow_width_hz: Some(25_000),
+            am_width_hz: Some(8_000),
+            am_detector: Some("sync_upper".into()),
             gain_db: Some(28.0),
             ..SessionConfig::default()
         };
@@ -200,6 +206,8 @@ mod tests {
         keep(&mut waiting, Setting::Session(Box::new(wide)));
         let expected = SessionConfig {
             narrow_width_hz: Some(25_000),
+            am_width_hz: Some(8_000),
+            am_detector: Some("sync_upper".into()),
             gain_db: Some(28.0),
             volume: Some(0.5),
             ..SessionConfig::default()

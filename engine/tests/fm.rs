@@ -54,7 +54,7 @@ impl Case {
         Self {
             mode: DemodMode::FmNarrow,
             width,
-            deviation_hz: peak_deviation_hz(DemodMode::FmNarrow, width) as f32,
+            deviation_hz: peak_deviation_hz(DemodMode::FmNarrow, width).expect("FM") as f32,
             ..Self::wide(rate_hz)
         }
     }

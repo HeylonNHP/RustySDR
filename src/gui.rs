@@ -7,7 +7,7 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
 use engine::controller::Sound;
-use engine::controller::{AudioSink, Backend, Defaults};
+use engine::controller::{AudioSink, Backend, Defaults, Widths};
 use engine::device::{self, DeviceError, OpenRadio};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
@@ -18,7 +18,8 @@ use messages::{
 use settings::Config;
 
 use crate::listen::{
-    de_emphasis_from_config, frequency_from_mhz, mode_from_config, spectrum_options,
+    am_detector_from_config, de_emphasis_from_config, frequency_from_mhz, mode_from_config,
+    spectrum_options,
 };
 use crate::logging::Toggle;
 use crate::measure::{Opened, Receiver};
@@ -163,16 +164,26 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
     let mode = restored("mode", session.mode.as_deref(), mode_from_config)
         .or_else(|| mode_from_config(&config.demod.default_mode))
         .unwrap_or(DemodMode::FmWide);
-    let narrow_width = restored(
-        "narrow_width_hz",
-        session.narrow_width_hz,
-        ChannelWidth::from_hz,
+    let mut widths = Widths::default();
+    for (mode, key, saved) in [
+        (
+            DemodMode::FmNarrow,
+            "narrow_width_hz",
+            session.narrow_width_hz,
+        ),
+        (DemodMode::Am, "am_width_hz", session.am_width_hz),
+    ] {
+        if let Some(width) = restored(key, saved, ChannelWidth::from_hz) {
+            widths.remember(mode, width);
+        }
+    }
+    let width = widths.of(mode);
+    let am_detector = restored(
+        "am_detector",
+        session.am_detector.as_deref(),
+        am_detector_from_config,
     )
-    .unwrap_or(ChannelWidth::NARROW_12_5_KHZ);
-    let width = match mode {
-        DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
-        DemodMode::FmNarrow => narrow_width,
-    };
+    .unwrap_or_default();
     let sample_rate = SampleRate::from_hz(config.device.sample_rate.round() as u32)
         .context("the config's sample rate")?;
     // 0, or nonsense below it, is automatic.
@@ -238,6 +249,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             mode,
             width,
             de_emphasis,
+            am_detector,
             squelch: session.squelch_on.unwrap_or(false).then_some(threshold),
             dc_block: session.dc_block.unwrap_or(config.device.dc_block),
             gain: None,
@@ -248,7 +260,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         },
         tuner_agc: session.tuner_agc.unwrap_or(true),
         manual_gain,
-        narrow_width,
+        widths,
         volume,
         muted: session.muted.unwrap_or(false),
         squelch_threshold: threshold,
@@ -376,6 +388,8 @@ mod tests {
             center_hz: Some(101_300_000),
             mode: Some("fm_n".into()),
             narrow_width_hz: Some(25_000),
+            am_width_hz: Some(8_000),
+            am_detector: Some("sync_upper".into()),
             gain_db: Some(28.0),
             tuner_agc: Some(true),
             squelch_on: Some(true),

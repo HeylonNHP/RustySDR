@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 
 use messages::{
-    CaptureDelay, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate,
-    SpectrumFrame, Squelch, TunerBandwidth,
+    AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, FrameRate,
+    Frequency, Gain, SampleRate, SpectrumFrame, Squelch, TunerBandwidth,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -101,6 +101,8 @@ pub struct ListenSettings {
     pub mode: DemodMode,
     pub width: ChannelWidth,
     pub de_emphasis: DeEmphasis,
+    /// Used while the mode is AM.
+    pub am_detector: AmDetector,
     pub squelch: Option<Squelch>,
     /// Remove the receiver's DC spike before anything else sees the samples.
     pub dc_block: bool,
@@ -153,6 +155,8 @@ pub struct Status {
     pub captured: u64,
     /// The channel's power in dB below full scale, once measured.
     pub level_db: Option<f32>,
+    /// With synchronous AM only.
+    pub carrier: Option<CarrierLock>,
     /// Whether the squelch is passing audio. Always true with the squelch off.
     pub squelch_open: bool,
     /// Whether the capture thread is still delivering samples.
@@ -288,6 +292,7 @@ impl Session {
                 mode: settings.mode,
                 width: settings.width,
                 de_emphasis: settings.de_emphasis,
+                am_detector: settings.am_detector,
                 squelch: settings.squelch,
                 output_rate_hz: settings.output_rate_hz,
                 offset_hz,
@@ -387,6 +392,7 @@ impl Session {
             worker: stats,
             spectrum: self.spectrum.as_ref().map(|(worker, _)| worker.stats()),
             level_db: worker.and_then(DemodWorker::channel_level_db),
+            carrier: worker.and_then(DemodWorker::carrier_lock),
             squelch_open: worker.is_some_and(DemodWorker::squelch_open),
             capture_running: self.capture_running.load(Ordering::Relaxed),
             captured: self.captured.load(Ordering::Relaxed),
@@ -478,6 +484,22 @@ impl Session {
         self.settings.mode = mode;
         self.settings.width = width;
         self.settings.center = Some(center);
+        Ok(())
+    }
+
+    /// Change how AM is detected. The audio has a short gap.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the demodulator cannot be rebuilt.
+    pub fn set_am_detector(&mut self, detector: AmDetector) -> Result<(), RunnerError> {
+        if let Some(worker) = &mut self.worker {
+            worker.reconfigure(DemodSettings {
+                am_detector: detector,
+                ..worker.settings()
+            })?;
+        }
+        self.settings.am_detector = detector;
         Ok(())
     }
 
@@ -596,6 +618,7 @@ impl Session {
             worker,
             spectrum,
             level_db,
+            carrier: None,
             squelch_open: false,
             captured: self.captured.load(Ordering::Relaxed),
             capture_running: false,

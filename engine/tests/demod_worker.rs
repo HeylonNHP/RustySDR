@@ -34,6 +34,7 @@ fn settings() -> DemodSettings {
         mode: DemodMode::FmNarrow,
         width: ChannelWidth::NARROW_25_KHZ,
         de_emphasis: DeEmphasis::Off,
+        am_detector: messages::AmDetector::Envelope,
         squelch: None,
         output_rate_hz: 48_000,
         offset_hz: OFFSET_HZ,

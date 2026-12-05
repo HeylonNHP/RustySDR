@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use crate::domain::{
-    CaptureDelay, ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain,
-    SampleRate, Squelch, TunerBandwidth, VfoId, Volume,
+    AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, DeviceId,
+    FrameRate, Frequency, Gain, SampleRate, Squelch, TunerBandwidth, VfoId, Volume,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -30,6 +30,8 @@ pub struct VfoSettings {
     pub frequency: Frequency,
     pub mode: DemodMode,
     pub channel_width: ChannelWidth,
+    /// Used while the mode is AM.
+    pub am_detector: AmDetector,
     pub de_emphasis: DeEmphasis,
     /// `None` is off: the audio is never muted for a weak signal.
     pub squelch: Option<Squelch>,
@@ -110,6 +112,10 @@ pub enum Command {
         vfo: VfoId,
         width: ChannelWidth,
     },
+    SetAmDetector {
+        vfo: VfoId,
+        detector: AmDetector,
+    },
     SetDeEmphasis {
         vfo: VfoId,
         de_emphasis: DeEmphasis,
@@ -173,6 +179,8 @@ pub enum Event {
     Level {
         db: f32,
         squelch_open: bool,
+        /// With synchronous AM only.
+        carrier: Option<CarrierLock>,
     },
     /// The widths the opened radio's tuner filter can be set to, narrowest first.
     TunerFilters(Vec<TunerBandwidth>),
@@ -197,6 +205,7 @@ mod tests {
                 frequency,
                 mode: DemodMode::FmWide,
                 channel_width: ChannelWidth::WIDE_200_KHZ,
+                am_detector: AmDetector::Envelope,
                 de_emphasis: DeEmphasis::Us50,
                 squelch: None,
                 squelch_threshold: Squelch::from_db(-60.0).unwrap(),

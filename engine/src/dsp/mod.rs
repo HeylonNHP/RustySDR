@@ -11,6 +11,7 @@ pub mod design;
 pub mod fir;
 pub mod mixer;
 pub mod resample;
+pub mod sideband;
 
 #[cfg(test)]
 pub(crate) mod test_util;

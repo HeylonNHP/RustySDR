@@ -119,13 +119,18 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
 
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 13] = [
+    let values: [(&str, Option<Value>); 15] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
         (
             "narrow_width_hz",
             session.narrow_width_hz.map(|w| hz(w.into())),
+        ),
+        ("am_width_hz", session.am_width_hz.map(|w| hz(w.into()))),
+        (
+            "am_detector",
+            session.am_detector.as_deref().map(Value::from),
         ),
         (
             "de_emphasis",

@@ -45,9 +45,23 @@ impl OverlapAdd {
     ///
     /// Panics if `taps` is empty.
     pub fn new(taps: &[f32]) -> Self {
+        Self::with_block_limit(taps, usize::MAX)
+    }
+
+    /// As [`OverlapAdd::new`], holding back no more than `most_block` samples where a shorter
+    /// transform can do that and still be twice the filter. A long block makes the audio arrive
+    /// in bursts, which the sound output only rides out up to a point.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `taps` is empty.
+    pub fn with_block_limit(taps: &[f32], most_block: usize) -> Self {
         assert!(!taps.is_empty(), "a filter needs taps");
         // A transform at least four times the filter, so most of each transform is new signal.
-        let fft_len = (taps.len() * 4).next_power_of_two().max(64);
+        let mut fft_len = (taps.len() * 4).next_power_of_two().max(64);
+        while fft_len - (taps.len() - 1) > most_block && fft_len / 2 >= taps.len() * 2 {
+            fft_len /= 2;
+        }
         let mut planner = FftPlanner::<f32>::new();
         let forward = planner.plan_fft_forward(fft_len);
         let inverse = planner.plan_fft_inverse(fft_len);

@@ -2,7 +2,8 @@
 //! without a window.
 
 use messages::{
-    Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, StateSnapshot, TunerBandwidth,
+    CarrierLock, Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, StateSnapshot,
+    TunerBandwidth,
 };
 
 mod controls;
@@ -14,6 +15,7 @@ pub(crate) const STEPS_HZ: [i64; 8] = [
 ];
 const NARROW_STEP: usize = 3; // 12.5 kHz
 const WIDE_STEP: usize = 6; // 100 kHz
+const AM_STEP: usize = 4; // 25 kHz, the airband's channels
 
 /// How far the scroll wheel moves for one notch, in the toolkit's logical pixels. A trackpad
 /// sends many smaller amounts, which are added up.
@@ -43,6 +45,8 @@ pub(crate) struct ViewModel {
     frame_rate: Option<u32>,
     /// The channel level and whether the squelch is passing audio, while receiving.
     level: Option<(f32, bool)>,
+    /// The synchronous AM detector's carrier, while there is one.
+    carrier: Option<CarrierLock>,
     /// Scrolling not yet amounting to a notch, and over which box.
     scrolled: Option<(Target, f32)>,
 }
@@ -55,13 +59,21 @@ impl ViewModel {
             Event::State(state) => {
                 if !state.running {
                     self.level = None;
+                    self.carrier = None;
                     self.losing = false;
                 }
                 self.frame_rate = Some(state.frame_rate.per_second());
                 self.state = Some(state);
             },
             Event::GainSteps(steps) => self.gain_steps = steps,
-            Event::Level { db, squelch_open } => self.level = Some((db, squelch_open)),
+            Event::Level {
+                db,
+                squelch_open,
+                carrier,
+            } => {
+                self.level = Some((db, squelch_open));
+                self.carrier = carrier;
+            },
             Event::Error(message) => self.error = Some(message),
             Event::TunerFilters(filters) => self.filters = filters,
             Event::Losing(losing) => self.losing = losing,
@@ -165,8 +177,12 @@ impl ViewModel {
     pub(crate) fn step_index(&self) -> usize {
         self.chosen_step.unwrap_or_else(|| {
             match self.state.as_ref().and_then(StateSnapshot::active) {
-                Some(vfo) if vfo.settings.mode == DemodMode::FmNarrow => NARROW_STEP,
-                _ => WIDE_STEP,
+                Some(vfo) => match vfo.settings.mode {
+                    DemodMode::FmWide => WIDE_STEP,
+                    DemodMode::FmNarrow => NARROW_STEP,
+                    DemodMode::Am => AM_STEP,
+                },
+                None => WIDE_STEP,
             }
         })
     }
@@ -321,6 +337,7 @@ pub(crate) mod tests {
                     frequency,
                     mode: DemodMode::FmWide,
                     channel_width: ChannelWidth::WIDE_200_KHZ,
+                    am_detector: messages::AmDetector::Envelope,
                     de_emphasis: DeEmphasis::Us50,
                     squelch: None,
                     squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),

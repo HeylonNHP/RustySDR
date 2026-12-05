@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
+use messages::{AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
 use num_complex::Complex32;
 use ringbuf::traits::{Producer as _, Split};
 use ringbuf::{CreateError, HeapCons, HeapProd, HeapRb};
@@ -37,6 +37,8 @@ pub struct DemodSettings {
     pub mode: DemodMode,
     pub width: ChannelWidth,
     pub de_emphasis: DeEmphasis,
+    /// Used while the mode is AM.
+    pub am_detector: AmDetector,
     /// `None` is off.
     pub squelch: Option<Squelch>,
     /// The rate of the audio ring: the sound device's rate.
@@ -55,6 +57,7 @@ impl DemodSettings {
             self.offset_hz,
             self.output_rate_hz,
         )?;
+        demod.set_am_detector(self.am_detector);
         demod.set_squelch(self.squelch);
         Ok(demod)
     }
@@ -97,6 +100,9 @@ struct SharedStats {
     /// The channel level as `f32` bits; NaN until the first block.
     level_bits: AtomicU32,
     squelch_closed: AtomicBool,
+    /// The synchronous detector's carrier offset as `f32` bits, or NaN without one.
+    carrier_bits: AtomicU32,
+    carrier_locked: AtomicBool,
 }
 
 /// A change for the worker to apply between blocks.
@@ -144,6 +150,7 @@ impl DemodWorker {
         let stop = Arc::new(AtomicBool::new(false));
         let stats = Arc::new(SharedStats {
             level_bits: AtomicU32::new(f32::NAN.to_bits()),
+            carrier_bits: AtomicU32::new(f32::NAN.to_bits()),
             ..SharedStats::default()
         });
         let thread = std::thread::Builder::new()
@@ -217,6 +224,15 @@ impl DemodWorker {
     pub fn channel_level_db(&self) -> Option<f32> {
         let level = f32::from_bits(self.stats.level_bits.load(Ordering::Relaxed));
         (!level.is_nan()).then_some(level)
+    }
+
+    /// How the synchronous AM detector is getting on, if one is running.
+    pub fn carrier_lock(&self) -> Option<CarrierLock> {
+        let offset_hz = f32::from_bits(self.stats.carrier_bits.load(Ordering::Relaxed));
+        (!offset_hz.is_nan()).then(|| CarrierLock {
+            locked: self.stats.carrier_locked.load(Ordering::Relaxed),
+            offset_hz,
+        })
     }
 
     /// Whether the squelch is passing audio.
@@ -308,6 +324,14 @@ fn run(
         stats
             .squelch_closed
             .store(!demod.squelch_open(), Ordering::Relaxed);
+        let carrier = demod.carrier_lock();
+        stats.carrier_bits.store(
+            carrier.map_or(f32::NAN, |c| c.offset_hz).to_bits(),
+            Ordering::Relaxed,
+        );
+        stats
+            .carrier_locked
+            .store(carrier.is_some_and(|c| c.locked), Ordering::Relaxed);
         let written = audio.push_slice(&output);
         stats
             .audio_out

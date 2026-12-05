@@ -133,6 +133,10 @@ pub struct SessionConfig {
     #[serde(deserialize_with = "lenient")]
     pub narrow_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]
+    pub am_width_hz: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
+    pub am_detector: Option<String>,
+    #[serde(deserialize_with = "lenient")]
     pub de_emphasis: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub gain_db: Option<f64>,

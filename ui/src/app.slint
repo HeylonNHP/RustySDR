@@ -166,6 +166,12 @@ export component MainWindow inherits Window {
     in-out property <int> sample-rate-index: -1;
     in-out property <[string]> delays;
     in-out property <int> delay-index: -1;
+    in property <[string]> modes;
+    in-out property <[string]> widths;
+    in property <bool> fm: true;
+    in property <bool> am;
+    in-out property <int> detector-index;
+    callback choose-detector(int);
     callback choose-delay(int);
     in-out property <[string]> filter-widths;
     in-out property <int> filter-index: -1;
@@ -448,15 +454,27 @@ export component MainWindow inherits Window {
                             RowName { text: "Mode"; }
                             ComboBox {
                                 horizontal-stretch: 1;
-                                model: ["Wide FM", "Narrow FM"];
+                                model: root.modes;
                                 current-index <=> root.mode-index;
                                 selected => { root.choose-mode(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                         }
                         Row {
+                            RowName { text: "AM detector"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                enabled: root.am;
+                                model: ["Envelope", "Synchronous", "Sync, upper side", "Sync, lower side"];
+                                current-index <=> root.detector-index;
+                                selected => { root.choose-detector(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        Row {
                             RowName { text: "De-emphasis"; }
                             ComboBox {
+                                enabled: root.fm;
                                 horizontal-stretch: 1;
                                 model: ["Off", "50 µs", "75 µs"];
                                 current-index <=> root.de-emphasis-index;
@@ -469,7 +487,7 @@ export component MainWindow inherits Window {
                             ComboBox {
                                 width: 90px;
                                 enabled: root.narrow;
-                                model: ["12.5", "25"];
+                                model: root.widths;
                                 current-index <=> root.width-index;
                                 selected => { root.choose-width(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }

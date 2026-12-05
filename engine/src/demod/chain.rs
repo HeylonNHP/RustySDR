@@ -1,9 +1,10 @@
 //! The receive chain every mode shares: shift to the VFO, filter and decimate, detect,
 //! resample, then treat the audio.
 
-use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
+use messages::{AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
 use num_complex::Complex32;
 
+use super::am::AmDemod;
 use super::fm::Discriminator;
 use super::squelch::SquelchGate;
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
@@ -28,16 +29,21 @@ const NARROW_STOP_RATIO: f64 = 1.3;
 /// neighbour 20 dB stronger, at 0.15 it holds to about 26 dB (25 kHz holds to about 36 dB).
 const CHANNEL_TRANSITION: f64 = 0.15;
 
+/// The most a filter after decimation may hold back, in seconds.
+const MOST_BLOCK_SECONDS: f64 = 0.03;
+
 /// What turns the channel's samples into audio, one variant to a kind of modulation.
 #[derive(Debug)]
 enum Detector {
     Fm(Discriminator),
+    Am(Box<AmDemod>),
 }
 
 impl Detector {
     fn process(&mut self, channel: &[Complex32], out: &mut Vec<f32>) {
         match self {
             Self::Fm(discriminator) => discriminator.process(channel, out),
+            Self::Am(am) => am.process(channel, out),
         }
     }
 }
@@ -51,6 +57,8 @@ pub struct Demodulator {
     rate_hz: u32,
     width_hz: u32,
     output_rate_hz: u32,
+    mode: DemodMode,
+    intermediate_hz: f64,
     mixer: Mixer,
     decimator: Option<Decimator>,
     channel: OverlapAdd,
@@ -117,17 +125,26 @@ impl Demodulator {
         // The channel filter passes the whole channel and is down 60 dB a little beyond it:
         // sooner still if the intermediate rate ends first.
         let transition = (width_hz * CHANNEL_TRANSITION).min((intermediate_hz - width_hz) / 2.0);
-        let channel = OverlapAdd::new(&lowpass(
-            width_hz / 2.0 + transition / 2.0,
-            transition,
-            intermediate_hz,
-            STOPBAND_DB,
-        ));
+        let most_block = (intermediate_hz * MOST_BLOCK_SECONDS) as usize;
+        let channel = OverlapAdd::with_block_limit(
+            &lowpass(
+                width_hz / 2.0 + transition / 2.0,
+                transition,
+                intermediate_hz,
+                STOPBAND_DB,
+            ),
+            most_block,
+        );
         let nyquist_hz = f64::from(output_rate_hz) / 2.0;
         let (audio_hz, audio_stop_hz) = match mode {
             DemodMode::FmWide => (WIDE_AUDIO_HZ, AUDIO_STOP_HZ),
             DemodMode::FmNarrow => {
                 let pass = (width_hz * NARROW_AUDIO_FRACTION).min(WIDE_AUDIO_HZ);
+                (pass, (pass * NARROW_STOP_RATIO).min(AUDIO_STOP_HZ))
+            },
+            // AM audio reaches half the channel's width.
+            DemodMode::Am => {
+                let pass = (width_hz / 2.0).min(WIDE_AUDIO_HZ);
                 (pass, (pass * NARROW_STOP_RATIO).min(AUDIO_STOP_HZ))
             },
         };
@@ -144,17 +161,24 @@ impl Demodulator {
             rate_hz,
             width_hz: width.hz(),
             output_rate_hz,
+            mode,
+            intermediate_hz,
             mixer: Mixer::new(f64::from(rate_hz), offset_hz as f64),
             decimator,
             channel,
-            detector: match mode {
-                DemodMode::FmWide | DemodMode::FmNarrow => Detector::Fm(Discriminator::new(
+            detector: match peak_deviation_hz(mode, width) {
+                Some(deviation_hz) => {
+                    Detector::Fm(Discriminator::new(intermediate_hz, deviation_hz))
+                },
+                None => Detector::Am(Box::new(AmDemod::new(
+                    AmDetector::default(),
                     intermediate_hz,
-                    peak_deviation_hz(mode, width),
-                )),
+                    width_hz,
+                    most_block,
+                ))),
             },
             resampler,
-            deemphasis: Deemphasis::new(de_emphasis, f64::from(output_rate_hz)),
+            deemphasis: Deemphasis::new(fm_only(mode, de_emphasis), f64::from(output_rate_hz)),
             squelch: SquelchGate::new(output_rate_hz),
             shifted: Vec::new(),
             decimated: Vec::new(),
@@ -170,9 +194,34 @@ impl Demodulator {
         Ok(())
     }
 
-    /// Change the de-emphasis. The filter starts again from silence.
+    /// Change the de-emphasis. The filter starts again from silence. It is FM's alone: in other
+    /// modes there is none, whatever is asked.
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
+        let de_emphasis = fm_only(self.mode, de_emphasis);
         self.deemphasis = Deemphasis::new(de_emphasis, f64::from(self.output_rate_hz));
+    }
+
+    /// Choose how AM is detected; it does nothing in other modes. This allocates, so do it
+    /// where the demodulator is built.
+    pub fn set_am_detector(&mut self, detector: AmDetector) {
+        if self.mode == DemodMode::Am {
+            let width_hz = f64::from(usable_width_hz(self.rate_hz, self.width_hz));
+            let most_block = (self.intermediate_hz * MOST_BLOCK_SECONDS) as usize;
+            self.detector = Detector::Am(Box::new(AmDemod::new(
+                detector,
+                self.intermediate_hz,
+                width_hz,
+                most_block,
+            )));
+        }
+    }
+
+    /// How a synchronous AM detector is getting on, if there is one.
+    pub fn carrier_lock(&self) -> Option<CarrierLock> {
+        match &self.detector {
+            Detector::Am(am) => am.carrier(),
+            Detector::Fm(_) => None,
+        }
     }
 
     /// Set the squelch, or `None` for off. It takes effect on the next block.
@@ -218,6 +267,14 @@ impl Demodulator {
         self.resampler.process(&self.baseband, audio);
         self.deemphasis.process(&mut audio[start..]);
         self.squelch.process(&self.filtered, &mut audio[start..]);
+    }
+}
+
+fn fm_only(mode: DemodMode, de_emphasis: DeEmphasis) -> DeEmphasis {
+    if mode.is_fm() {
+        de_emphasis
+    } else {
+        DeEmphasis::Off
     }
 }
 

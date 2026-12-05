@@ -1,18 +1,37 @@
 //! The part of the view model for mode, width, gain, volume and squelch.
 
 use messages::{
-    ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Squelch, VfoId,
-    VfoSettings, Volume,
+    AmDetector, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Squelch,
+    VfoId, VfoSettings, Volume,
 };
 
 use super::ViewModel;
 
 /// The modes, in the order of the list in the window.
-const MODES: [DemodMode; 2] = [DemodMode::FmWide, DemodMode::FmNarrow];
+const MODES: [(DemodMode, &str); 3] = [
+    (DemodMode::FmWide, "Wide FM"),
+    (DemodMode::FmNarrow, "Narrow FM"),
+    (DemodMode::Am, "AM"),
+];
+/// The AM detectors, in the order of the list in the window.
+const DETECTORS: [AmDetector; 4] = [
+    AmDetector::Envelope,
+    AmDetector::Synchronous,
+    AmDetector::SynchronousUpper,
+    AmDetector::SynchronousLower,
+];
 /// The de-emphasis choices, in the order of the list in the window.
 const DE_EMPHASES: [DeEmphasis; 3] = [DeEmphasis::Off, DeEmphasis::Us50, DeEmphasis::Us75];
-/// The narrow widths offered; others are typed.
-const WIDTHS: [ChannelWidth; 2] = [ChannelWidth::NARROW_12_5_KHZ, ChannelWidth::NARROW_25_KHZ];
+/// The widths offered in each mode, in hertz; others are typed.
+fn offered_widths(mode: DemodMode) -> Vec<ChannelWidth> {
+    let hz: &[u32] = match mode {
+        DemodMode::FmWide | DemodMode::FmNarrow => &[12_500, 25_000],
+        DemodMode::Am => &[6_000, 8_000, 10_000, 12_000, 16_000, 20_000],
+    };
+    hz.iter()
+        .filter_map(|&hz| ChannelWidth::from_hz(hz))
+        .collect()
+}
 /// The frame rates that can be chosen. The config may hold others, which are kept until changed.
 const FRAME_RATES: std::ops::RangeInclusive<u32> = 5..=60;
 
@@ -42,11 +61,37 @@ impl ViewModel {
     }
 
     pub(crate) fn mode_index(&self) -> i32 {
-        index_of(&MODES, self.vfo().map(|vfo| vfo.mode))
+        index_of(&MODES.map(|(mode, _)| mode), self.vfo().map(|vfo| vfo.mode))
+    }
+
+    pub(crate) fn mode_names() -> Vec<String> {
+        MODES.iter().map(|(_, name)| (*name).to_owned()).collect()
+    }
+
+    fn mode(&self) -> Option<DemodMode> {
+        self.vfo().map(|vfo| vfo.mode)
+    }
+
+    /// Whether the mode is one de-emphasis belongs to.
+    pub(crate) fn fm(&self) -> bool {
+        self.mode().is_none_or(DemodMode::is_fm)
+    }
+
+    pub(crate) fn am(&self) -> bool {
+        self.mode() == Some(DemodMode::Am)
+    }
+
+    pub(crate) fn detector_index(&self) -> i32 {
+        index_of(&DETECTORS, self.vfo().map(|vfo| vfo.am_detector))
+    }
+
+    pub(crate) fn choose_detector(&mut self, index: i32) -> Option<Command> {
+        let detector = *DETECTORS.get(usize::try_from(index).ok()?)?;
+        self.for_vfo(|vfo| Command::SetAmDetector { vfo, detector })
     }
 
     pub(crate) fn choose_mode(&mut self, index: i32) -> Option<Command> {
-        let mode = *MODES.get(usize::try_from(index).ok()?)?;
+        let (mode, _) = *MODES.get(usize::try_from(index).ok()?)?;
         self.for_vfo(|vfo| Command::SetMode { vfo, mode })
     }
 
@@ -61,13 +106,20 @@ impl ViewModel {
 
     /// Whether the width can be changed.
     pub(crate) fn narrow(&self) -> bool {
-        self.vfo()
-            .is_some_and(|vfo| vfo.mode == DemodMode::FmNarrow)
+        self.mode().is_some_and(|mode| mode != DemodMode::FmWide)
+    }
+
+    pub(crate) fn width_names(&self) -> Vec<String> {
+        offered_widths(self.mode().unwrap_or(DemodMode::FmWide))
+            .iter()
+            .map(|width| format!("{}", f64::from(width.hz()) / 1e3))
+            .collect()
     }
 
     /// Which offered width is in use, or -1 for another.
     pub(crate) fn width_index(&self) -> i32 {
-        index_of(&WIDTHS, self.vfo().map(|vfo| vfo.channel_width))
+        let offered = offered_widths(self.mode().unwrap_or(DemodMode::FmWide));
+        index_of(&offered, self.vfo().map(|vfo| vfo.channel_width))
     }
 
     /// The channel width in kilohertz, as shown in its box.
@@ -78,7 +130,7 @@ impl ViewModel {
     }
 
     pub(crate) fn choose_width(&mut self, index: i32) -> Option<Command> {
-        let width = *WIDTHS.get(usize::try_from(index).ok()?)?;
+        let width = *offered_widths(self.mode()?).get(usize::try_from(index).ok()?)?;
         self.for_vfo(|vfo| Command::SetChannelWidth { vfo, width })
     }
 
@@ -256,9 +308,14 @@ impl ViewModel {
 
     /// The channel's level, on the same scale as the squelch. Empty when not receiving.
     pub(crate) fn level_text(&self) -> String {
+        let carrier = match self.carrier {
+            Some(lock) if lock.locked => format!(", locked {:+.0} Hz", lock.offset_hz),
+            Some(_) => ", no lock".to_owned(),
+            None => String::new(),
+        };
         match self.level {
-            Some((db, true)) => format!("Signal level {db:.0} dB"),
-            Some((db, false)) => format!("Signal level {db:.0} dB, muted by squelch"),
+            Some((db, true)) => format!("Signal level {db:.0} dB{carrier}"),
+            Some((db, false)) => format!("Signal level {db:.0} dB, muted by squelch{carrier}"),
             None => String::new(),
         }
     }
@@ -277,6 +334,8 @@ mod tests {
     use messages::{Event, Gain};
 
     use super::super::tests::state;
+    use messages::CarrierLock;
+
     use super::*;
 
     fn model(change: impl FnOnce(&mut messages::StateSnapshot)) -> ViewModel {
@@ -401,12 +460,53 @@ mod tests {
     }
 
     #[test]
+    fn am_has_its_own_widths_and_a_detector_and_no_de_emphasis() {
+        let mut am = model(|state| {
+            state.vfos[0].settings.mode = DemodMode::Am;
+            state.vfos[0].settings.channel_width = ChannelWidth::AM_10_KHZ;
+        });
+        assert!(am.am() && am.narrow() && !am.fm());
+        assert_eq!(ViewModel::mode_names()[2], "AM");
+        assert_eq!(am.mode_index(), 2);
+        assert_eq!(am.width_names(), ["6", "8", "10", "12", "16", "20"]);
+        assert_eq!(am.width_index(), 2);
+        assert_eq!(am.detector_index(), 0);
+        assert_eq!(
+            am.choose_detector(2),
+            Some(Command::SetAmDetector {
+                vfo: VfoId(0),
+                detector: AmDetector::SynchronousUpper
+            })
+        );
+        assert_eq!(
+            am.choose_width(0),
+            Some(Command::SetChannelWidth {
+                vfo: VfoId(0),
+                width: ChannelWidth::from_hz(6_000).expect("width")
+            })
+        );
+    }
+
+    #[test]
     fn the_level_is_shown_only_while_receiving() {
         let mut model = model(|state| state.running = true);
         assert_eq!(model.level_text(), "");
-        let level = |db, squelch_open| Event::Level { db, squelch_open };
+        let level = |db, squelch_open| Event::Level {
+            db,
+            squelch_open,
+            carrier: None,
+        };
         model.apply(level(-35.4, true));
         assert_eq!(model.level_text(), "Signal level -35 dB");
+        model.apply(Event::Level {
+            db: -35.0,
+            squelch_open: true,
+            carrier: Some(CarrierLock {
+                locked: true,
+                offset_hz: -120.4,
+            }),
+        });
+        assert_eq!(model.level_text(), "Signal level -35 dB, locked -120 Hz");
         model.apply(level(-80.0, false));
         assert!(model.level_text().contains("muted by squelch"));
         model.apply(Event::State(state(false, None)));

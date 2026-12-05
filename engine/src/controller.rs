@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
-    CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId, DeviceInfo, DeviceSettings,
-    Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId,
-    VfoSettings, VfoState, Volume,
+    AmDetector, CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId, DeviceInfo,
+    DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot,
+    TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
 };
 use ringbuf::HeapCons;
 
@@ -59,6 +59,40 @@ pub trait AudioSink {
     ) -> Result<Box<dyn Sound>, String>;
 }
 
+/// The width each mode was last used with. Wide FM's is fixed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Widths {
+    pub narrow_fm: ChannelWidth,
+    pub am: ChannelWidth,
+}
+
+impl Default for Widths {
+    fn default() -> Self {
+        Self {
+            narrow_fm: ChannelWidth::NARROW_12_5_KHZ,
+            am: ChannelWidth::AM_10_KHZ,
+        }
+    }
+}
+
+impl Widths {
+    pub fn of(self, mode: DemodMode) -> ChannelWidth {
+        match mode {
+            DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
+            DemodMode::FmNarrow => self.narrow_fm,
+            DemodMode::Am => self.am,
+        }
+    }
+
+    pub fn remember(&mut self, mode: DemodMode, width: ChannelWidth) {
+        match mode {
+            DemodMode::FmWide => {},
+            DemodMode::FmNarrow => self.narrow_fm = width,
+            DemodMode::Am => self.am = width,
+        }
+    }
+}
+
 /// What the controller starts from.
 #[derive(Debug, Clone)]
 pub struct Defaults {
@@ -69,8 +103,8 @@ pub struct Defaults {
     /// has been chosen. These stand for `listen.gain`, which is made from them at Start.
     pub tuner_agc: bool,
     pub manual_gain: Option<Gain>,
-    /// The narrow FM width to use on leaving wide FM.
-    pub narrow_width: ChannelWidth,
+    /// The widths to use on changing to each mode.
+    pub widths: Widths,
     pub volume: Volume,
     pub muted: bool,
     /// Where the squelch goes when switched on.
@@ -114,9 +148,10 @@ pub fn spawn<B: Backend>(
                 filters: Vec::new(),
                 gain_waiting: false,
                 gain_written: None,
-                narrow_width: match listen.mode {
-                    DemodMode::FmNarrow => listen.width,
-                    DemodMode::FmWide => defaults.narrow_width,
+                widths: {
+                    let mut widths = defaults.widths;
+                    widths.remember(listen.mode, listen.width);
+                    widths
                 },
                 defaults,
                 events,
@@ -219,8 +254,8 @@ struct Controller<B> {
     /// last written.
     gain_waiting: bool,
     gain_written: Option<Instant>,
-    /// The narrow FM width to come back to after wide FM.
-    narrow_width: ChannelWidth,
+    /// The width each mode was last used with.
+    widths: Widths,
 }
 
 impl<B: Backend> Controller<B> {
@@ -313,21 +348,23 @@ impl<B: Backend> Controller<B> {
             },
             Command::SetMode { vfo, mode } => {
                 if self.known(vfo) {
-                    let width = match mode {
-                        DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
-                        DemodMode::FmNarrow => self.narrow_width,
-                    };
-                    self.set_channel(mode, width);
+                    self.set_channel(mode, self.widths.of(mode));
                 }
             },
             Command::SetChannelWidth { vfo, width } => {
                 if self.known(vfo) {
-                    if self.defaults.listen.mode == DemodMode::FmNarrow {
-                        self.set_channel(DemodMode::FmNarrow, width);
+                    let mode = self.defaults.listen.mode;
+                    if mode != DemodMode::FmWide {
+                        self.set_channel(mode, width);
                     } else {
                         self.report("Wide FM has a fixed width.".to_owned());
                         self.send_state();
                     }
+                }
+            },
+            Command::SetAmDetector { vfo, detector } => {
+                if self.known(vfo) {
+                    self.set_am_detector(detector);
                 }
             },
             Command::SetDeEmphasis { vfo, de_emphasis } => {
@@ -578,9 +615,19 @@ impl<B: Backend> Controller<B> {
             self.defaults.listen.mode = mode;
             self.defaults.listen.width = width;
             self.defaults.listen.center = Some(new.center);
-            if mode == DemodMode::FmNarrow {
-                self.narrow_width = width;
-            }
+            self.widths.remember(mode, width);
+        }
+        self.send_state();
+    }
+
+    fn set_am_detector(&mut self, detector: AmDetector) {
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.set_am_detector(detector)
+        {
+            tracing::warn!(event = "am_detector_failed", %error);
+            self.report("The receiver could not change the AM detector.".to_owned());
+        } else {
+            self.defaults.listen.am_detector = detector;
         }
         self.send_state();
     }
@@ -820,6 +867,7 @@ impl<B: Backend> Controller<B> {
             let _ = self.events.send(Event::Level {
                 db,
                 squelch_open: status.squelch_open,
+                carrier: status.carrier,
             });
         }
         let underruns = running.sound.underruns();
@@ -923,6 +971,7 @@ impl<B: Backend> Controller<B> {
                     frequency: listen.frequency,
                     mode: listen.mode,
                     channel_width: listen.width,
+                    am_detector: listen.am_detector,
                     de_emphasis: listen.de_emphasis,
                     squelch: listen.squelch,
                     squelch_threshold: self.defaults.squelch_threshold,

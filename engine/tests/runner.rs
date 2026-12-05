@@ -7,7 +7,7 @@ use engine::demod::worker::audio_ring;
 use engine::device::synthetic;
 use engine::runner::{ListenSettings, Session, SpectrumOptions, tuning};
 use engine::spectrum::Window;
-use messages::{ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate};
+use messages::{AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate};
 use ringbuf::HeapCons;
 use ringbuf::traits::Consumer as _;
 
@@ -24,6 +24,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,
         de_emphasis: DeEmphasis::Off,
+        am_detector: AmDetector::Envelope,
         squelch: None,
         dc_block: true,
         gain: None,

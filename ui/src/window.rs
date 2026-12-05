@@ -132,6 +132,7 @@ struct Shown {
     rate_asked: bool,
     sample_rates: Vec<String>,
     delays: Vec<String>,
+    widths: Vec<String>,
     filters: Vec<String>,
     axis: Vec<SharedString>,
     /// Commands sent whose state has not come back. While there are any, the controls are left
@@ -236,6 +237,11 @@ impl Link {
             .map(Into::into)
             .collect();
         window.set_steps(ModelRc::new(VecModel::from(steps)));
+        let modes: Vec<SharedString> = ViewModel::mode_names()
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        window.set_modes(ModelRc::new(VecModel::from(modes)));
         link.refresh();
 
         window.on_start_stop({
@@ -604,6 +610,10 @@ impl Link {
             let link = self.clone();
             move |index| link.act(|model| model.choose_mode(index))
         });
+        window.on_choose_detector({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_detector(index))
+        });
         window.on_choose_de_emphasis({
             let link = self.clone();
             move |index| link.act(|model| model.choose_de_emphasis(index))
@@ -828,6 +838,17 @@ impl Link {
         }
 
         window.set_narrow(model.narrow());
+        window.set_fm(model.fm());
+        window.set_am(model.am());
+        let widths = model.width_names();
+        let new_widths = shown.widths != widths;
+        if new_widths {
+            window.set_widths(list(&widths));
+            shown.widths = widths;
+        }
+        if new_widths || shown.awaiting == 0 {
+            window.set_width_index(model.width_index());
+        }
         window.set_gain_known(model.gain_known());
         window.set_gain_text(model.gain_text().into());
         window.set_level_text(model.level_text().into());
@@ -845,7 +866,7 @@ impl Link {
         if shown.awaiting == 0 {
             window.set_mode_index(model.mode_index());
             window.set_de_emphasis_index(model.de_emphasis_index());
-            window.set_width_index(model.width_index());
+            window.set_detector_index(model.detector_index());
             window.set_tuner_agc(model.tuner_agc());
             window.set_rtl_agc(model.rtl_agc());
             window.set_dc_block(model.dc_block());
@@ -963,7 +984,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..69 {
+        for _ in 0..70 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -1389,6 +1410,7 @@ mod tests {
 
     /// The controls that must all be reachable, in alphabetical order.
     const EVERY_CONTROL: &[&str] = &[
+        "am detector",
         "audio",
         "auto range",
         "colors",
@@ -1442,6 +1464,18 @@ mod tests {
     /// Enable every control and record its use.
     fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
         window.set_narrow(true);
+        window.set_am(true);
+        window.set_detector_index(0);
+        window.set_modes(ModelRc::new(VecModel::from(vec![
+            SharedString::from("a"),
+            SharedString::from("b"),
+        ])));
+        window.set_widths(ModelRc::new(VecModel::from(vec![
+            SharedString::from("a"),
+            SharedString::from("b"),
+        ])));
+        let note = used.note("am detector");
+        window.on_choose_detector(move |_| note());
         window.set_gain_known(true);
         window.set_gain_last(2.0);
         window.set_squelch_on(true);

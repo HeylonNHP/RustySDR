@@ -5,15 +5,16 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::controller::{AudioSink, Backend, Defaults, Sound, spawn};
+use engine::controller::{AudioSink, Backend, Defaults, Sound, Widths, spawn};
 use engine::device::{
     DeviceError, OpenRadio, Radio, SampleSink, SampleStream, StopHandle, synthetic,
 };
 use engine::runner::{FrameQueue, ListenSettings, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
-    CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, Event,
-    FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId, Volume,
+    AmDetector, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
+    Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, TunerBandwidth, VfoId,
+    Volume,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -28,6 +29,7 @@ fn listen() -> ListenSettings {
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,
         de_emphasis: DeEmphasis::Us50,
+        am_detector: AmDetector::Envelope,
         squelch: None,
         dc_block: false,
         gain: None,
@@ -301,7 +303,7 @@ impl Harness {
                 frames,
                 tuner_agc: true,
                 manual_gain: None,
-                narrow_width: ChannelWidth::NARROW_12_5_KHZ,
+                widths: Widths::default(),
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
@@ -660,7 +662,9 @@ fn volume_mute_and_squelch_apply_live_and_are_kept_for_start() {
     let wait_for_level = |open: bool| {
         let end = Instant::now() + Duration::from_secs(30);
         loop {
-            if let Event::Level { db, squelch_open } = harness.next()
+            if let Event::Level {
+                db, squelch_open, ..
+            } = harness.next()
                 && squelch_open == open
             {
                 return db;
@@ -1063,4 +1067,36 @@ fn the_delay_applies_at_once_and_is_kept_for_start() {
     let (changed, error) = state(Command::SetCaptureDelay(None));
     assert!(changed.running, "{error:?}");
     assert_eq!(changed.device.capture_delay, None);
+}
+
+#[test]
+fn am_keeps_its_width_and_detector_while_receiving_and_across_modes() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let settings = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        (state.running, state.vfos[0].settings)
+    };
+    settings(Command::Start);
+    let mode = |mode| Command::SetMode { vfo, mode };
+    let (_, am) = settings(mode(DemodMode::Am));
+    assert_eq!(am.channel_width, ChannelWidth::AM_10_KHZ);
+
+    let eight = ChannelWidth::from_hz(8_000).expect("width");
+    settings(Command::SetChannelWidth { vfo, width: eight });
+    let detector = AmDetector::SynchronousLower;
+    let (running, set) = settings(Command::SetAmDetector { vfo, detector });
+    assert!(running);
+    assert_eq!((set.channel_width, set.am_detector), (eight, detector));
+
+    settings(mode(DemodMode::FmWide));
+    let (running, back) = settings(mode(DemodMode::Am));
+    assert!(running);
+    assert_eq!((back.channel_width, back.am_detector), (eight, detector));
 }

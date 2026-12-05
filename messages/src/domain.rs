@@ -153,6 +153,36 @@ impl Squelch {
 pub enum DemodMode {
     FmWide,
     FmNarrow,
+    Am,
+}
+
+impl DemodMode {
+    pub fn is_fm(self) -> bool {
+        matches!(self, Self::FmWide | Self::FmNarrow)
+    }
+}
+
+/// How AM is detected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AmDetector {
+    /// By the signal's size alone.
+    #[default]
+    Envelope,
+    /// Locked to the carrier, using both sidebands.
+    Synchronous,
+    /// Locked to the carrier, using the sideband above it only.
+    SynchronousUpper,
+    /// Locked to the carrier, using the sideband below it only.
+    SynchronousLower,
+}
+
+/// How a synchronous detector is getting on with the carrier.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CarrierLock {
+    /// While not locked, the envelope is heard instead.
+    pub locked: bool,
+    /// How far the carrier is from the tuned frequency.
+    pub offset_hz: f32,
 }
 
 /// The width of the channel a VFO listens to, which is also its receive filter width.
@@ -171,6 +201,8 @@ impl ChannelWidth {
     pub const NARROW_12_5_KHZ: Self = Self(NonZeroU32::new(12_500).unwrap());
     /// Narrowband FM at 25 kHz channel spacing.
     pub const NARROW_25_KHZ: Self = Self(NonZeroU32::new(25_000).unwrap());
+    /// The AM width to start with (answer DC).
+    pub const AM_10_KHZ: Self = Self(NonZeroU32::new(10_000).unwrap());
     /// A broadcast FM channel.
     pub const WIDE_200_KHZ: Self = Self(NonZeroU32::new(200_000).unwrap());
 

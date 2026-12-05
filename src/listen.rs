@@ -16,7 +16,8 @@ use engine::device::{self, OpenRadio, synthetic};
 use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
 use engine::spectrum::Window;
 use messages::{
-    ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate, Squelch, Volume,
+    AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate,
+    Squelch, Volume,
 };
 use settings::Config;
 
@@ -76,6 +77,9 @@ enum ModeArg {
     /// Narrow FM: two-way radio, 12.5 or 25 kHz.
     #[value(name = "fm-narrow")]
     FmNarrow,
+    /// AM: aircraft and broadcast.
+    #[value(name = "am")]
+    Am,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -93,6 +97,7 @@ impl From<ModeArg> for DemodMode {
         match mode {
             ModeArg::FmWide => Self::FmWide,
             ModeArg::FmNarrow => Self::FmNarrow,
+            ModeArg::Am => Self::Am,
         }
     }
 }
@@ -112,6 +117,7 @@ pub(crate) fn mode_from_config(name: &str) -> Option<DemodMode> {
     match name {
         "fm_w" => Some(DemodMode::FmWide),
         "fm_n" => Some(DemodMode::FmNarrow),
+        "am" => Some(DemodMode::Am),
         _ => None,
     }
 }
@@ -121,7 +127,29 @@ pub(crate) fn mode_name(mode: DemodMode) -> &'static str {
     match mode {
         DemodMode::FmWide => "fm_w",
         DemodMode::FmNarrow => "fm_n",
+        DemodMode::Am => "am",
     }
+}
+
+/// The config's name for an AM detector.
+pub(crate) fn am_detector_name(detector: AmDetector) -> &'static str {
+    match detector {
+        AmDetector::Envelope => "envelope",
+        AmDetector::Synchronous => "sync",
+        AmDetector::SynchronousUpper => "sync_upper",
+        AmDetector::SynchronousLower => "sync_lower",
+    }
+}
+
+pub(crate) fn am_detector_from_config(name: &str) -> Option<AmDetector> {
+    [
+        AmDetector::Envelope,
+        AmDetector::Synchronous,
+        AmDetector::SynchronousUpper,
+        AmDetector::SynchronousLower,
+    ]
+    .into_iter()
+    .find(|&detector| am_detector_name(detector) == name)
 }
 
 /// The config's name for a de-emphasis.
@@ -218,6 +246,7 @@ fn listen_settings(
         (None, DemodMode::FmNarrow) => {
             ChannelWidth::from_hz(NARROW_DEFAULT_WIDTH_HZ).context("default width")?
         },
+        (None, DemodMode::Am) => ChannelWidth::AM_10_KHZ,
     };
     let de_emphasis = match args.de_emphasis {
         Some(arg) => arg.into(),
@@ -240,6 +269,7 @@ fn listen_settings(
         mode,
         width,
         de_emphasis,
+        am_detector: AmDetector::Envelope,
         squelch,
         dc_block: args.dc_block || config.device.dc_block,
         gain,
@@ -275,7 +305,8 @@ fn open_source(args: &ListenArgs, settings: ListenSettings) -> Result<OpenRadio>
 }
 
 fn messages_deviation(settings: ListenSettings) -> f32 {
-    engine::demod::peak_deviation_hz(settings.mode, settings.width) as f32
+    // The synthetic station is FM whatever the mode.
+    engine::demod::peak_deviation_hz(settings.mode, settings.width).unwrap_or(2_500.0) as f32
 }
 
 /// Set when the user asks to stop: Enter, or Ctrl-C on Unix.
@@ -488,7 +519,8 @@ mod tests {
         assert_eq!(window_from_config("square"), None);
         assert_eq!(mode_from_config("fm_w"), Some(DemodMode::FmWide));
         assert_eq!(mode_from_config("fm_n"), Some(DemodMode::FmNarrow));
-        assert_eq!(mode_from_config("am"), None);
+        assert_eq!(mode_from_config("am"), Some(DemodMode::Am));
+        assert_eq!(mode_from_config("cw"), None);
         assert_eq!(de_emphasis_from_config("50us"), Some(DeEmphasis::Us50));
         assert_eq!(de_emphasis_from_config("75us"), Some(DeEmphasis::Us75));
         assert_eq!(de_emphasis_from_config("none"), Some(DeEmphasis::Off));

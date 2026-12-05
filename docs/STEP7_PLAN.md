@@ -108,7 +108,7 @@ Screen readers are not supported: `slint`'s `accessibility` feature is off. The 
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CR onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CU onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

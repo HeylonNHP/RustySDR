@@ -178,6 +178,9 @@ Every row is recoloured on every frame, though only one is new. Scroll the old p
 colour the new row. Recolour everything only when the picture's size, the color map or the range
 changes; with automatic range, only when it has moved noticeably. This helps with or without a GPU.
 
+*Built 2026-12-05 at the user's request, as the "Colour only new rows" checkbox (answers CR to
+CT), unticked to begin with. Not yet tried by the user or on the target machines.*
+
 ### 10. GPU rendering
 
 Add `slint`'s `femtovg` renderer, keeping the software renderer as the fallback
@@ -185,7 +188,7 @@ Add `slint`'s `femtovg` renderer, keeping the software renderer as the fallback
 window, not the colouring in step 9. Try it on the real machines before making it a default.
 
 Steps 9 and 10 were researched on 2026-12-05 at the user's request; see
-[GPU_RESEARCH.md](GPU_RESEARCH.md). Neither is started.
+[GPU_RESEARCH.md](GPU_RESEARCH.md). Step 10 is not started.
 
 ## Deferred past the MVP
 

@@ -4,7 +4,9 @@
 use std::collections::VecDeque;
 
 use messages::{FrameRate, Frequency, SampleRate, SpectrumFrame};
-use slint::Rgb8Pixel;
+use slint::{Rgb8Pixel, SharedPixelBuffer};
+
+use crate::canvas::{Canvas, Look};
 
 /// The largest picture drawn, in pixels each way; far beyond any screen it is made for.
 pub(crate) const MAX_PIXELS: usize = 4_096;
@@ -16,6 +18,9 @@ const BELOW_FLOOR_DB: f32 = 5.0;
 const AUTO_RANGE_DB: f32 = 60.0;
 /// How much of the way the automatic floor moves to a new frame's, so it does not flicker.
 const FLOOR_FOLLOWS: f32 = 0.05;
+/// When only new rows are coloured, how far the floor must have moved before the scale does
+/// (answer CR). Any movement colours the whole waterfall again.
+const FLOOR_STEP_DB: f32 = 1.0;
 /// The floor used before there has been a frame.
 const FIRST_FLOOR_DB: f32 = -90.0;
 
@@ -73,6 +78,8 @@ pub struct DisplayOptions {
     pub floor_db: f32,
     pub range_db: f32,
     pub show_waterfall: bool,
+    /// Colour only the new waterfall rows, not the whole picture at each update.
+    pub new_rows_only: bool,
     /// How often frames are made.
     pub frame_rate: FrameRate,
 }
@@ -88,6 +95,7 @@ impl Default for DisplayOptions {
             floor_db: -90.0,
             range_db: 60.0,
             show_waterfall: true,
+            new_rows_only: false,
             frame_rate: FrameRate::new(30).expect("fps"),
         }
     }
@@ -123,6 +131,15 @@ pub(crate) struct Spectrum {
     range: f32,
     map: usize,
     colors: Vec<Rgb8Pixel>,
+    new_rows_only: bool,
+    /// The automatic floor in whole steps, used when only new rows are coloured.
+    held_floor: Option<f32>,
+    /// Every row ever taken, and every time the history was thrown away: how the canvas knows
+    /// what has changed.
+    rows_added: u64,
+    cleared: u64,
+    /// The waterfall kept between updates, when only new rows are coloured.
+    canvas: Canvas,
 }
 
 impl Spectrum {
@@ -166,6 +183,11 @@ impl Spectrum {
             range: level(options.range_db, AUTO_RANGE_DB, RANGE_DB),
             map,
             colors: table(map),
+            new_rows_only: options.new_rows_only,
+            held_floor: None,
+            rows_added: 0,
+            cleared: 0,
+            canvas: Canvas::default(),
         }
     }
 
@@ -206,15 +228,23 @@ impl Spectrum {
         row.bins.clone_from(bins);
         row.columns.clear();
         self.history.push_front(row);
+        self.rows_added += 1;
 
         let mut sorted = self.smoothed.clone();
         sorted.sort_by(f32::total_cmp);
         let floor = sorted[sorted.len() / 2] - BELOW_FLOOR_DB;
         // A silent source gives minus infinity, which must not stick.
         if floor.is_finite() {
-            self.followed_floor = Some(self.followed_floor.map_or(floor, |followed| {
+            let followed = self.followed_floor.map_or(floor, |followed| {
                 followed + (floor - followed) * FLOOR_FOLLOWS
-            }));
+            });
+            self.followed_floor = Some(followed);
+            if self
+                .held_floor
+                .is_none_or(|held| (followed - held).abs() >= FLOOR_STEP_DB)
+            {
+                self.held_floor = Some(followed.round());
+            }
         }
     }
 
@@ -225,12 +255,29 @@ impl Spectrum {
         self.history.clear();
         self.shown_rows = 0;
         self.followed_floor = None;
+        self.held_floor = None;
+        self.cleared += 1;
+    }
+
+    pub(crate) fn new_rows_only(&self) -> bool {
+        self.new_rows_only
+    }
+
+    pub(crate) fn set_new_rows_only(&mut self, on: bool) {
+        self.new_rows_only = on;
+        // Whichever way, what was kept is stale or no longer wanted.
+        self.canvas = Canvas::default();
     }
 
     /// The bottom of the scale and its height, in decibels.
     pub(crate) fn levels(&self) -> (f32, f32) {
         if self.automatic {
-            (self.followed_floor.unwrap_or(FIRST_FLOOR_DB), AUTO_RANGE_DB)
+            let floor = if self.new_rows_only {
+                self.held_floor
+            } else {
+                self.followed_floor
+            };
+            (floor.unwrap_or(FIRST_FLOOR_DB), AUTO_RANGE_DB)
         } else {
             (self.floor, self.range)
         }
@@ -303,25 +350,77 @@ impl Spectrum {
         }
     }
 
+    /// The waterfall as a picture of this size, newest row at the top: all of it coloured, or
+    /// only what is new, as chosen.
+    pub(crate) fn waterfall(
+        &mut self,
+        width: usize,
+        height: usize,
+    ) -> SharedPixelBuffer<Rgb8Pixel> {
+        if !self.new_rows_only {
+            let mut buffer = SharedPixelBuffer::new(width as u32, height as u32);
+            self.draw_waterfall(buffer.make_mut_slice(), width);
+            return buffer;
+        }
+        self.keep_rows_for(height);
+        let (floor, range) = self.levels();
+        let look = Look {
+            map: self.map,
+            floor: floor.to_bits(),
+            range: range.to_bits(),
+            cleared: self.cleared,
+        };
+        let Self {
+            canvas,
+            history,
+            colors,
+            ..
+        } = self;
+        canvas.update(
+            (width, height),
+            look,
+            self.rows_added,
+            |index, out| match history.get_mut(index) {
+                Some(row) => paint_row(row, (floor, range), colors, out),
+                None => out.fill(BACKGROUND),
+            },
+        )
+    }
+
     /// Draw the waterfall into `width` pixels a row, one row for each frame, newest at the top.
-    pub(crate) fn draw_waterfall(&mut self, pixels: &mut [Rgb8Pixel], width: usize) {
+    fn draw_waterfall(&mut self, pixels: &mut [Rgb8Pixel], width: usize) {
         pixels.fill(BACKGROUND);
         if width == 0 {
             return;
         }
-        self.shown_rows = self.shown_rows.max((pixels.len() / width).min(MAX_PIXELS));
-        let (floor, range) = self.levels();
-        let last = self.colors.len() - 1;
-        let scale = last as f32 / range;
+        self.keep_rows_for(pixels.len() / width);
+        let levels = self.levels();
         for (row, out) in self.history.iter_mut().zip(pixels.chunks_exact_mut(width)) {
-            if row.columns.len() != width {
-                columns(&row.bins, width, &mut row.columns);
-            }
-            for (&db, pixel) in row.columns.iter().zip(out) {
-                // The cast stops at 0 for anything below the scale.
-                *pixel = self.colors[(((db - floor) * scale) as usize).min(last)];
-            }
+            paint_row(row, levels, &self.colors, out);
         }
+    }
+
+    /// The window shows this many rows, so at least this many are kept.
+    fn keep_rows_for(&mut self, height: usize) {
+        self.shown_rows = self.shown_rows.max(height.min(MAX_PIXELS));
+    }
+}
+
+/// Colour one row of the waterfall. Whatever else this comes to depend on must be in [`Look`].
+fn paint_row(
+    row: &mut Row,
+    (floor, range): (f32, f32),
+    colors: &[Rgb8Pixel],
+    out: &mut [Rgb8Pixel],
+) {
+    if row.columns.len() != out.len() {
+        columns(&row.bins, out.len(), &mut row.columns);
+    }
+    let last = colors.len() - 1;
+    let scale = last as f32 / range;
+    for (&db, pixel) in row.columns.iter().zip(out) {
+        // The cast stops at 0 for anything below the scale.
+        *pixel = colors[(((db - floor) * scale) as usize).min(last)];
     }
 }
 
@@ -539,5 +638,171 @@ mod tests {
         columns(&[1.0, 2.0], COLUMNS, &mut out);
         assert_eq!(out.len(), COLUMNS);
         assert_eq!((out[0], out[COLUMNS - 1]), (1.0, 2.0));
+    }
+
+    /// Two spectrums fed alike: one's waterfall is kept and added to, the other's is drawn in
+    /// full each time. Two, so that the full drawing cannot do any of the keeping's work.
+    struct Pair {
+        kept: Spectrum,
+        full: Spectrum,
+    }
+
+    impl Pair {
+        fn new() -> Self {
+            let options = DisplayOptions {
+                new_rows_only: true,
+                ..options(1)
+            };
+            Self {
+                kept: Spectrum::new(&options),
+                full: Spectrum::new(&options),
+            }
+        }
+
+        fn both(&mut self, change: impl Fn(&mut Spectrum)) {
+            change(&mut self.kept);
+            change(&mut self.full);
+        }
+
+        fn add(&mut self, frames: usize, bin: &mut usize) {
+            for _ in 0..frames {
+                *bin = (*bin + 97) % 2_048;
+                let frame = frame(100_000_000, station(*bin));
+                self.both(|spectrum| spectrum.add(&frame));
+            }
+        }
+
+        /// Compare the two at this size, and say how many rows the kept one coloured.
+        fn check(&mut self, width: usize, height: usize, after: &str) -> usize {
+            let kept = self.kept.waterfall(width, height);
+            let mut full = vec![Rgb8Pixel::default(); width * height];
+            self.full.draw_waterfall(&mut full, width);
+            assert!(kept.as_slice() == full, "they differ after {after}");
+            self.kept.canvas.rows_painted
+        }
+    }
+
+    #[test]
+    fn colouring_only_new_rows_gives_the_same_picture_as_colouring_all() {
+        let mut pair = Pair::new();
+        let bin = &mut 0;
+        assert_eq!(pair.check(64, 8, "nothing at all"), 8);
+        // The first frame moves the automatic scale, so everything is coloured.
+        pair.add(1, bin);
+        assert_eq!(pair.check(64, 8, "the first frame"), 8);
+
+        // From then on only what is new, while the history fills and wraps round.
+        for (step, frames) in [1, 2, 0, 3, 1, 5, 4, 2, 6, 1].into_iter().enumerate() {
+            pair.add(frames, bin);
+            assert_eq!(pair.check(64, 8, &format!("step {step}")), frames);
+        }
+        // More new rows than the picture holds.
+        pair.add(20, bin);
+        assert_eq!(pair.check(64, 8, "many frames"), 8);
+
+        // A new size, wider, taller than the history, and one row high.
+        for (width, height) in [(80, 8), (80, 12), (80, 40), (12, 8), (64, 1)] {
+            pair.add(1, bin);
+            assert_eq!(pair.check(width, height, "a resize"), height);
+            pair.add(1, bin);
+            assert_eq!(pair.check(width, height, "a row after a resize"), 1);
+        }
+        pair.check(64, 8, "back to size");
+
+        // A moved centre and a different number of bins leave old rows as they are.
+        let moved = frame(101_000_000, station(300));
+        pair.both(|spectrum| spectrum.add(&moved));
+        assert_eq!(pair.check(64, 8, "a moved centre"), 1);
+        // The same noise, or the scale would move too.
+        let mut half = vec![-80.0; 1_024];
+        half[700] = -30.0;
+        let fewer = frame(101_000_000, half);
+        pair.both(|spectrum| spectrum.add(&fewer));
+        assert_eq!(pair.check(64, 8, "fewer bins"), 1);
+
+        // Colours and scale.
+        pair.both(|spectrum| spectrum.choose_color_map(2));
+        assert_eq!(pair.check(64, 8, "another color map"), 8);
+        pair.both(|spectrum| spectrum.set_automatic(false));
+        pair.check(64, 8, "the range by hand");
+        pair.both(|spectrum| spectrum.set_floor(-110.0));
+        assert_eq!(pair.check(64, 8, "the floor moved"), 8);
+        pair.both(|spectrum| spectrum.set_range(40.0));
+        assert_eq!(pair.check(64, 8, "the range moved"), 8);
+        pair.add(2, bin);
+        assert_eq!(pair.check(64, 8, "rows on a fixed scale"), 2);
+        pair.both(|spectrum| spectrum.set_automatic(true));
+        pair.check(64, 8, "automatic again");
+
+        // Thrown away: by a new start, and by another span.
+        pair.both(Spectrum::clear);
+        assert_eq!(pair.check(64, 8, "a clear"), 8);
+        pair.add(3, bin);
+        pair.check(64, 8, "rows after a clear");
+        let wider = SpectrumFrame {
+            span: SampleRate::from_hz(2_400_000).expect("rate"),
+            ..frame(100_000_000, station(900))
+        };
+        pair.both(|spectrum| spectrum.add(&wider));
+        assert_eq!(pair.check(64, 8, "another span"), 8);
+
+        // Switched off and on again.
+        pair.kept.set_new_rows_only(false);
+        pair.add(1, bin);
+        pair.kept.set_new_rows_only(true);
+        assert_eq!(pair.check(64, 8, "switched off and on"), 8);
+    }
+
+    #[test]
+    fn the_held_floor_moves_only_in_whole_steps_and_only_for_new_rows() {
+        let held = DisplayOptions {
+            new_rows_only: true,
+            ..options(1)
+        };
+        let mut spectrum = Spectrum::new(&held);
+        let noise = |db: f32| frame(100_000_000, vec![db; 2_048]);
+        spectrum.add(&noise(-80.0));
+        assert_eq!(spectrum.levels().0, -85.0);
+        // The followed floor creeps to -84.05, the scale waits.
+        spectrum.add(&noise(-61.0));
+        assert_eq!(spectrum.levels().0, -85.0);
+        assert_eq!(spectrum.waterfall(64, 8).width(), 64);
+        spectrum.add(&noise(-80.0));
+        spectrum.waterfall(64, 8);
+        assert_eq!(spectrum.canvas.rows_painted, 1, "creeping repaints nothing");
+        // A whole step.
+        spectrum.add(&noise(-50.0));
+        assert_eq!(spectrum.levels().0, -83.0);
+        spectrum.waterfall(64, 8);
+        assert_eq!(spectrum.canvas.rows_painted, 8);
+
+        // Without the option, the scale is the followed floor itself.
+        spectrum.set_new_rows_only(false);
+        let floor = spectrum.levels().0;
+        assert!((floor - floor.round()).abs() > 0.01, "{floor}");
+    }
+
+    #[test]
+    fn a_picture_let_go_of_is_written_again_without_being_copied() {
+        let mut spectrum = Spectrum::new(&DisplayOptions {
+            new_rows_only: true,
+            automatic_range: false,
+            ..options(1)
+        });
+        let mut shown = Vec::new();
+        // As the window does: hold the newest picture until the next one arrives.
+        let mut held = None;
+        for n in 0..6 {
+            spectrum.add(&frame(100_000_000, station(n * 100)));
+            let picture = spectrum.waterfall(64, 8);
+            shown.push(picture.as_slice().as_ptr());
+            held = Some(picture);
+        }
+        assert!(held.is_some());
+        // Two buffers, taking turns.
+        assert_ne!(shown[0], shown[1]);
+        for (n, &pointer) in shown.iter().enumerate() {
+            assert_eq!(pointer, shown[n % 2], "picture {n}");
+        }
     }
 }

@@ -134,6 +134,7 @@ Follow [SUPPORT_RECORD.md](SUPPORT_RECORD.md) on each machine, with
 needs its maximized run, screen size and USB port, and the development PC its 60-second runs.
 Suggested while that happens, not yet agreed: the config fixes below, which need no hardware.
 GPU drawing has been researched ([GPU_RESEARCH.md](GPU_RESEARCH.md)); its questions are unanswered.
+Step 9, "Colour only new rows" (a checkbox under Display), is built and waits to be tried.
 
 ## Also outstanding
 

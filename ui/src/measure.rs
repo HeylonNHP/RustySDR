@@ -30,6 +30,16 @@ impl std::fmt::Debug for Measure {
     }
 }
 
+/// How the waterfall was drawn during a run.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Drawing {
+    #[default]
+    Everything,
+    NewRows,
+    /// Changed while measuring, so the figures are of both.
+    Mixed,
+}
+
 /// What a measured run found.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Report {
@@ -52,6 +62,7 @@ pub struct Report {
     /// The window's size in logical pixels, and whether it was maximized.
     pub window: (u32, u32),
     pub maximized: bool,
+    pub drawing: Drawing,
     /// The last problem the engine reported.
     pub error: Option<String>,
 }
@@ -97,6 +108,7 @@ pub(crate) struct Meter {
     draw_total: Duration,
     seconds_at_five: u32,
     seconds: u32,
+    new_rows_only: bool,
 }
 
 impl Meter {
@@ -110,6 +122,7 @@ impl Meter {
             draw_total: Duration::ZERO,
             seconds_at_five: 0,
             seconds: 0,
+            new_rows_only: false,
         }
     }
 
@@ -130,6 +143,22 @@ impl Meter {
                 self.draw_total += draw;
             },
             _ => {},
+        }
+    }
+
+    /// How the waterfall is drawn from now on.
+    pub(crate) fn new_rows_only(&mut self, on: bool) {
+        if matches!(self.stage, Stage::Measuring { .. }) && on != self.new_rows_only {
+            self.report.drawing = Drawing::Mixed;
+        }
+        self.new_rows_only = on;
+    }
+
+    fn drawing(&self) -> Drawing {
+        if self.new_rows_only {
+            Drawing::NewRows
+        } else {
+            Drawing::Everything
         }
     }
 
@@ -170,6 +199,7 @@ impl Meter {
                     self.stage = Stage::Measuring { since: now, cpu };
                     self.bucket = Bucket::new(now);
                     self.report.begin = self.counts;
+                    self.report.drawing = self.drawing();
                 }
                 false
             },
@@ -307,6 +337,32 @@ mod tests {
         let report = meter.report().expect("a report");
         assert!(report.lowest_per_second < 1.0);
         assert!(report.longest_at_five < 20);
+    }
+
+    #[test]
+    fn the_report_says_how_the_waterfall_was_drawn() {
+        let start = Instant::now();
+        let drawn = |new_rows_only: bool, change_at: Option<u64>| {
+            let mut meter = Meter::new(start);
+            meter.new_rows_only(new_rows_only);
+            meter.measure(run(2), start);
+            for step in 1..100 {
+                let now = start + ms(step * 100);
+                if change_at == Some(step) {
+                    meter.new_rows_only(!new_rows_only);
+                }
+                meter.picture(now, ms(1));
+                if meter.poll(now) {
+                    break;
+                }
+            }
+            meter.report().expect("a report").drawing
+        };
+        assert_eq!(drawn(false, None), Drawing::Everything);
+        assert_eq!(drawn(true, None), Drawing::NewRows);
+        // Changed before measuring began, then during it.
+        assert_eq!(drawn(false, Some(10)), Drawing::NewRows);
+        assert_eq!(drawn(false, Some(60)), Drawing::Mixed);
     }
 
     #[test]

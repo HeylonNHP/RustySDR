@@ -265,6 +265,7 @@ fft_height = 256         # pixels
 peak_hold = 3            # seconds (0 = off)
 spectrum_averaging = 5   # frames (0 = off)
 waterfall_history = 200  # lines of history to keep (0 = continuous scroll)
+waterfall_new_rows_only = false  # true: color only the new waterfall rows
 color_map = "default"    # name of the color map preset
 auto_range = true        # the dB scale follows the noise; if false, the two below
 floor_db = -90.0

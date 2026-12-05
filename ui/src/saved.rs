@@ -15,6 +15,7 @@ pub enum Saved {
     TunerBandwidth(Option<TunerBandwidth>),
     ColorMap(&'static str),
     AutomaticRange(bool),
+    NewRowsOnly(bool),
     FloorDb(f32),
     RangeDb(f32),
     /// The window's size when not maximized, in logical pixels.

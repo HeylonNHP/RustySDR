@@ -314,6 +314,7 @@ impl Link {
                 link.refresh();
             }
         });
+        link.meter.borrow_mut().new_rows_only(display.new_rows_only);
         link.show_scale();
         link.draw();
         link
@@ -443,6 +444,17 @@ impl Link {
                 link.draw();
             }
         });
+        window.on_new_rows_only_toggled({
+            let link = self.clone();
+            move |on| {
+                link.spectrum.borrow_mut().set_new_rows_only(on);
+                link.meter.borrow_mut().new_rows_only(on);
+                link.save(Saved::NewRowsOnly(on));
+                // The scale differs a little between the two.
+                link.show_scale();
+                link.draw();
+            }
+        });
         window.on_floor_moved({
             let link = self.clone();
             move |db| {
@@ -529,6 +541,7 @@ impl Link {
         let spectrum = self.spectrum.borrow();
         let (floor, range) = spectrum.levels();
         window.set_auto_range(spectrum.automatic());
+        window.set_new_rows_only(spectrum.new_rows_only());
         window.set_floor_db(floor.round());
         window.set_range_db(range.round());
         window.set_color_map_index(i32::try_from(spectrum.color_map()).unwrap_or(0));
@@ -569,13 +582,11 @@ impl Link {
         self.drawn.set(size);
         let mut spectrum = self.spectrum.borrow_mut();
         // New buffers each time: the window still holds the ones it is showing.
-        let buffer =
-            |height: usize| SharedPixelBuffer::<Rgb8Pixel>::new(size.width as u32, height as u32);
-        let mut plot = buffer(size.plot_height);
+        let mut plot =
+            SharedPixelBuffer::<Rgb8Pixel>::new(size.width as u32, size.plot_height as u32);
         spectrum.draw_plot(plot.make_mut_slice(), size.width);
         window.set_plot_image(Image::from_rgb8(plot));
-        let mut waterfall = buffer(size.waterfall_height);
-        spectrum.draw_waterfall(waterfall.make_mut_slice(), size.width);
+        let waterfall = spectrum.waterfall(size.width, size.waterfall_height);
         window.set_waterfall_image(Image::from_rgb8(waterfall));
         let (floor, range) = spectrum.levels();
         window.set_top_text(format!("{:.0} dB", floor + range).into());
@@ -1126,6 +1137,7 @@ mod tests {
         let display = DisplayOptions {
             color_map: "heat".to_owned(),
             automatic_range: false,
+            new_rows_only: true,
             floor_db: -100.0,
             range_db: 40.0,
             ..DisplayOptions::default()
@@ -1155,6 +1167,7 @@ mod tests {
         assert_eq!(window.get_panel_width(), 520.0);
         assert!(window.get_radio_open() && !window.get_audio_open());
         assert!(!window.get_auto_range());
+        assert!(window.get_new_rows_only());
         assert_eq!(window.get_floor_db(), -100.0);
         assert_eq!(window.get_range_db(), 40.0);
         assert_eq!(window.get_color_map_index(), 1);
@@ -1170,6 +1183,7 @@ mod tests {
         link.take(Event::State(state(false, None)));
         link.refresh();
         window.invoke_submit_rate("12".into());
+        window.invoke_new_rows_only_toggled(false);
         window.invoke_auto_range_toggled(true);
         assert_eq!(
             saved.try_iter().collect::<Vec<_>>(),
@@ -1180,6 +1194,7 @@ mod tests {
                 Saved::RangeDb(40.0),
                 Saved::ColorMap("Grey"),
                 Saved::FrameRate(messages::FrameRate::new(12).expect("fps")),
+                Saved::NewRowsOnly(false),
                 Saved::AutomaticRange(true),
             ]
         );
@@ -1336,6 +1351,7 @@ mod tests {
         window.invoke_floor_moved(-100.0);
         assert_eq!(window.get_bottom_text(), "-100 dB");
         window.invoke_color_map_chosen(2);
+        window.invoke_new_rows_only_toggled(true);
         assert!(sent.try_recv().is_err());
     }
 
@@ -1354,6 +1370,7 @@ mod tests {
         "gain",
         "mode",
         "muted",
+        "new rows only",
         "panel",
         "radio",
         "range",
@@ -1455,6 +1472,8 @@ mod tests {
         window.on_volume_moved(move |_| note());
         let note = used.note("muted");
         window.on_muted_toggled(move |_| note());
+        let note = used.note("new rows only");
+        window.on_new_rows_only_toggled(move |_| note());
         let note = used.note("squelch on");
         let weak = window.as_weak();
         window.on_squelch_toggled(move |_| {

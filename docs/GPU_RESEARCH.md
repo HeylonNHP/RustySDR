@@ -135,7 +135,7 @@ A pass there says nothing about the real Ironlake or Pi.
 ## Not decided
 
 Asked 2026-12-05, not yet answered. Next letters in
-[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md): CR onwards.
+[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md): CU onwards.
 
 | Question | Suggested |
 |---|---|
@@ -144,4 +144,4 @@ Asked 2026-12-05, not yet answered. Next letters in
 | If the GPU fails? | The program restarts itself with software drawing |
 
 Cheaper, and good for every machine: [MVP_PLAN.md](MVP_PLAN.md) step 9, colouring only the new
-waterfall row.
+waterfall row. Built the same day, after these notes.

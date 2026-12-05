@@ -20,6 +20,7 @@ A machine with no run recorded here is not claimed to work.
    | Frames a second | 30 |
    | Waterfall | Shown |
    | Verbose logging | Off |
+   | Colour only new rows | Off, then a second run with it on |
 
    Choose a strong station and check you can hear it. Then close the window.
 3. With the radio plugged in, on mains power, and little else running:
@@ -32,6 +33,8 @@ cargo run --release -- --measure 60
    not maximized, then maximize it in a normal run, close, and measure again.
 5. Add: whether it looked smooth and sounded clean, the screen's size, the USB port used, and the
    radio's model.
+
+The runs recorded so far were made before that checkbox existed, so they redrew everything.
 
 ## Machines
 

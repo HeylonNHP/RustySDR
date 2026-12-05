@@ -222,6 +222,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         Setting::TunerBandwidth(1_200_000),
         Setting::ColorMap("Heat".into()),
         Setting::AutomaticRange(false),
+        Setting::NewRowsOnly(true),
         Setting::FloorDb(-100.0),
         Setting::RangeDb(40.0),
         Setting::WindowSize {
@@ -244,6 +245,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         assert!((loaded.device.tuner_bandwidth - 1_200_000.0).abs() < 1e-9);
         assert_eq!(loaded.spectrum.color_map, "Heat");
         assert!(!loaded.spectrum.auto_range);
+        assert!(loaded.spectrum.waterfall_new_rows_only);
         assert!((loaded.spectrum.floor_db + 100.0).abs() < 1e-9);
         assert!((loaded.spectrum.range_db - 40.0).abs() < 1e-9);
         assert_eq!(loaded.ui.geometry.width, 900);

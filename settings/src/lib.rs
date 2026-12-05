@@ -255,6 +255,9 @@ pub struct SpectrumConfig {
     #[serde(default = "spectrum_color_map_default")]
     pub color_map: String,
     /// Whether the spectrum's dB scale follows the noise; if not, `floor_db` and `range_db`.
+    /// Colour only the new waterfall rows, not the whole picture at each update.
+    #[serde(default)]
+    pub waterfall_new_rows_only: bool,
     #[serde(default = "spectrum_auto_range_default")]
     pub auto_range: bool,
     #[serde(default = "spectrum_floor_db_default")]
@@ -313,6 +316,7 @@ impl Default for SpectrumConfig {
             spectrum_averaging: spectrum_spectrum_averaging_default(),
             waterfall_history: spectrum_waterfall_history_default(),
             color_map: spectrum_color_map_default(),
+            waterfall_new_rows_only: false,
             auto_range: spectrum_auto_range_default(),
             floor_db: spectrum_floor_db_default(),
             range_db: spectrum_range_db_default(),

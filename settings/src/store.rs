@@ -22,6 +22,7 @@ pub enum Setting {
     ColorMap(String),
     /// Whether the spectrum's dB scale follows the noise.
     AutomaticRange(bool),
+    NewRowsOnly(bool),
     FloorDb(f64),
     RangeDb(f64),
     /// The window's size when not maximized, in logical pixels.
@@ -79,6 +80,12 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
         },
         Setting::ColorMap(name) => set(document, "spectrum", "color_map", name.as_str().into()),
         Setting::AutomaticRange(on) => set(document, "spectrum", "auto_range", (*on).into()),
+        Setting::NewRowsOnly(on) => set(
+            document,
+            "spectrum",
+            "waterfall_new_rows_only",
+            (*on).into(),
+        ),
         Setting::FloorDb(db) => set(document, "spectrum", "floor_db", (*db).into()),
         Setting::RangeDb(db) => set(document, "spectrum", "range_db", (*db).into()),
         Setting::WindowSize { width, height } => {

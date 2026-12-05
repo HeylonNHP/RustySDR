@@ -173,6 +173,14 @@ fn render(report: &ui::Report, opened: &Opened, receiver: &Receiver, machine: &s
             "hidden"
         },
     ));
+    line(format!(
+        "Waterfall drawing: {}",
+        match report.drawing {
+            ui::Drawing::Everything => "everything at each update",
+            ui::Drawing::NewRows => "only new rows coloured",
+            ui::Drawing::Mixed => "mixed (changed during the run)",
+        }
+    ));
     line(format!("Measured for {seconds:.1} s"));
     line(format!("Processor use: {cpu}"));
     line(format!(
@@ -267,6 +275,7 @@ mod tests {
         let good = render(&report, &Opened::default(), &receiver, "a machine");
         assert!(good.contains("50.0% of one core"), "{good}");
         assert!(good.contains("30.0 a second"), "{good}");
+        assert!(good.contains("everything at each update"), "{good}");
         assert!(good.contains("sound: yes"), "{good}");
 
         // A tenth of the samples never came from the radio.

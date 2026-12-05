@@ -176,6 +176,8 @@ export component MainWindow inherits Window {
     callback step-rate(int);
     callback abandon-rate();
 
+    in-out property <bool> new-rows-only;
+    callback new-rows-only-toggled(bool);
     callback auto-range-toggled(bool);
     callback floor-moved(float);
     callback range-moved(float);
@@ -583,6 +585,15 @@ export component MainWindow inherits Window {
                                 current-index <=> root.color-map-index;
                                 selected => { root.color-map-chosen(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        CheckBox {
+                            text: "Colour only new rows";
+                            checked <=> root.new-rows-only;
+                            toggled => { root.new-rows-only-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            Tooltip {
+                                text: @markdown("Saves processor time on the waterfall: each update\ncolours only the new rows and moves the old ones down.\nWith automatic range, the scale then moves in 1 dB steps.");
                             }
                         }
                         // Not a SpinBox: that takes the scroll wheel from the panel.

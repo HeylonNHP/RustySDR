@@ -112,6 +112,7 @@ fn setting(saved: Saved) -> Setting {
         },
         Saved::ColorMap(name) => Setting::ColorMap(name.to_owned()),
         Saved::AutomaticRange(on) => Setting::AutomaticRange(on),
+        Saved::NewRowsOnly(on) => Setting::NewRowsOnly(on),
         Saved::FloorDb(db) => Setting::FloorDb(f64::from(db.round())),
         Saved::RangeDb(db) => Setting::RangeDb(f64::from(db.round())),
         Saved::WindowSize { width, height } => Setting::WindowSize { width, height },

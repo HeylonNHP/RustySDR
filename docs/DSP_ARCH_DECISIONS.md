@@ -833,3 +833,47 @@ Choices made without asking:
 - The summary cannot know the screen's size, the USB port or the radio's board revision; the user
   adds those.
 
+## Step 9 decisions (2026-12-05)
+
+Asked for by the user: colour only the new waterfall row, with a checkbox in the Display section
+to choose between that and redrawing everything.
+
+| | Question | Answer |
+|---|---|---|
+| CR | The automatic range creeps on almost every update, which would recolour everything each time. What happens while the box is ticked? | The scale moves in whole 1 dB steps. Unticked it creeps as before. |
+| CS | Ticked or unticked to begin with? | Unticked. |
+| CT | What does it say? | "Colour only new rows", with a tooltip describing what it does. |
+
+### Step 9 as built
+
+- `ui/src/canvas.rs` keeps the waterfall between updates: it moves the rows that still hold down
+  and asks for only the new ones. `ui/src/spectrum.rs` colours a row in one function that both ways
+  use. A test compares the two, pixel for pixel, through new rows, resizes and every setting.
+- Everything an old row's colour depends on is in one value (`Look`): colour map, floor, range
+  and how often the history was thrown away. A change in it, or in the size, recolours all.
+  **Anything new that affects the colours must be added there.**
+- The plot is still drawn in full, and `slint` still draws the whole window.
+- Saved as `[spectrum] waterfall_new_rows_only`; a config without it means unticked.
+
+Choices made without asking:
+
+- Two picture buffers take turns, so the one on screen is never written (writing it would make
+  `slint` copy all of it). That costs the memory of one more waterfall.
+- A held floor moves when the followed one is 1 dB or more from it, and then to the nearest dB.
+- The plot and the scale's labels use the held floor too, so the pictures share one scale.
+- The tooltip appears on mouse hover only; keyboard users do not see it.
+- The checkbox does something only while the waterfall is shown; it is not greyed out otherwise.
+- `--measure` says which way the waterfall was drawn, or "mixed" if it changed during the run.
+- The label is spelt "Colour", as given; the list beside it still says "Colors".
+
+Tried on the development PC only, **with the built-in synthetic radio put in by temporary code**
+(no radio was connected), muted, 1280x720, one 15-second run each way:
+
+| | Everything | Only new rows |
+|---|---|---|
+| Making a picture, mean / worst | 2.3 / 5.5 ms | 0.7 / 1.3 ms |
+| Processor use, one core | 23.8% | 18.2% |
+
+No hidden copy of the buffers was seen. These figures are not comparable with runs on a real
+radio.
+

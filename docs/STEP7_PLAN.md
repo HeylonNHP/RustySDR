@@ -92,6 +92,9 @@ measurements.
   a live change must restart it too.
 - The window prefers 740 pixels of height plus its title bar, which will not fit a 768-pixel
   laptop screen. Check how it opens on the 2010 laptop (step 8).
+- Drawing the pictures costs more the larger the window (5.3 ms a frame maximised at 1920 wide on
+  a fast machine). If step 8 finds it too slow, scroll the old pixels and colour only the new row,
+  recolouring all of it only when the scale has moved noticeably. Measure first.
 - `SpectrumWorker::set_frame_rate` exists; `Session` needs a method that calls it.
   `Command::SetFrameRate` is waiting in the not-available arm. Limit the choices to something
   sensible, such as 5 to 60.

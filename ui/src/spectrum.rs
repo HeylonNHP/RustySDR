@@ -98,7 +98,7 @@ struct Row {
 #[derive(Debug)]
 pub(crate) struct Spectrum {
     averaging: u32,
-    /// Waterfall rows kept at least, and the number the window shows now.
+    /// Waterfall rows kept at least, and the most the window has shown since the last start.
     least_rows: usize,
     shown_rows: usize,
     /// The smoothed power of each bin, and the centre it was gathered at.
@@ -151,8 +151,8 @@ impl Spectrum {
         }
     }
 
-    /// The number of waterfall rows kept: one for each the window shows, and no fewer than the
-    /// config asks (answer BW).
+    /// The number of waterfall rows kept: one for each the window has shown, and no fewer than
+    /// the config asks (answer BW). Shrinking or minimising the window loses none.
     fn kept_rows(&self) -> usize {
         self.least_rows.max(self.shown_rows)
     }
@@ -175,8 +175,7 @@ impl Spectrum {
         }
 
         // Old rows stay as they are when the centre moves (answer BQ).
-        self.history.truncate(self.kept_rows());
-        let mut row = if self.history.len() == self.kept_rows() {
+        let mut row = if self.history.len() >= self.kept_rows() {
             self.history.pop_back().unwrap_or_default()
         } else {
             Row::default()
@@ -201,6 +200,7 @@ impl Spectrum {
         self.smoothed.clear();
         self.center = None;
         self.history.clear();
+        self.shown_rows = 0;
         self.followed_floor = None;
     }
 
@@ -286,7 +286,7 @@ impl Spectrum {
         if width == 0 {
             return;
         }
-        self.shown_rows = (pixels.len() / width).min(MAX_PIXELS);
+        self.shown_rows = self.shown_rows.max((pixels.len() / width).min(MAX_PIXELS));
         let (floor, range) = self.levels();
         let last = self.colors.len() - 1;
         let scale = last as f32 / range;
@@ -480,8 +480,14 @@ mod tests {
             spectrum.add(&frame(100_000_000, station(1_000)));
         }
         assert_eq!(spectrum.history.len(), 100);
+        // A smaller window loses none; a new start forgets how large it was.
         spectrum.draw_waterfall(&mut small, 640);
         spectrum.add(&frame(100_000_000, station(1_000)));
+        assert_eq!(spectrum.history.len(), 100);
+        spectrum.clear();
+        for _ in 0..40 {
+            spectrum.add(&frame(100_000_000, station(1_000)));
+        }
         assert_eq!(spectrum.history.len(), 16);
 
         // Nothing to draw into does no harm.

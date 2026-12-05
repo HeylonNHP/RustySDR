@@ -170,7 +170,7 @@ Reconciled 2026-11-30. The "Said" column records what each document said before.
 | A | Broadcast FM, narrow FM, or both? | Both. | Wide and narrow FM demodulators. |
 | B | De-emphasis? | User-configurable. | The existing `de_emphasis` key; also exposed to the user. |
 | C | Stereo or RDS? | Not yet. | Mono audio, no RDS. |
-| D | Spectrum and waterfall? Click-to-tune? | Both displays. Click-to-tune later. The user must be able to tune now by adjusting the center frequency, or where the VFO sits on the spectrum/waterfall. | Show the VFO's position on both displays. Center frequency and VFO frequency are both adjustable. |
+| D | Spectrum and waterfall? Click-to-tune? | Both displays. Click-to-tune later (built since: BU). The user must be able to tune now by adjusting the center frequency, or where the VFO sits on the spectrum/waterfall. | Show the VFO's position on both displays. Center frequency and VFO frequency are both adjustable. |
 | E | Gain and other device settings? | Gain slider and automatic gain checkboxes. Something like SDR++'s IQ correction may be needed; to be seen. | Read as tuner AGC and RTL AGC checkboxes. IQ correction is not in scope yet. |
 | F | Which RTL-SDR driver? | Use the installed one if possible. | Link to the system `librtlsdr` through a binding. See "RTL-SDR driver". |
 | G | Single radio: use automatically? | Yes. | Picker only when several are found. |
@@ -548,7 +548,7 @@ maximised, and click-to-tune was wanted.
 
 Click-to-tune was outside the MVP until this. A click near either edge of the band moves the
 centre, by the same rule as typing a frequency (BE). A history shorter than the window is only as
-long as has been gathered since Start.
+long as has been gathered since Start. Shrinking the window loses no history; a new Start does.
 
 **Measured:** drawing both pictures and the window took 1.2 ms a frame at 700 by 740 and 5.3 ms
 at 1920 by 1030 (16% of one core at 30 frames a second), release build, off screen, on an

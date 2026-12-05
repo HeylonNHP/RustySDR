@@ -159,7 +159,8 @@ Reference: SDR++ CE: "Frequency manager with per-entry tuning profiles and band 
 References: Gqrx = Qt [106] [104], CubicSDR = wxWidgets + OpenGL canvas [32] [36], SDR++ = Dear ImGui [25], SDRangel = Qt/OpenGL [77] [71], OpenWebRX = HTML5/WebRTC [86], AI-SDR = tabbed dark-theme UI with antenna calculator + local-AI chat panel [20]. CubicSDR tuning model is concrete reference for what "input model" means in an SDR UI: drag on spectrum/waterfall, tuning bar, snap, '[' / ']' nudge, per-modem focus keys (D/M/E) [39].
 
 - [ ] Focus policy: what accepts keyboard vs mouse?
-- [ ] Drag-tune vs click-to-tune vs type-to-tune.
+- [ ] Drag-tune vs click-to-tune vs type-to-tune. (Click-to-tune and type-to-tune are built: answer
+  BU in `DSP_ARCH_DECISIONS.md`. Drag-tune is not decided.)
 - [ ] How spectrum/waterfall and demod controls communicate.
 - [ ] Whether UI state (window geometry, panel layout, zoom) is persisted as part of sessions (SDRangel does [73]).
 - [ ] How accessibility requirements constrain the design.

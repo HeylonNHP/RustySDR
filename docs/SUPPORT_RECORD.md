@@ -97,6 +97,10 @@ Run by the user, with the settings above as far as the summary shows them. Asked
 laptop after this run, they said: "It looked smooth and sounded clean." The screen size and USB
 port are not recorded.
 
+Graphics, from the user's `glxinfo` on the laptop (the runs above did not use it, being drawn in
+software): Mesa Intel HD Graphics (ILK), device `0x46`, Mesa 25.2.8, accelerated; OpenGL 2.1
+(compatibility only, GLSL 1.20) and OpenGL ES 2.0 (GLSL ES 1.00).
+
 ```text
 RustySDR 0.1.0 measurement
 Linux Mint 22.1, kernel 6.8.0-147-generic, x86_64

@@ -19,21 +19,22 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | 7c mode, gain, volume, squelch | Built and tried. The gain slider was fixed (BO) and now works well. |
 | 7d spectrum and waterfall | Built and tried. Full-resolution drawing and click-to-tune added (BU to BW); **those are not yet tried.** |
 | Side panel (BX to CA) | Built. **Not yet tried by the user.** |
-| 7e settings panel | Not started |
+| 7e frame rate, saved settings, verbose logging (CB to CE) | Built. **Not yet tried by the user.** |
 
-## First: get the user's result for 7d
+## First: get the user's result for 7e
 
-Decision BA: stop after each part for the user to try it. Do not start 7e before asking how 7d went.
+Decision BA: stop after each part for the user to try it.
 
 ```bash
 cargo run --release -- --tune 102.3
 ```
 
-- Side panel: hide it, drag its edge, put it on the right, fold sections, make the window short.
-- Maximize the window: is the waterfall sharp, and is it still smooth?
-- Click on stations in both pictures, with 100 kHz steps and with a smaller step.
-- Note RustySDR's processor use in `top` while it runs, small and maximized. Put it in the
-  "Measured" line of "Step 7d as built".
+- Change the frame rate, colors, range and panel layout, resize the window, close and reopen it:
+  does it come back the same? Try it maximized too.
+- Look at `config.toml`: are its comments still there?
+- Turn on verbose logging, then check the log file in `<config dir>/logs/`.
+- Still wanted from 7d: processor use in `top`, small and maximized, for the "Measured" line of
+  "Step 7d as built".
 
 ## How the pieces fit
 
@@ -52,7 +53,7 @@ Things to keep when adding controls:
 
 - A new control follows one path: `.slint` callback, `Link` in `window.rs`, a `ViewModel` method
   returning a `Command`, an arm in `Controller::handle`, a new `State` back.
-- Commands not handled yet (sample rate, frame rate) have an explicit arm that logs
+- Commands not handled yet (sample rate) have an explicit arm that logs
   `command_not_available`. Move each one out of it as it is built. There is no catch-all.
 - Answer every command with a `State`: the window counts answers to know when it may rewrite its
   controls (`Shown::awaiting`).
@@ -80,44 +81,17 @@ Built; see "Step 7d as built" in `DSP_ARCH_DECISIONS.md`. Only about a quarter o
 transformed (at most 8 FFTs a frame), so short bursts can be missed; raising that waits for step 8
 measurements.
 
-## 7e: settings panel
+## 7e: frame rate, saved settings, verbose logging
 
-**Decided:** a settings panel that changes the frame rate and saves it to the config as `fft_rate`
-(answer H). Window geometry is saved and validated (moved here from 7a).
+Built; see "Step 7e decisions" and what follows it in `DSP_ARCH_DECISIONS.md`. Left over:
 
-- **Do not use `settings::save_config` for this.** It rewrites all of `config.toml`, losing
-  comments and unknown keys. Edit the one key with `toml_edit` (`MVP_PLAN.md`). Proposed: also
-  write to a temporary file and rename it over the old one.
-- **Who saves:** only the binary may use the `settings` crate. Proposed: a method on the
-  controller's `Backend` trait, implemented in `src/gui.rs`, so the fake can test it.
-- The window's frame timer is started once, at the config's rate (`run` in `ui/src/window.rs`);
-  a live change must restart it too.
-- Save the side panel's layout too (answer CA): width, side, hidden and folded sections.
-  `MainWindow` has a property for each and calls `layout-changed` when the user changes one.
-  New config keys need adding to `settings`. Dragging the edge reports `width` on every pointer
-  move: save on release, or hold writes back as the gain slider's are. Never one write a move.
-- Check how the window (preferred 1100 by 700) opens on the 2010 laptop's screen (step 8).
+- Other config faults listed in [HANDOFF.md](HANDOFF.md) "Also outstanding": one value of the
+  wrong type still stops the whole config loading, and the settings now written are more of them.
+- The window's position is not saved, and `validate_geometry` is not used.
+- Check how the window opens on the 2010 laptop's screen (step 8).
 - Drawing the pictures costs more the larger the window. The fixes wait for step 8 to show a need:
   see "Later: drawing performance" in [MVP_PLAN.md](MVP_PLAN.md). Run release builds when judging
   speed; a debug build lags when maximised.
-- `SpectrumWorker::set_frame_rate` exists; `Session` needs a method that calls it.
-  `Command::SetFrameRate` is waiting in the not-available arm. Limit the choices to something
-  sensible, such as 5 to 60.
-- **Geometry:** `[ui] geometry` and `maximized`, with `settings::geometry::validate_geometry`.
-  Wayland does not let a program read or set its window's position, so only the size can be kept
-  there. Check what `slint` offers for listing screens.
-- A new dependency needs the checks in `CLAUDE.md` section 8.
-- Other config faults listed in [HANDOFF.md](HANDOFF.md) "Also outstanding" matter once saving is
-  used.
-
-### Ask before 7e
-
-1. Frame rate choices: a list such as 10, 20, 30, 60 (suggested), or any number?
-2. The verbose-logging toggle in the window is owed (`CLAUDE.md` section 10.6; `MVP_PLAN.md` 3b
-   waits for the window, and Windows has no other way). Put it in this panel (suggested)? It needs
-   a public way into `src/logging.rs` (`set_verbose` is private) passed to the window as a callback
-   or handled like the frame rate. `Inner::set_verbose` and the fields it reads are now marked
-   `dead_code` off Unix, so this work will remove those allowances.
 
 ## Step 7 is done when
 
@@ -128,7 +102,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CB onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CF onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

@@ -13,7 +13,7 @@ use slint::{
 use thiserror::Error;
 
 use crate::generated::MainWindow;
-use crate::saved::{Layout, SECTIONS, Saved, WindowWatch};
+use crate::saved::{Layout, SECTIONS, Saved, Verbose, WindowWatch};
 use crate::spectrum::{DisplayOptions, MAX_PIXELS, Spectrum};
 use crate::view_model::{Target, ViewModel};
 
@@ -37,10 +37,13 @@ pub fn run(
     display: DisplayOptions,
     layout: &Layout,
     save: Sender<Saved>,
+    verbose: Verbose,
 ) -> Result<(), UiError> {
     let window = MainWindow::new()?;
     let link = Link::connect(&window, commands, &display);
     link.restore(&window, layout, save);
+    let verbose = Rc::new(verbose);
+    link.connect_verbose(&window, &verbose);
     let mut watch = WindowWatch::new(layout);
 
     // The pictures have a timer of their own, at the rate frames are made. Only they are
@@ -71,6 +74,8 @@ pub fn run(
         // A resized window needs new pictures even when no frames are coming.
         link.draw_if_resized();
         link.note_window(&mut watch);
+        // It can also be switched from outside, by a signal.
+        link.show_verbose(&verbose);
     });
 
     window.run()?;
@@ -297,17 +302,41 @@ impl Link {
         window.set_panel_right(layout.panel_on_right);
         window.set_panel_width(layout.panel_width.clamp(260, 520) as f32);
         let open = |name: &str| !layout.folded_sections.iter().any(|folded| folded == name);
-        let [radio, receiver, audio, display] = SECTIONS;
+        let [radio, receiver, audio, display, diagnostics] = SECTIONS;
         window.set_radio_open(open(radio));
         window.set_receiver_open(open(receiver));
         window.set_audio_open(open(audio));
         window.set_display_open(open(display));
+        window.set_diagnostics_open(open(diagnostics));
 
         *self.save.borrow_mut() = Some(save);
         window.on_layout_changed({
             let link = self.clone();
             move |what| link.save_layout(&what)
         });
+    }
+
+    fn connect_verbose(&self, window: &MainWindow, verbose: &Rc<Verbose>) {
+        window.set_verbose_limited(verbose.limited);
+        self.show_verbose(verbose);
+        window.on_verbose_toggled({
+            let link = self.clone();
+            let verbose = Rc::clone(verbose);
+            move |on| {
+                if let Err(message) = (verbose.set)(on) {
+                    link.take(Event::Error(message));
+                    link.refresh();
+                }
+                link.show_verbose(&verbose);
+            }
+        });
+    }
+
+    /// Put the switch where the logging is.
+    fn show_verbose(&self, verbose: &Verbose) {
+        if let Some(window) = self.window.upgrade() {
+            window.set_verbose((verbose.is_on)());
+        }
     }
 
     fn save(&self, setting: Saved) {
@@ -334,6 +363,7 @@ impl Link {
                     window.get_receiver_open(),
                     window.get_audio_open(),
                     window.get_display_open(),
+                    window.get_diagnostics_open(),
                 ];
                 Saved::FoldedSections(
                     SECTIONS
@@ -781,7 +811,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..56 {
+        for _ in 0..64 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -821,6 +851,7 @@ mod tests {
                 "colors",
                 "dc block",
                 "de-emphasis",
+                "diagnostics",
                 "display",
                 "floor",
                 "frame rate stepped",
@@ -837,6 +868,7 @@ mod tests {
                 "squelch level",
                 "squelch on",
                 "tuner agc",
+                "verbose",
                 "volume",
                 "width",
                 "width dragged",
@@ -1073,6 +1105,49 @@ mod tests {
         );
         window.set_radio_open(true);
         window.set_panel_right(false);
+
+        the_verbose_switch_follows_the_logging(&link, window);
+    }
+
+    /// Run from the test above, which owns the platform.
+    fn the_verbose_switch_follows_the_logging(link: &Link, window: &MainWindow) {
+        let on = Rc::new(Cell::new(false));
+        let works = Rc::new(Cell::new(true));
+        let verbose = Rc::new(Verbose {
+            is_on: Box::new({
+                let on = Rc::clone(&on);
+                move || on.get()
+            }),
+            set: Box::new({
+                let on = Rc::clone(&on);
+                let works = Rc::clone(&works);
+                move |new| {
+                    if !works.get() {
+                        return Err("no log file".to_owned());
+                    }
+                    on.set(new);
+                    Ok(())
+                }
+            }),
+            limited: true,
+        });
+        link.connect_verbose(window, &verbose);
+        assert!(window.get_verbose_limited() && !window.get_verbose());
+
+        window.set_verbose(true);
+        window.invoke_verbose_toggled(true);
+        assert!(on.get() && window.get_verbose());
+        // Switched from outside.
+        on.set(false);
+        link.show_verbose(&verbose);
+        assert!(!window.get_verbose());
+        // One that cannot be switched says why, and the box goes back.
+        works.set(false);
+        window.set_verbose(true);
+        window.invoke_verbose_toggled(true);
+        assert!(!window.get_verbose());
+        assert_eq!(window.get_error(), "no log file");
+        window.invoke_dismiss_error();
     }
 
     /// Run from the test above, which owns the platform.
@@ -1198,6 +1273,8 @@ mod tests {
         ])));
 
         window.set_rate_text("30".into());
+        let note = used.note("verbose");
+        window.on_verbose_toggled(move |_| note());
         let note = used.note("frame rate typed");
         window.on_submit_rate(move |_| note());
         let note = used.note("frame rate stepped");
@@ -1261,6 +1338,7 @@ mod tests {
             ("receiver", "receiver"),
             ("audio", "audio"),
             ("display", "display"),
+            ("diagnostics", "diagnostics"),
             ("side", "side"),
             ("width", "width dragged"),
         ]
@@ -1281,6 +1359,7 @@ mod tests {
                 window.set_receiver_open(true);
                 window.set_audio_open(true);
                 window.set_display_open(true);
+                window.set_diagnostics_open(true);
             }
         });
     }

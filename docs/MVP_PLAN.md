@@ -79,9 +79,8 @@ and removed while samples flow. Radio: no.
 The full stack in [LOGGING_PLAN.md](LOGGING_PLAN.md), built before step 4 so DSP bring-up is
 debuggable from the logs: the JSON layer with stable field names, a non-blocking rolling file, the
 session `trace_id`, `release_max_level_info`, `miette` with `tracing-error`, and the runtime
-verbosity toggle (`reload::Layer`). The toggle has no window to drive it until step 7, so until then
-`--log-level` and `RUST_LOG` set the starting level and, on Unix, `SIGUSR1` flips verbose mode
-(Windows waits for the window). Adding the
+verbosity toggle (`reload::Layer`). `--log-level` and `RUST_LOG` set the starting level; the
+window's switch (added in 7e) and, on Unix, `SIGUSR1` flip verbose mode. Adding the
 dependencies needs the usual licence check and rationale ([CLAUDE.md](../CLAUDE.md) §8.3).
 Done when: a run writes NDJSON with `trace_id` on every line, and changing the level at run time
 changes what is written.
@@ -131,7 +130,8 @@ Software renderer first; GPU rendering is left for later.
 - 7c. Mode, de-emphasis, gain slider, AGC checkboxes, volume, mute, and squelch with the channel level. *Built 2026-12-05.*
 - 7d. Spectrum and waterfall with the VFO marker. *Built 2026-12-05, with click-to-tune (answers BU and BV), which was outside the MVP.*
 - A side panel for the controls, beside the pictures (answers BX to CA). *Built 2026-12-05.*
-- 7e. Settings panel with the frame rate.
+- 7e. Settings panel with the frame rate. *Built 2026-12-05: in the side panel, with the display
+  settings, panel layout and window size saved too, and the verbose logging switch.*
 
 **Save the frame rate without damaging the file.** The current `save_config` rewrites all of
 `config.toml` and drops its comments. Edit the one key in place with `toml_edit` instead.

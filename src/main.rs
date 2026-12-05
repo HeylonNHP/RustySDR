@@ -50,7 +50,7 @@ fn main() -> ExitCode {
     let session = logging.session_span();
     let _entered = session.enter();
     // On Unix, `SIGUSR1` flips the log level while the program runs. Windows has no such
-    // signal, so the window's toggle does it there (docs/STEP7_PLAN.md, step 7e).
+    // signal; the window's switch does it on every system.
     #[cfg(unix)]
     if let Err(error) = logging.spawn_signal_toggle(&session) {
         tracing::warn!(
@@ -59,7 +59,7 @@ fn main() -> ExitCode {
             "the log level cannot be changed with a signal",
         );
     }
-    match run(&cli, &dir) {
+    match run(&cli, &dir, logging.toggle()) {
         Ok(()) => {
             tracing::info!(event = "shutdown", "finished");
             ExitCode::SUCCESS
@@ -72,7 +72,7 @@ fn main() -> ExitCode {
     }
 }
 
-fn run(cli: &Cli, dir: &std::path::Path) -> Result<()> {
+fn run(cli: &Cli, dir: &std::path::Path, verbose: logging::Toggle) -> Result<()> {
     let config = settings::load_or_create(dir)
         .with_context(|| format!("loading the config in {}", dir.display()))?;
     tracing::info!(
@@ -87,7 +87,7 @@ fn run(cli: &Cli, dir: &std::path::Path) -> Result<()> {
     if cli.listen.listen.is_some() {
         listen::run(&cli.listen, &config)?;
     } else if cli.probe_radio.is_none() && !cli.no_window {
-        gui::run(&config, dir, cli.tune)?;
+        gui::run(&config, dir, cli.tune, verbose)?;
     }
     Ok(())
 }

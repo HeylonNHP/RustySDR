@@ -85,6 +85,12 @@ export component MainWindow inherits Window {
     in-out property <bool> receiver-open: true;
     in-out property <bool> audio-open: true;
     in-out property <bool> display-open: true;
+    in-out property <bool> diagnostics-open: true;
+
+    // Detailed logging, for catching a fault without restarting.
+    in-out property <bool> verbose;
+    in property <bool> verbose-limited;
+    callback verbose-toggled(bool);
     // Which of these the user has just changed.
     callback layout-changed(string);
 
@@ -247,6 +253,12 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1;
                 text: root.status;
                 overflow: elide;
+            }
+            if root.verbose: Text {
+                text: "Verbose logging is on";
+                color: #d35400;
+                font-weight: 700;
+                vertical-alignment: center;
             }
             Text {
                 text: "Type a frequency and press Enter, or step with Up, Down or the scroll wheel.";
@@ -582,6 +594,29 @@ export component MainWindow inherits Window {
                             checked <=> root.panel-right;
                             toggled => { root.layout-changed("side"); }
                             changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+
+                    Button {
+                        text: (root.diagnostics-open ? "▾ " : "▸ ") + "Diagnostics";
+                        clicked => {
+                            root.diagnostics-open = !root.diagnostics-open;
+                            root.layout-changed("diagnostics");
+                        }
+                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                    }
+                    if root.diagnostics-open: VerticalLayout {
+                        spacing: 6px;
+                        CheckBox {
+                            text: "Verbose logging";
+                            checked <=> root.verbose;
+                            toggled => { root.verbose-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        if root.verbose-limited: Text {
+                            text: "A release build leaves most of the detail out.";
+                            font-size: 11px;
+                            wrap: word-wrap;
                         }
                     }
                 }

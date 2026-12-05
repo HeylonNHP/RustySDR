@@ -17,6 +17,7 @@ use settings::Config;
 use crate::listen::{
     de_emphasis_from_config, frequency_from_mhz, mode_from_config, spectrum_options,
 };
+use crate::logging::Toggle;
 use crate::saver::Saver;
 
 /// The tuned frequency is not saved between runs, so each starts here unless `--tune` says
@@ -139,8 +140,25 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
     })
 }
 
+/// The window's switch for detailed logging.
+fn verbose(log: Toggle) -> ui::Verbose {
+    ui::Verbose {
+        is_on: Box::new({
+            let log = log.clone();
+            move || log.is_on()
+        }),
+        set: Box::new(move |on| {
+            log.set(on).map_err(|error| {
+                tracing::warn!(event = "log_verbosity_change_failed", error = %format!("{error:#}"));
+                format!("Could not change the logging: {error:#}.")
+            })
+        }),
+        limited: Toggle::limited(),
+    }
+}
+
 /// Open the window and run until it is closed.
-pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>) -> Result<()> {
+pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>, log: Toggle) -> Result<()> {
     let queue = FrameQueue::new();
     let frames = queue.frames();
     let defaults = defaults(config, tune, queue)?;
@@ -171,7 +189,15 @@ pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>) -> Result<()> 
         .context("starting the settings writer")?;
     let engine = engine::controller::spawn(|| Hardware, defaults, command_rx, event_tx)
         .context("starting the engine")?;
-    let shown = ui::run(commands.clone(), events, frames, display, &layout, save);
+    let shown = ui::run(
+        commands.clone(),
+        events,
+        frames,
+        display,
+        &layout,
+        save,
+        verbose(log),
+    );
     saver.finish();
     // However the window ended, stop the radio and the sound before leaving.
     let _ = commands.send(Command::Quit);

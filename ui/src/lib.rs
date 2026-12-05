@@ -26,6 +26,6 @@ mod generated {
     slint::include_modules!();
 }
 
-pub use saved::{Layout, Saved};
+pub use saved::{Layout, Saved, Verbose};
 pub use spectrum::DisplayOptions;
 pub use window::{UiError, run};

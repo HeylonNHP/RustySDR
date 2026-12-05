@@ -5,7 +5,7 @@
 use messages::FrameRate;
 
 /// The panel's sections, by the names they are saved under.
-pub(crate) const SECTIONS: [&str; 4] = ["radio", "receiver", "audio", "display"];
+pub(crate) const SECTIONS: [&str; 5] = ["radio", "receiver", "audio", "display", "diagnostics"];
 
 /// One setting that changed.
 #[derive(Debug, Clone, PartialEq)]
@@ -38,6 +38,23 @@ pub struct Layout {
     pub panel_on_right: bool,
     pub panel_width: u32,
     pub folded_sections: Vec<String>,
+}
+
+/// The switch for detailed logging, which the binary owns. Never saved.
+pub struct Verbose {
+    pub is_on: Box<dyn Fn() -> bool>,
+    /// Switch it; the error is said to the user.
+    pub set: Box<dyn Fn(bool) -> Result<(), String>>,
+    /// Whether this build leaves most of the detail out.
+    pub limited: bool,
+}
+
+impl std::fmt::Debug for Verbose {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Verbose")
+            .field("limited", &self.limited)
+            .finish_non_exhaustive()
+    }
 }
 
 /// Decides when the window's size is worth saving.

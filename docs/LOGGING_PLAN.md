@@ -389,7 +389,7 @@ Decisions made while building it, which close or narrow §10 questions 2, 6 and 
 | Files kept | The newest 48 hourly files (`rustysdr.<date-hour>.ndjson`), deleted by the appender. Not compressed. |
 | Terminal | Human-readable, no colour, WARN and above. The file always gets JSON. |
 | Level | `--log-level` (an `EnvFilter` directive) wins over `RUST_LOG`, and sets both outputs. Defaults: INFO for the file, WARN for the terminal. |
-| Runtime toggle | Verbose mode sets the file to `debug` and back, and logs the change as `log_verbosity_changed`. Until the window exists, `SIGUSR1` flips it on Unix; Windows has no equivalent yet. The window (step 7) will call the same code. |
+| Runtime toggle | Verbose mode sets the file to `debug` and back, and logs the change as `log_verbosity_changed`. The window's Diagnostics section switches it, as does `SIGUSR1` on Unix. A release build compiles `debug` out, so it adds little there. |
 | Release builds | `tracing` has `release_max_level_info`, so `debug!` and `trace!` are compiled out. Verbose mode then changes nothing, and the toggle event says so (`static_max_level`). |
 | Errors | A fatal startup error is logged as `fatal_error` with `error.kind`, `error.message`, `error.source`, `error.backtrace` and `error.span_trace`, then shown on the terminal through `miette`. |
 

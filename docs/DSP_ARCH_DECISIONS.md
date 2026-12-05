@@ -715,3 +715,11 @@ was being scrolled. Up and Down also step it.
 - The floor and range are saved only while the scale is manual.
 - Mode, gain, volume, squelch and the station are still not saved.
 
+**Verbose logging as built:** a box in a Diagnostics section, which folds like the others. While
+it is on, "Verbose logging is on" shows under the top bar, even with the panel hidden. It follows
+`SIGUSR1` too. A release build compiles `debug` lines out (`release_max_level_info`), so there the
+switch adds little, and the panel says so. A debug build writes them.
+
+**Not yet checked:** a person using any of 7e, in particular whether the window comes back the
+same size and maximized on a real desktop. The tests use an off-screen window.
+

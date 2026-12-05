@@ -17,8 +17,8 @@ user, and the detail for the parts that are left.
   pilot tone (106.6 MHz) sounded clean at `--gain 49.6`; 102.3 MHz was less clean on music, put
   down to spotty reception there (not confirmed). Not yet checked: automatic gain against fixed
   gain, squelch levels, long runs, Windows and the Pi.
-- The program loads the config, logs a startup line and can check a radio. The window (steps 7a to 7d) starts,
-  stops and tunes; it cannot change anything else yet.
+- The program loads the config, logs a startup line and can check a radio. The window (steps 7a to 7e) controls the
+  receiver, shows the spectrum and waterfall, and remembers its layout and display settings.
 
 | Crate | Has |
 |---|---|
@@ -73,7 +73,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 7. GUI | 7a to 7d done; 7d spectrum and waterfall; 7e settings panel | Everything works by keyboard; changes are heard | Yes |
+| 7. GUI | 7a to 7e built; 7e not yet tried | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
@@ -116,7 +116,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 - Step past the edge of the captured band and watch the Center box jump; move the Center far
   and watch the station follow.
 
-### Trying step 7d
+### Trying steps 7d and 7e
 
 The list is at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
 

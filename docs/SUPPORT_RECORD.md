@@ -39,7 +39,7 @@ cargo run --release -- --measure 60
 |---|---|---|
 | Development PC (i9-14900HX) | Not yet | A 10-second muted check of the measuring itself, below |
 | Raspberry Pi 4, 64-bit OS | Not yet | |
-| 2010 first-generation Core i laptop | Not yet | |
+| 2010 first-generation Core i laptop (i7 M 640) | 2026-12-05, one run of two | Kept up: nothing lost. Narrow FM, not maximized; smoothness and sound by ear not yet reported |
 
 ## Runs
 
@@ -61,6 +61,31 @@ Processor use: 15.1% of one core, 0.5% of all 32
 Pictures: 30.0 a second, slowest second 30.0, longest stretch at 5 or more 10 s
 Drawing one: mean 1.4 ms, worst 2.4 ms
 Radio samples arriving: 99.9% of the rate
+Lost by the demodulator: 0; audio dropped: 0; lost by the spectrum (allowed): 0
+Sound gaps: 0 while measuring, 0 since Start
+Nothing lost on the way to the sound: yes
+```
+
+### 2010 laptop, 2026-12-05: not maximized
+
+Run by the user. It differs from the settings above in one way: the mode was narrow FM, not wide
+FM, so it says nothing yet about processor use in wide FM. The graphics chip, screen size and USB
+port are not recorded, nor whether it looked smooth and sounded clean.
+
+```text
+RustySDR 0.1.0 measurement
+Linux Mint 22.1, kernel 6.8.0-147-generic, x86_64
+Processor: Intel(R) Core(TM) i7 CPU       M 640  @ 2.80GHz, 4 threads
+Graphics session: x11
+Renderer: slint software; window 1280x708
+Radio: RTLSDRBlog Blog V4 (00000001), tuner R828D
+Sound: ALSA, alsa:default, 48000 Hz
+Receiver: 477.400 MHz, 2048000 S/s, filter auto, FmNarrow, 30 frames/s asked, waterfall shown
+Measured for 60.0 s
+Processor use: 56.6% of one core, 14.1% of all 4
+Pictures: 28.7 a second, slowest second 26.8, longest stretch at 5 or more 59 s
+Drawing one: mean 8.3 ms, worst 14.3 ms
+Radio samples arriving: 100.0% of the rate
 Lost by the demodulator: 0; audio dropped: 0; lost by the spectrum (allowed): 0
 Sound gaps: 0 while measuring, 0 since Start
 Nothing lost on the way to the sound: yes

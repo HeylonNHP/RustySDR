@@ -810,7 +810,7 @@ Asked before building what the user runs on the target machines.
 ### Step 8 measuring, as built
 
 Built and tried only on the development machine, with a 10-second muted run. **No target machine
-has been measured.**
+has been measured.** Runs made since are in [SUPPORT_RECORD.md](SUPPORT_RECORD.md).
 
 Choices made without asking:
 

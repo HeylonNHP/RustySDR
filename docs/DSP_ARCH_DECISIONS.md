@@ -770,5 +770,5 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
 - The lost-samples note is in red in the line under the top bar.
 
 Tried by the user at 0.25 MS/s with wide FM, before the change to 200 kHz: "It sounds perfectly
-fine." The rest is not yet reported.
+fine." After the change to 200 kHz: "Yep still sounds good." The rest is not yet reported.
 

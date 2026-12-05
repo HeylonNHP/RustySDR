@@ -21,6 +21,9 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | Side panel (BX to CA) | Built. **Not yet tried by the user.** |
 | 7e frame rate, saved settings, verbose logging (CB to CE) | Built. **Not yet tried by the user.** |
 
+Added after 7e at the user's request: sample rate and tuner filter controls (answers CF to CK).
+**Not yet tried by the user.**
+
 ## First: get the user's result for 7e
 
 Decision BA: stop after each part for the user to try it.
@@ -53,8 +56,7 @@ Things to keep when adding controls:
 
 - A new control follows one path: `.slint` callback, `Link` in `window.rs`, a `ViewModel` method
   returning a `Command`, an arm in `Controller::handle`, a new `State` back.
-- Commands not handled yet (sample rate) have an explicit arm that logs
-  `command_not_available`. Move each one out of it as it is built. There is no catch-all.
+- Every command has its own arm in `Controller::handle`; there is no catch-all.
 - Answer every command with a `State`: the window counts answers to know when it may rewrite its
   controls (`Shown::awaiting`).
 - **Do not rewrite a control the user is using.** `Shown` in `window.rs` writes text boxes and
@@ -102,7 +104,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CF onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: CL onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

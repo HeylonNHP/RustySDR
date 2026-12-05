@@ -758,3 +758,15 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
   judged. Smaller losses than 2% inside the radio or USB are not noticed.
 - Saved as `device.sample_rate` and `device.tuner_bandwidth` (0 for automatic).
 
+**Window as built**, choices made without asking:
+
+- "Sample rate" and "Tuner filter" are in the Radio section, under "Look again". A config rate that
+  is not one of the offered ones is listed with them.
+- The filter widths are known once the radio has been started; before that the list holds only
+  Automatic and any saved width.
+- Both are saved when the engine reports them changed, so a refused rate is not saved.
+- The waterfall and averaged spectrum start afresh when the sample rate changes.
+- The lost-samples note is in red in the line under the top bar.
+
+Not yet tried on the radio.
+

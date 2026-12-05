@@ -106,6 +106,8 @@ struct Shown {
     width_asked: bool,
     rate: Option<String>,
     rate_asked: bool,
+    sample_rates: Vec<String>,
+    filters: Vec<String>,
     axis: Vec<SharedString>,
     /// Commands sent whose state has not come back. While there are any, the controls are left
     /// as the user put them: an older state would pull a slider back under the pointer.
@@ -273,6 +275,7 @@ impl Link {
         link.connect_levels(window);
         link.connect_display(window);
         link.connect_frame_rate(window);
+        link.connect_capture(window);
         window.on_picture_clicked({
             let link = link.clone();
             move |across| {
@@ -444,6 +447,18 @@ impl Link {
         });
     }
 
+    /// The sample rate and the tuner's filter.
+    fn connect_capture(&self, window: &MainWindow) {
+        window.on_choose_sample_rate({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_rate(index))
+        });
+        window.on_choose_filter({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_filter(index))
+        });
+    }
+
     fn connect_frame_rate(&self, window: &MainWindow) {
         window.on_submit_rate({
             let link = self.clone();
@@ -604,7 +619,19 @@ impl Link {
             self.shown.borrow_mut().answered();
         }
         let was_running = self.model.borrow().running();
+        let before = self.model.borrow().capture();
         let changed = self.model.borrow_mut().apply(event);
+        // Saved from what the engine reports, so that a rate the radio refused is not.
+        if let (Some((rate, filter)), Some((new_rate, new_filter))) =
+            (before, self.model.borrow().capture())
+        {
+            if new_rate != rate {
+                self.save(Saved::SampleRate(new_rate));
+            }
+            if new_filter != filter {
+                self.save(Saved::TunerBandwidth(new_filter));
+            }
+        }
         // A new start begins with empty pictures; after a stop they stay to be looked at.
         if !was_running && self.model.borrow().running() {
             self.spectrum.borrow_mut().clear();
@@ -673,6 +700,32 @@ impl Link {
         if shown.axis != labels {
             window.set_axis_labels(ModelRc::new(VecModel::from(labels.clone())));
             shown.axis = labels;
+        }
+
+        window.set_losing_text(model.losing_text().into());
+
+        // A list before its index: setting a list resets which entry is chosen.
+        let list = |names: &[String]| {
+            let names: Vec<SharedString> = names.iter().map(Into::into).collect();
+            ModelRc::new(VecModel::from(names))
+        };
+        let rates = model.rate_names();
+        let new_rates = shown.sample_rates != rates;
+        if new_rates {
+            window.set_sample_rates(list(&rates));
+            shown.sample_rates = rates;
+        }
+        if new_rates || shown.awaiting == 0 {
+            window.set_sample_rate_index(model.rate_index());
+        }
+        let filters = model.filter_names();
+        let new_filters = shown.filters != filters;
+        if new_filters {
+            window.set_filter_widths(list(&filters));
+            shown.filters = filters;
+        }
+        if new_filters || shown.awaiting == 0 {
+            window.set_filter_index(model.filter_index());
         }
 
         window.set_narrow(model.narrow());
@@ -811,7 +864,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..64 {
+        for _ in 0..68 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -843,39 +896,7 @@ mod tests {
             }
         }
         let reached: Vec<_> = used.names.borrow().iter().copied().collect();
-        assert_eq!(
-            reached,
-            [
-                "audio",
-                "auto range",
-                "colors",
-                "dc block",
-                "de-emphasis",
-                "diagnostics",
-                "display",
-                "floor",
-                "frame rate stepped",
-                "frame rate typed",
-                "gain",
-                "mode",
-                "muted",
-                "panel",
-                "radio",
-                "range",
-                "receiver",
-                "rtl agc",
-                "side",
-                "squelch level",
-                "squelch on",
-                "tuner agc",
-                "verbose",
-                "volume",
-                "width",
-                "width dragged",
-                "width typed",
-            ],
-            "every control works by keyboard"
-        );
+        assert_eq!(reached, EVERY_CONTROL, "every control works by keyboard");
         assert!(looked_at, "Tab must reach Look again");
         for center in [false, true] {
             assert!(stepped.borrow().contains(&(center, -1)), "{center}: Down");
@@ -1106,6 +1127,23 @@ mod tests {
         window.set_radio_open(true);
         window.set_panel_right(false);
 
+        // The rate and filter are saved once the engine reports them changed.
+        let mut changed = state(false, None);
+        changed.device.sample_rate = messages::SampleRate::from_hz(250_000).expect("rate");
+        changed.device.tuner_bandwidth = messages::TunerBandwidth::from_hz(350_000);
+        link.take(Event::State(changed.clone()));
+        link.take(Event::State(changed.clone()));
+        assert_eq!(
+            saved.try_iter().collect::<Vec<_>>(),
+            [
+                Saved::SampleRate(changed.device.sample_rate),
+                Saved::TunerBandwidth(changed.device.tuner_bandwidth),
+            ]
+        );
+        link.refresh();
+        assert_eq!(window.get_sample_rate_index(), 0);
+        assert_eq!(window.get_filter_index(), 1);
+
         the_verbose_switch_follows_the_logging(&link, window);
     }
 
@@ -1238,6 +1276,39 @@ mod tests {
         assert!(sent.try_recv().is_err());
     }
 
+    /// The controls that must all be reachable, in alphabetical order.
+    const EVERY_CONTROL: &[&str] = &[
+        "audio",
+        "auto range",
+        "colors",
+        "dc block",
+        "de-emphasis",
+        "diagnostics",
+        "display",
+        "floor",
+        "frame rate stepped",
+        "frame rate typed",
+        "gain",
+        "mode",
+        "muted",
+        "panel",
+        "radio",
+        "range",
+        "receiver",
+        "rtl agc",
+        "sample rate",
+        "side",
+        "squelch level",
+        "squelch on",
+        "tuner agc",
+        "tuner filter",
+        "verbose",
+        "volume",
+        "width",
+        "width dragged",
+        "width typed",
+    ];
+
     /// Which controls have been used, and how many uses in all.
     #[derive(Default)]
     struct Used {
@@ -1271,6 +1342,20 @@ mod tests {
             SharedString::from("a"),
             SharedString::from("b"),
         ])));
+        let two = || {
+            ModelRc::new(VecModel::from(vec![
+                SharedString::from("a"),
+                SharedString::from("b"),
+            ]))
+        };
+        window.set_sample_rates(two());
+        window.set_sample_rate_index(0);
+        window.set_filter_widths(two());
+        window.set_filter_index(0);
+        let note = used.note("sample rate");
+        window.on_choose_sample_rate(move |_| note());
+        let note = used.note("tuner filter");
+        window.on_choose_filter(move |_| note());
 
         window.set_rate_text("30".into());
         let note = used.note("verbose");

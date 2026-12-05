@@ -1,9 +1,12 @@
 //! What the window shows, worked out from the engine's events. Plain Rust, so it is tested
 //! without a window.
 
-use messages::{Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, StateSnapshot};
+use messages::{
+    Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, StateSnapshot, TunerBandwidth,
+};
 
 mod controls;
+mod radio;
 
 /// The step sizes offered, in hertz (answer BG).
 pub(crate) const STEPS_HZ: [i64; 8] = [
@@ -32,6 +35,10 @@ pub(crate) struct ViewModel {
     chosen_step: Option<usize>,
     /// Empty until a radio has been started.
     gain_steps: Vec<Gain>,
+    /// The widths of that radio's tuner filter.
+    filters: Vec<TunerBandwidth>,
+    /// Whether samples are being lost at the moment.
+    losing: bool,
     /// The frame rate last asked for or reported, for stepping from.
     frame_rate: Option<u32>,
     /// The channel level and whether the squelch is passing audio, while receiving.
@@ -48,6 +55,7 @@ impl ViewModel {
             Event::State(state) => {
                 if !state.running {
                     self.level = None;
+                    self.losing = false;
                 }
                 self.frame_rate = Some(state.frame_rate.per_second());
                 self.state = Some(state);
@@ -55,8 +63,8 @@ impl ViewModel {
             Event::GainSteps(steps) => self.gain_steps = steps,
             Event::Level { db, squelch_open } => self.level = Some((db, squelch_open)),
             Event::Error(message) => self.error = Some(message),
-            // Not shown.
-            Event::TunerFilters(_) | Event::Losing(_) => return false,
+            Event::TunerFilters(filters) => self.filters = filters,
+            Event::Losing(losing) => self.losing = losing,
         }
         true
     }

@@ -3,7 +3,7 @@
 
 use std::collections::VecDeque;
 
-use messages::{FrameRate, Frequency, SpectrumFrame};
+use messages::{FrameRate, Frequency, SampleRate, SpectrumFrame};
 use slint::Rgb8Pixel;
 
 /// The largest picture drawn, in pixels each way; far beyond any screen it is made for.
@@ -111,6 +111,8 @@ pub(crate) struct Spectrum {
     /// The smoothed power of each bin, and the centre it was gathered at.
     smoothed: Vec<f32>,
     center: Option<Frequency>,
+    /// The width in frequency of the rows kept.
+    span: Option<SampleRate>,
     /// Waterfall rows, newest first.
     history: VecDeque<Row>,
     automatic: bool,
@@ -156,6 +158,7 @@ impl Spectrum {
             shown_rows: 0,
             smoothed: Vec::new(),
             center: None,
+            span: None,
             history: VecDeque::new(),
             automatic: options.automatic_range,
             followed_floor: None,
@@ -177,6 +180,11 @@ impl Spectrum {
         let bins = &frame.bins_db;
         if bins.is_empty() {
             return;
+        }
+        // Rows of another width would be drawn at the wrong frequencies.
+        if self.span != Some(frame.span) {
+            self.clear();
+            self.span = Some(frame.span);
         }
         // After a move the old average would linger as a ghost, so it starts again.
         if self.center != Some(frame.center) || self.smoothed.len() != bins.len() {
@@ -472,6 +480,20 @@ mod tests {
         assert_eq!(spectrum.colors[255], Rgb8Pixel::new(255, 255, 255));
         spectrum.choose_color_map(99);
         assert_eq!(spectrum.color_map(), 2);
+    }
+
+    #[test]
+    fn rows_of_another_sample_rate_are_not_kept() {
+        let mut spectrum = Spectrum::new(&options(1));
+        spectrum.add(&frame(100_000_000, station(1_000)));
+        spectrum.add(&frame(101_000_000, station(1_000)));
+        assert_eq!(spectrum.history.len(), 2, "a move keeps them");
+        let narrower = SpectrumFrame {
+            span: SampleRate::from_hz(250_000).expect("rate"),
+            ..frame(101_000_000, station(1_000))
+        };
+        spectrum.add(&narrower);
+        assert_eq!(spectrum.history.len(), 1);
     }
 
     #[test]

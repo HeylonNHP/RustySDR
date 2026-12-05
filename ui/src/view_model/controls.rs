@@ -13,10 +13,10 @@ const MODES: [DemodMode; 2] = [DemodMode::FmWide, DemodMode::FmNarrow];
 const DE_EMPHASES: [DeEmphasis; 3] = [DeEmphasis::Off, DeEmphasis::Us50, DeEmphasis::Us75];
 /// The narrow widths offered; others are typed.
 const WIDTHS: [ChannelWidth; 2] = [ChannelWidth::NARROW_12_5_KHZ, ChannelWidth::NARROW_25_KHZ];
-/// The narrowest width that may be typed. Below it the filter hands over audio in bursts longer
 /// The frame rates that can be chosen. The config may hold others, which are kept until changed.
 const FRAME_RATES: std::ops::RangeInclusive<u32> = 5..=60;
 
+/// The narrowest width that may be typed. Below it the filter hands over audio in bursts longer
 /// than the sound output holds in reserve, so the sound breaks up.
 const NARROWEST_HZ: u32 = 3_000;
 

@@ -162,6 +162,15 @@ export component MainWindow inherits Window {
     in property <[string]> color-maps;
     in-out property <int> color-map-index;
 
+    in-out property <[string]> sample-rates;
+    in-out property <int> sample-rate-index: -1;
+    in-out property <[string]> filter-widths;
+    in-out property <int> filter-index: -1;
+    // Said while samples are being lost, otherwise empty.
+    in property <string> losing-text;
+    callback choose-sample-rate(int);
+    callback choose-filter(int);
+
     in-out property <string> rate-text;
     callback submit-rate(string);
     callback step-rate(int);
@@ -253,6 +262,12 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1;
                 text: root.status;
                 overflow: elide;
+            }
+            if root.losing-text != "": Text {
+                text: root.losing-text;
+                color: #c0392b;
+                font-weight: 700;
+                vertical-alignment: center;
             }
             if root.verbose: Text {
                 text: "Verbose logging is on";
@@ -346,6 +361,27 @@ export component MainWindow inherits Window {
                             enabled: !root.running;
                             clicked => { root.rescan(); }
                             changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        Row {
+                            RowName { text: "Sample rate"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: root.sample-rates;
+                                current-index <=> root.sample-rate-index;
+                                selected => { root.choose-sample-rate(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        Row {
+                            RowName { text: "Tuner filter"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: root.filter-widths;
+                                current-index <=> root.filter-index;
+                                enabled: root.filter-widths.length > 1;
+                                selected => { root.choose-filter(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
                         }
                         CheckBox {
                             text: "Automatic gain";

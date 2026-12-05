@@ -9,15 +9,27 @@ A machine with no run recorded here is not claimed to work.
 ## How to record a machine
 
 1. Build it there; see [BUILD.md](BUILD.md#linux).
-2. Run `cargo run --release` once. Choose a station, set the window to the size to be measured
-   (maximize it for the harder case), check you can hear it, and close it.
+2. Run `cargo run --release` once and set the same things on every machine. The program does not
+   set them for you; it measures whatever was left.
+
+   | Setting | Value |
+   |---|---|
+   | Sample rate | 2.048 MS/s |
+   | Tuner filter | Automatic |
+   | Mode | Wide FM |
+   | Frames a second | 30 |
+   | Waterfall | Shown |
+   | Verbose logging | Off |
+
+   Choose a strong station and check you can hear it. Then close the window.
 3. With the radio plugged in, on mains power, and little else running:
 
 ```bash
 cargo run --release -- --measure 60
 ```
 
-4. Leave the window in view until it closes. Copy what it prints.
+4. Leave the window in view until it closes. Copy what it prints. Do two runs: one with the window
+   not maximized, then maximize it in a normal run, close, and measure again.
 5. Add: whether it looked smooth and sounded clean, the screen's size, the USB port used, and the
    radio's model.
 

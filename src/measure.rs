@@ -126,7 +126,10 @@ fn render(report: &ui::Report, opened: &Opened, receiver: &Receiver, machine: &s
             )
         },
     );
-    let nothing_lost = demod_lost == 0 && audio_dropped == 0 && arrived >= ARRIVED_ENOUGH;
+    // A gap in a settled run means the audio was not made in time.
+    let gaps = end.underruns.saturating_sub(begin.underruns);
+    let nothing_lost =
+        demod_lost == 0 && audio_dropped == 0 && gaps == 0 && arrived >= ARRIVED_ENOUGH;
     let mut out = String::new();
     let mut line = |text: String| {
         // Writing to a `String` cannot fail.
@@ -193,8 +196,7 @@ fn render(report: &ui::Report, opened: &Opened, receiver: &Receiver, machine: &s
         end.spectrum_lost.saturating_sub(begin.spectrum_lost)
     ));
     line(format!(
-        "Sound gaps: {} while measuring, {} since Start",
-        end.underruns.saturating_sub(begin.underruns),
+        "Sound gaps: {gaps} while measuring, {} since Start",
         end.underruns
     ));
     line(format!(
@@ -272,5 +274,11 @@ mod tests {
         let short = render(&report, &Opened::default(), &receiver, "a machine");
         assert!(short.contains("90.0% of the rate"), "{short}");
         assert!(short.contains("sound: NO"), "{short}");
+
+        // Everything arrived, but the sound ran out once.
+        report.end.captured = 15_000;
+        report.end.underruns = 1;
+        let gappy = render(&report, &Opened::default(), &receiver, "a machine");
+        assert!(gappy.contains("sound: NO"), "{gappy}");
     }
 }

@@ -824,8 +824,10 @@ Choices made without asking:
   drawing the window.
 - Lost samples: the demodulator's and the dropped audio count against a run; the spectrum's do
   not. Samples lost between the radio and the program are not reported by the library, so the
-  share that arrived is compared with the clock, and under 98% counts as lost. Sound gaps are
-  listed but do not decide the "nothing lost" line.
+  share that arrived is compared with the clock, and under 98% counts as lost. A sound gap while
+  measuring also counts against the run.
+- The program does not force the settings for a run, because it would then save them over the
+  user's. [SUPPORT_RECORD.md](SUPPORT_RECORD.md) says what to set.
 - Every normal run now logs `run_totals` at Stop, and a `frames` line for each second with
   pictures.
 - The summary cannot know the screen's size, the USB port or the radio's board revision; the user

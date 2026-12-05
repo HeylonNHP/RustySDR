@@ -39,7 +39,8 @@ It opens as it was left. Add `-- --tune 102.3` only to start somewhere else.
 - With the 0.35 MHz tuner filter, is its patch of noise centred on the picture?
 - Does a comment added to `config.toml` survive changing a setting?
 - With verbose logging on, is there a log file in `<config dir>/logs/`?
-- Processor use in `top`, small and maximized, for the "Measured" line of "Step 7d as built".
+- Processor use, small and maximized: now taken by `--measure`, see
+  [SUPPORT_RECORD.md](SUPPORT_RECORD.md).
 - Can everything be done by keyboard alone?
 
 ## How the pieces fit

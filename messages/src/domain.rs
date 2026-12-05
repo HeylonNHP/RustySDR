@@ -73,6 +73,28 @@ impl FrameRate {
     }
 }
 
+/// The width of a tuner's filter ahead of the sampling, above zero. "Automatic" is `None`
+/// where one is used: the filter then follows the sample rate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TunerBandwidth(NonZeroU32);
+
+impl TunerBandwidth {
+    pub fn from_hz(hz: u32) -> Option<Self> {
+        NonZeroU32::new(hz).map(Self)
+    }
+
+    pub fn hz(self) -> u32 {
+        self.0.get()
+    }
+
+    /// The part of a tuner's `steps` (narrowest first) worth offering at a sample rate: those
+    /// narrower than it, and the first one that covers it.
+    pub fn offered(steps: &[Self], rate: SampleRate) -> &[Self] {
+        let covering = steps.iter().position(|step| step.hz() >= rate.hz());
+        &steps[..covering.map_or(steps.len(), |index| index + 1)]
+    }
+}
+
 /// Audio volume from silent (0.0) to full (1.0).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Volume(f32);
@@ -165,6 +187,21 @@ pub struct DeviceId(pub String);
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filter_steps_stop_at_the_first_that_covers_the_rate() {
+        let hz = |hz| TunerBandwidth::from_hz(hz).unwrap();
+        let steps = [hz(350_000), hz(1_200_000), hz(2_050_000), hz(2_430_000)];
+        let offered = |rate| TunerBandwidth::offered(&steps, SampleRate::from_hz(rate).unwrap());
+        assert_eq!(offered(250_000), &steps[..1]);
+        assert_eq!(offered(2_048_000), &steps[..3]);
+        assert_eq!(offered(3_200_000), &steps[..]);
+        let none: &[TunerBandwidth] = &[];
+        assert_eq!(
+            TunerBandwidth::offered(none, SampleRate::from_hz(1).unwrap()),
+            none
+        );
+    }
 
     #[test]
     fn channel_width_accepts_only_a_sensible_range() {

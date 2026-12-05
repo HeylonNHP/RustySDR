@@ -4,7 +4,7 @@ use messages::{ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch};
 use num_complex::Complex32;
 
 use super::squelch::SquelchGate;
-use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates};
+use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
 use crate::dsp::decimate::Decimator;
 use crate::dsp::deemphasis::Deemphasis;
 use crate::dsp::design::{STOPBAND_DB, lowpass};
@@ -24,7 +24,7 @@ const NARROW_STOP_RATIO: f64 = 1.3;
 /// The channel filter's transition band, as a fraction of the channel width. Narrower costs more
 /// taps but rejects a neighbouring channel better: at 0.25 a 12.5 kHz receiver was captured by a
 /// neighbour 20 dB stronger, at 0.15 it holds to about 26 dB (25 kHz holds to about 36 dB).
-const CHANNEL_TRANSITION: f64 = 0.15;
+pub(super) const CHANNEL_TRANSITION: f64 = 0.15;
 
 /// Recovers audio from one FM channel in a stream of complex samples.
 ///
@@ -80,7 +80,7 @@ impl FmDemodulator {
         output_rate_hz: u32,
     ) -> Result<Self, DemodError> {
         let rate_hz = sample_rate.hz();
-        let width_hz = f64::from(width.hz());
+        let width_hz = f64::from(usable_width_hz(rate_hz, width.hz()));
         let rates = plan_rates(sample_rate, width)?;
         let intermediate_hz = f64::from(rates.intermediate_hz);
         check_offset(offset_hz, rate_hz, width.hz())?;
@@ -204,7 +204,7 @@ impl FmDemodulator {
 /// radio captures at `rate_hz`.
 pub fn check_offset(offset_hz: i64, rate_hz: u32, width_hz: u32) -> Result<(), DemodError> {
     // The whole channel has to sit inside the captured band.
-    let reach = offset_hz.unsigned_abs() + u64::from(width_hz) / 2;
+    let reach = offset_hz.unsigned_abs() + u64::from(usable_width_hz(rate_hz, width_hz)) / 2;
     if reach > u64::from(rate_hz) / 2 {
         return Err(DemodError::OffsetOutOfBand {
             offset_hz,

@@ -9,12 +9,12 @@
 
 use std::ops::ControlFlow;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 
 use messages::{
     ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate, SpectrumFrame,
-    Squelch,
+    Squelch, TunerBandwidth,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -93,6 +93,8 @@ pub struct ListenSettings {
     /// The radio's centre frequency, or `None` to place it by [`tuning`].
     pub center: Option<Frequency>,
     pub sample_rate: SampleRate,
+    /// The tuner's filter, or `None` to follow the sample rate.
+    pub filter: Option<TunerBandwidth>,
     pub mode: DemodMode,
     pub width: ChannelWidth,
     pub de_emphasis: DeEmphasis,
@@ -139,6 +141,8 @@ pub struct Status {
     pub worker: WorkerStats,
     /// What the spectrum worker has done, if there is one.
     pub spectrum: Option<SpectrumStats>,
+    /// Samples that have arrived from the radio since the start.
+    pub captured: u64,
     /// The channel's power in dB below full scale, once measured.
     pub level_db: Option<f32>,
     /// Whether the squelch is passing audio. Always true with the squelch off.
@@ -156,7 +160,10 @@ pub fn tuning(
     frequency: Frequency,
     sample_rate: SampleRate,
 ) -> Result<(Frequency, i64), RunnerError> {
-    let offset_hz = i64::from(sample_rate.hz() / OFFSET_FRACTION);
+    // A wide channel at a very low rate has little room to be moved aside.
+    let room = u64::from(sample_rate.hz() * 2 / 5).saturating_sub(100_000);
+    let offset = u64::from(sample_rate.hz() / OFFSET_FRACTION).min(room);
+    let offset_hz = offset.cast_signed();
     let out_of_range = || RunnerError::OutOfRange {
         frequency_hz: frequency.hz(),
         offset_hz,
@@ -201,6 +208,7 @@ pub struct Session {
     stop: StopHandle,
     capture: Option<JoinHandle<Result<(), DeviceError>>>,
     capture_running: Arc<AtomicBool>,
+    captured: Arc<AtomicU64>,
     /// Taken when the session stops.
     worker: Option<DemodWorker>,
     front: FrontEndControl,
@@ -254,6 +262,11 @@ impl Session {
         };
         radio.set_sample_rate(settings.sample_rate)?;
         radio.set_center_frequency(center)?;
+        // After the centre: the library retunes when the filter changes. A new radio follows the
+        // rate already.
+        if settings.filter.is_some() {
+            allow_unsupported(radio.set_tuner_bandwidth(settings.filter))?;
+        }
         apply_gain(radio.as_mut(), settings.gain)?;
         allow_unsupported(radio.set_rtl_agc(settings.rtl_agc))?;
 
@@ -290,6 +303,8 @@ impl Session {
         let stop = stream.stop_handle();
         let capture_running = Arc::new(AtomicBool::new(true));
         let running = Arc::clone(&capture_running);
+        let captured = Arc::new(AtomicU64::new(0));
+        let count = Arc::clone(&captured);
         let capture = std::thread::Builder::new()
             .name("capture".into())
             .spawn({
@@ -298,6 +313,7 @@ impl Session {
                     let _entered = span.enter();
                     let mut block: Vec<Complex32> = Vec::with_capacity(BLOCK_SAMPLES);
                     let result = stream.run(&mut |samples| {
+                        count.fetch_add(samples.len() as u64, Ordering::Relaxed);
                         // The front end corrects in place, so work on a copy of the block.
                         block.clear();
                         block.extend_from_slice(samples);
@@ -328,6 +344,7 @@ impl Session {
             stop,
             capture: Some(capture),
             capture_running,
+            captured,
             worker: Some(worker),
             front: front_control,
             _fanout: fanout_control,
@@ -349,6 +366,7 @@ impl Session {
             level_db: worker.and_then(DemodWorker::channel_level_db),
             squelch_open: worker.is_some_and(DemodWorker::squelch_open),
             capture_running: self.capture_running.load(Ordering::Relaxed),
+            captured: self.captured.load(Ordering::Relaxed),
         }
     }
 
@@ -490,6 +508,22 @@ impl Session {
         }
     }
 
+    /// Set the tuner's filter while receiving.
+    ///
+    /// # Errors
+    ///
+    /// Returns the radio's error; the filter is then as it was.
+    pub fn set_filter(&mut self, filter: Option<TunerBandwidth>) -> Result<(), RunnerError> {
+        allow_unsupported(self.radio.set_tuner_bandwidth(filter))?;
+        self.settings.filter = filter;
+        Ok(())
+    }
+
+    /// The widths the tuner's filter can be set to; empty if it cannot be.
+    pub fn filter_widths(&self) -> &[TunerBandwidth] {
+        self.radio.filter_widths()
+    }
+
     pub fn set_dc_block(&mut self, on: bool) {
         self.settings.dc_block = on;
         self.front.set_dc_block(on);
@@ -528,6 +562,7 @@ impl Session {
             spectrum,
             level_db,
             squelch_open: false,
+            captured: self.captured.load(Ordering::Relaxed),
             capture_running: false,
         })
     }

@@ -723,3 +723,27 @@ switch adds little, and the panel says so. A debug build writes them.
 **Not yet checked:** a person using any of 7e, in particular whether the window comes back the
 same size and maximized on a real desktop. The tests use an off-screen window.
 
+### Sample rate and tuner filter (2026-12-05)
+
+Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at the config's
+2.048 MS/s, with the R820T tuner's filter following the sample rate.
+
+| | Question | Answer |
+|---|---|---|
+| CF | Which is controlled? | Both the sample rate and the tuner's filter. |
+| CG | Which sample rates? | "Up to 3.2 too" and 0.25: 0.25, 1.024, 1.536, 1.92, 2.048, 2.4, 2.56, 2.88, 3.2 MS/s. A short gap on changing is accepted. |
+| CH | How is the filter chosen? | Automatic, or one of the tuner's real widths no wider than needed for the rate. The center moves as needed to keep the station inside it. |
+| CI | Saved? | Both. |
+| CJ | Wide FM at 0.25 MS/s, which is too slow for it? | "Still attempt to decode, just within the bounds of the sample rate." |
+| CK | Show lost samples? | Yes, a note while it is happening. |
+
+**Engine as built**, choices made without asking:
+
+- A channel is received as wide as asked, or as much of it as the capture holds with the filter's
+  skirts (192 kHz at 0.25 MS/s). The same rule places the station.
+- A wide channel at a rate below two and a half of its width is no longer refused, at any rate.
+- Samples are handed over about 16 ms at a time at low rates; a full block at 0.25 MS/s would hold
+  131 ms, longer than the audio is queued ahead.
+- The filter widths are offered only for R820T and R828D tuners. 6, 7 and 8 MHz are left out.
+  Automatic at 2.56 MS/s and above still lets the library pick 6 MHz, as before.
+

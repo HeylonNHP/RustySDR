@@ -29,6 +29,10 @@ unsafe extern "C" {
     pub(super) fn rtlsdr_set_tuner_gain(dev: *mut Dev, gain: c_int) -> c_int;
     pub(super) fn rtlsdr_set_tuner_gain_mode(dev: *mut Dev, manual: c_int) -> c_int;
     pub(super) fn rtlsdr_set_agc_mode(dev: *mut Dev, on: c_int) -> c_int;
+    /// Returns one of the `RTLSDR_TUNER_*` numbers.
+    pub(super) fn rtlsdr_get_tuner_type(dev: *mut Dev) -> c_int;
+    /// Zero makes the filter follow the sample rate.
+    pub(super) fn rtlsdr_set_tuner_bandwidth(dev: *mut Dev, bandwidth: u32) -> c_int;
     pub(super) fn rtlsdr_reset_buffer(dev: *mut Dev) -> c_int;
     pub(super) fn rtlsdr_read_async(
         dev: *mut Dev,

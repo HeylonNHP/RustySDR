@@ -565,3 +565,48 @@ fn audio_can_come_out_at_the_rate_of_the_sound_device() {
         );
     }
 }
+
+/// Every rate that can be picked, with every kind of channel: each builds and passes a block,
+/// none panics in the filter design.
+#[test]
+fn every_selectable_rate_builds_for_every_channel() {
+    use engine::tuning::{Capture, place};
+    let station = Frequency::from_hz(100_000_000).expect("frequency");
+    for rate_hz in [
+        250_000, 1_024_000, 1_536_000, 1_920_000, 2_048_000, 2_400_000, 2_560_000, 2_880_000,
+        3_200_000,
+    ] {
+        let rate = SampleRate::from_hz(rate_hz).expect("rate");
+        for (mode, width_hz) in [
+            (DemodMode::FmWide, 200_000),
+            (DemodMode::FmNarrow, 3_000),
+            (DemodMode::FmNarrow, 12_500),
+            (DemodMode::FmNarrow, 25_000),
+            (DemodMode::FmNarrow, ChannelWidth::MAX_HZ),
+        ] {
+            let width = ChannelWidth::from_hz(width_hz).expect("width");
+            let offset = place(station, Capture::from(rate), width)
+                .expect("placed")
+                .offset_hz();
+            for output_hz in [48_000, 44_100] {
+                let case = format!("{rate_hz} Hz, {width_hz} Hz wide, to {output_hz} Hz");
+                let mut demodulator = FmDemodulator::with_output_rate(
+                    rate,
+                    mode,
+                    width,
+                    DeEmphasis::Off,
+                    offset,
+                    output_hz,
+                )
+                .unwrap_or_else(|error| panic!("{case}: {error}"));
+                let input = vec![Complex32::new(0.5, 0.0); rate_hz as usize / 10];
+                let mut audio = Vec::new();
+                demodulator.process(&input, &mut audio);
+                assert!(
+                    !audio.is_empty() && audio.iter().all(|s| s.is_finite()),
+                    "{case}"
+                );
+            }
+        }
+    }
+}

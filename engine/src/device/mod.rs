@@ -13,12 +13,21 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use messages::{DeviceId, DeviceInfo, Frequency, Gain, SampleRate};
+use messages::{DeviceId, DeviceInfo, Frequency, Gain, SampleRate, TunerBandwidth};
 use num_complex::Complex32;
 use thiserror::Error;
 
 /// Largest number of samples handed to a sink at once.
 pub const BLOCK_SAMPLES: usize = 32_768;
+
+/// How many samples to deliver at once at `rate`: about 16 ms of them, and no more than
+/// [`BLOCK_SAMPLES`]. At a low rate a full block would hold more time than the audio is queued
+/// ahead. A multiple of 256, which is 512 bytes of 8-bit samples, as USB transfers must be.
+pub fn block_samples(rate: SampleRate) -> usize {
+    const STEP: usize = 256;
+    let wanted = (rate.hz() as usize).saturating_mul(16) / 1_000;
+    (wanted / STEP * STEP).clamp(STEP, BLOCK_SAMPLES)
+}
 
 /// Receives each block of samples. Return [`ControlFlow::Break`] to stop the stream.
 ///
@@ -55,6 +64,17 @@ pub trait Radio: Send + fmt::Debug {
     fn set_gain(&mut self, gain: Gain) -> Result<(), DeviceError>;
     fn set_tuner_agc(&mut self, on: bool) -> Result<(), DeviceError>;
     fn set_rtl_agc(&mut self, on: bool) -> Result<(), DeviceError>;
+
+    /// The widths the tuner's filter can be set to, narrowest first. Empty if it cannot.
+    fn filter_widths(&self) -> &[TunerBandwidth] {
+        &[]
+    }
+
+    /// Set the tuner's filter, or `None` to let it follow the sample rate. Set the rate and the
+    /// centre frequency first.
+    fn set_tuner_bandwidth(&mut self, _width: Option<TunerBandwidth>) -> Result<(), DeviceError> {
+        Err(DeviceError::Unsupported("a tuner filter"))
+    }
 }
 
 /// The samples of an open source.
@@ -180,6 +200,16 @@ mod tests {
             id: DeviceId(id.into()),
             name: id.into(),
         }
+    }
+
+    #[test]
+    fn blocks_hold_about_sixteen_milliseconds_at_most() {
+        let at = |hz| block_samples(SampleRate::from_hz(hz).expect("rate"));
+        assert_eq!(at(250_000), 3_840);
+        assert_eq!(at(1_024_000), 16_384);
+        assert_eq!(at(2_048_000), BLOCK_SAMPLES);
+        assert_eq!(at(3_200_000), BLOCK_SAMPLES);
+        assert_eq!(at(1), 256);
     }
 
     #[test]

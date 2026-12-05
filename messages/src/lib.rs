@@ -8,7 +8,7 @@ mod protocol;
 
 pub use domain::{
     ChannelWidth, DeEmphasis, DemodMode, DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch,
-    VfoId, Volume,
+    TunerBandwidth, VfoId, Volume,
 };
 pub use protocol::{
     Command, DeviceInfo, DeviceSettings, Event, SpectrumFrame, StateSnapshot, VfoSettings, VfoState,

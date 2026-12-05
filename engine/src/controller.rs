@@ -18,7 +18,7 @@ use crate::demod::fm::FmDemodulator;
 use crate::demod::worker::audio_ring;
 use crate::device::{DeviceError, OpenRadio};
 use crate::runner::{FrameQueue, ListenSettings, RunnerError, Session};
-use crate::tuning::{self, Tuning};
+use crate::tuning::{self, Capture, Tuning};
 
 /// How often the thread looks at a running session when no command arrives.
 const POLL: Duration = Duration::from_millis(100);
@@ -90,7 +90,7 @@ pub fn spawn<B: Backend>(
     let mut defaults = defaults;
     let listen = &mut defaults.listen;
     if listen.center.is_none() {
-        listen.center = tuning::place(listen.frequency, listen.sample_rate, listen.width)
+        listen.center = tuning::place(listen.frequency, capture_of(listen), listen.width)
             .map(|placed| placed.center);
     }
     let span = tracing::Span::current();
@@ -375,7 +375,7 @@ impl<B: Backend> Controller<B> {
     /// Change the mode and width, moving the centre only if the channel no longer fits.
     fn set_channel(&mut self, mode: DemodMode, width: ChannelWidth) {
         let listen = self.defaults.listen;
-        let new = tuning::tune_station(self.tuning(), listen.frequency, listen.sample_rate, width)
+        let new = tuning::tune_station(self.tuning(), listen.frequency, capture_of(&listen), width)
             .filter(|new| {
                 // Try building it, so a width that cannot be used is refused now, not at Start.
                 FmDemodulator::with_output_rate(
@@ -440,7 +440,7 @@ impl<B: Backend> Controller<B> {
 
     fn tune_station(&mut self, station: Frequency) {
         let listen = self.defaults.listen;
-        match tuning::tune_station(self.tuning(), station, listen.sample_rate, listen.width) {
+        match tuning::tune_station(self.tuning(), station, capture_of(&listen), listen.width) {
             Some(new) => self.retune(new),
             None => self.refuse_tuning(),
         }
@@ -451,7 +451,7 @@ impl<B: Backend> Controller<B> {
         self.retune(tuning::move_center(
             self.tuning(),
             center,
-            listen.sample_rate,
+            capture_of(&listen),
             listen.width,
         ));
     }
@@ -701,6 +701,14 @@ impl<B: Backend> Controller<B> {
             active_vfo: VfoId(0),
             frame_rate: self.defaults.frame_rate,
         }));
+    }
+}
+
+/// What the settings capture.
+fn capture_of(listen: &ListenSettings) -> Capture {
+    Capture {
+        rate: listen.sample_rate,
+        filter: listen.filter,
     }
 }
 

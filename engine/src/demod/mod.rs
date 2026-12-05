@@ -58,6 +58,13 @@ pub struct Rates {
     pub decimation: u32,
 }
 
+/// The channel width actually received at a sample rate: the one asked for, or as much of it as
+/// the captured band holds with the channel filter's skirts. Only a very low rate narrows it.
+pub fn usable_width_hz(rate_hz: u32, width_hz: u32) -> u32 {
+    let most = f64::from(rate_hz) / (1.0 + 2.0 * fm::CHANNEL_TRANSITION);
+    width_hz.min(most as u32)
+}
+
 /// Pick the intermediate rate for a channel.
 ///
 /// The target is two and a half channel widths, and at least the audio rate. The decimation is
@@ -66,7 +73,11 @@ pub struct Rates {
 /// of whole numbers.
 pub fn plan_rates(sample_rate: SampleRate, width: ChannelWidth) -> Result<Rates, DemodError> {
     let rate_hz = sample_rate.hz();
-    let target = (f64::from(width.hz()) * 2.5).max(f64::from(AUDIO_RATE_HZ));
+    // A capture rate below the target is used as it is: the channel is then received as well as
+    // it can be (answer CJ).
+    let target = (f64::from(width.hz()) * 2.5)
+        .min(f64::from(rate_hz))
+        .max(f64::from(AUDIO_RATE_HZ));
     if f64::from(rate_hz) < target {
         return Err(DemodError::SampleRateTooLow {
             rate_hz,
@@ -145,7 +156,10 @@ mod tests {
                 let Ok(plan) = plan_rates(rate(hz), width) else {
                     continue;
                 };
-                assert!(f64::from(plan.intermediate_hz) >= f64::from(width.hz()) * 2.5);
+                assert!(
+                    f64::from(plan.intermediate_hz) >= f64::from(width.hz()) * 2.5
+                        || plan.decimation == 1
+                );
                 assert!(plan.intermediate_hz >= AUDIO_RATE_HZ);
                 assert_eq!(plan.intermediate_hz * plan.decimation, hz);
             }
@@ -154,11 +168,17 @@ mod tests {
 
     #[test]
     fn a_rate_too_low_for_the_channel_is_an_error() {
-        let error = plan_rates(rate(240_000), ChannelWidth::WIDE_200_KHZ).expect_err("too low");
+        // Wide FM at a rate with no room to spare is attempted without reducing the rate.
+        let low = plan_rates(rate(250_000), ChannelWidth::WIDE_200_KHZ).expect("attempted");
+        assert_eq!((low.intermediate_hz, low.decimation), (250_000, 1));
+        assert_eq!(usable_width_hz(250_000, 200_000), 192_307);
+        assert_eq!(usable_width_hz(1_024_000, 200_000), 200_000);
+
+        let error = plan_rates(rate(40_000), ChannelWidth::WIDE_200_KHZ).expect_err("too low");
         assert!(matches!(
             error,
             DemodError::SampleRateTooLow {
-                needed_hz: 500_000,
+                needed_hz: 48_000,
                 ..
             }
         ));

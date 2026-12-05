@@ -19,6 +19,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         frequency: Frequency::from_hz(STATION_HZ).expect("frequency"),
         center: None,
         sample_rate: SampleRate::from_hz(RATE_HZ).expect("rate"),
+        filter: None,
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,
         de_emphasis: DeEmphasis::Off,
@@ -283,4 +284,39 @@ fn the_mode_and_width_change_while_running() {
     assert_eq!(session.settings().mode, DemodMode::FmWide);
     assert_eq!(session.settings().center, Some(center));
     session.stop().expect("clean stop");
+}
+
+#[test]
+fn the_lowest_and_highest_rates_give_audio_for_wide_fm() {
+    // 0.25 MS/s is less than wide FM wants: it is attempted all the same.
+    for rate_hz in [250_000_u32, 3_200_000] {
+        let mut settings = settings(48_000);
+        settings.sample_rate = SampleRate::from_hz(rate_hz).expect("rate");
+        let station = synthetic::Station {
+            frequency: settings.frequency,
+            tone_hz: 1_000.0,
+            deviation_hz: 75_000.0,
+        };
+        let (center, _) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
+        let open = synthetic::open(station, center, settings.sample_rate, true);
+        let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+        let session = Session::start(open, settings, producer).expect("session");
+        let audio = collect_over_a_second_of_audio(&mut audio_out, 48_000);
+        assert!(audio.len() > 48_000, "{rate_hz}: {} samples", audio.len());
+        // The middle one of the tenths of a second, so that one glitch on a busy computer does
+        // not decide it. A debug build may lose samples throughout, which breaks the tone up.
+        let mut tone: Vec<_> = audio[24_000..]
+            .as_chunks::<4_800>()
+            .0
+            .iter()
+            .map(|part| level(part, 1_000.0, 48_000.0))
+            .collect();
+        tone.sort_by(f64::total_cmp);
+        if !cfg!(debug_assertions) {
+            assert!(tone[tone.len() / 2] > 0.9, "{rate_hz}: {tone:.2?}");
+        }
+        assert!(session.status().captured > u64::from(rate_hz), "{rate_hz}");
+        let end = session.stop().expect("clean stop");
+        assert_kept_up(end.samples_lost, &format!("at {rate_hz} samples a second"));
+    }
 }

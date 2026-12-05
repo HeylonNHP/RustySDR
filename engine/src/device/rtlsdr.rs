@@ -10,20 +10,32 @@ use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::ptr::{self, NonNull};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use messages::{DeviceId, DeviceInfo, Frequency, Gain, SampleRate};
+use messages::{DeviceId, DeviceInfo, Frequency, Gain, SampleRate, TunerBandwidth};
 use num_complex::Complex32;
 
 use super::{
     BLOCK_SAMPLES, DeviceError, OpenRadio, Radio, SampleSink, SampleStream, StopHandle,
-    nearest_gain, samples_from_u8,
+    block_samples, nearest_gain, samples_from_u8,
 };
 
 const ID_PREFIX: &str = "rtlsdr:";
-/// USB transfers in flight. With [`BLOCK_SAMPLES`] each, about 0.24 s at 2.048 MS/s.
+/// USB transfers in flight. With [`block_samples`] each, about 0.24 s at most rates.
 const BUFFER_COUNT: u32 = 15;
+/// `RTLSDR_TUNER_R820T` and `RTLSDR_TUNER_R828D`, which share a filter.
+const R82XX_TUNERS: [c_int; 2] = [5, 6];
+/// The filter widths of those tuners up to the sample rates in use, in hertz, as the library's
+/// `r82xx_set_bandwidth` chooses them. It also has 6, 7 and 8 MHz, which are not offered: they
+/// let through signals that fold back into the band.
+const R82XX_FILTERS_HZ: [u32; 19] = [
+    350_000, 450_000, 550_000, 700_000, 900_000, 1_200_000, 1_450_000, 1_550_000, 1_600_000,
+    1_700_000, 1_800_000, 1_900_000, 1_950_000, 2_050_000, 2_080_000, 2_180_000, 2_280_000,
+    2_330_000, 2_430_000,
+];
 const BUFFER_BYTES: u32 = BLOCK_SAMPLES as u32 * 2;
+/// The rate assumed until one is set.
+const USUAL_RATE_HZ: u32 = 2_048_000;
 
 // libusb error codes that `rtlsdr_open` passes through.
 const LIBUSB_ERROR_ACCESS: c_int = -3;
@@ -34,6 +46,8 @@ const LIBUSB_ERROR_BUSY: c_int = -6;
 struct Handle {
     dev: NonNull<ffi::Dev>,
     stop: AtomicBool,
+    /// The sample rate, from which the length of the USB transfers follows.
+    rate_hz: AtomicU32,
 }
 
 // SAFETY: the pointer is only passed to `librtlsdr`. The library is used from several threads in
@@ -135,6 +149,7 @@ pub(super) fn open(id: &DeviceId) -> Result<OpenRadio, DeviceError> {
     let handle = Arc::new(Handle {
         dev,
         stop: AtomicBool::new(false),
+        rate_hz: AtomicU32::new(USUAL_RATE_HZ),
     });
 
     // SAFETY: the device is open; a null pointer asks for the count.
@@ -152,10 +167,22 @@ pub(super) fn open(id: &DeviceId) -> Result<OpenRadio, DeviceError> {
     check("list gains", written)?;
     let gains: Vec<Gain> = tenths.into_iter().map(Gain::from_tenths_db).collect();
 
+    // SAFETY: the device is open while `handle` lives.
+    let tuner = unsafe { ffi::rtlsdr_get_tuner_type(handle.ptr()) };
+    let filters = if R82XX_TUNERS.contains(&tuner) {
+        R82XX_FILTERS_HZ
+            .into_iter()
+            .filter_map(TunerBandwidth::from_hz)
+            .collect()
+    } else {
+        Vec::new()
+    };
+
     let mut radio = RtlRadio {
         handle: Arc::clone(&handle),
         gain: gains[gains.len() / 2],
         gains,
+        filters,
         tuner_agc: false,
     };
     // Put the radio in a known state: manual gain, RTL AGC off.
@@ -172,6 +199,7 @@ pub(super) fn open(id: &DeviceId) -> Result<OpenRadio, DeviceError> {
 struct RtlRadio {
     handle: Arc<Handle>,
     gains: Vec<Gain>,
+    filters: Vec<TunerBandwidth>,
     /// The manual gain, applied whenever the tuner AGC is off.
     gain: Gain,
     tuner_agc: bool,
@@ -203,6 +231,22 @@ impl Radio for RtlRadio {
         // SAFETY: the device is open while `handle` lives.
         check("set sample rate", unsafe {
             ffi::rtlsdr_set_sample_rate(self.handle.ptr(), rate.hz())
+        })?;
+        self.handle.rate_hz.store(rate.hz(), Ordering::SeqCst);
+        Ok(())
+    }
+
+    fn filter_widths(&self) -> &[TunerBandwidth] {
+        &self.filters
+    }
+
+    fn set_tuner_bandwidth(&mut self, width: Option<TunerBandwidth>) -> Result<(), DeviceError> {
+        if self.filters.is_empty() {
+            return Err(DeviceError::Unsupported("a tuner filter"));
+        }
+        // SAFETY: the device is open while `handle` lives.
+        check("set tuner filter", unsafe {
+            ffi::rtlsdr_set_tuner_bandwidth(self.handle.ptr(), width.map_or(0, TunerBandwidth::hz))
         })
     }
 
@@ -298,6 +342,10 @@ impl SampleStream for RtlStream {
             samples: Vec::with_capacity(BLOCK_SAMPLES),
             panic: None,
         };
+        let rate = SampleRate::from_hz(handle.rate_hz.load(Ordering::SeqCst));
+        let samples = rate.map_or(BLOCK_SAMPLES, block_samples);
+        // No more than `BUFFER_BYTES`, which `u32` holds.
+        let transfer = u32::try_from(samples * 2).unwrap_or(BUFFER_BYTES);
         // SAFETY: `context` outlives this blocking call, and nothing else touches it meanwhile.
         let code = unsafe {
             ffi::rtlsdr_read_async(
@@ -305,7 +353,7 @@ impl SampleStream for RtlStream {
                 on_samples,
                 (&raw mut context).cast::<c_void>(),
                 BUFFER_COUNT,
-                BUFFER_BYTES,
+                transfer,
             )
         };
         let stopped = handle.stop.swap(false, Ordering::SeqCst);

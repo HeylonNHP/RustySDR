@@ -9,6 +9,7 @@ use num_complex::Complex32;
 
 use super::{
     BLOCK_SAMPLES, DeviceError, OpenRadio, Pacer, Radio, SampleSink, SampleStream, StopHandle,
+    block_samples,
 };
 
 /// A station that carries one audio tone.
@@ -125,7 +126,7 @@ struct SyntheticStream {
 
 impl SampleStream for SyntheticStream {
     fn run(&mut self, sink: &mut SampleSink<'_>) -> Result<(), DeviceError> {
-        let mut block = vec![Complex32::default(); BLOCK_SAMPLES];
+        let mut block = Vec::with_capacity(BLOCK_SAMPLES);
         let mut pacer = Pacer::new();
         while !self.stop.swap(false, Ordering::SeqCst) {
             let tuning = *self.tuning.lock().unwrap_or_else(PoisonError::into_inner);
@@ -136,6 +137,7 @@ impl SampleStream for SyntheticStream {
             let offset = self.station.frequency.offset_from(tuning.center) as f64 + clock_error_hz;
             let (sin_skew, cos_skew) = f64::from(self.impairments.iq_phase_error).sin_cos();
             let q_gain = 1.0 + f64::from(self.impairments.iq_gain_error);
+            block.resize(block_samples(tuning.rate), Complex32::default());
             for sample in &mut block {
                 let (sin, cos) = self.carrier_phase.sin_cos();
                 // The Q arm is scaled, then skewed toward the I arm.

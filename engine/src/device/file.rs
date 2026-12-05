@@ -10,7 +10,7 @@ use messages::{Frequency, Gain, SampleRate};
 
 use super::{
     BLOCK_SAMPLES, DeviceError, OpenRadio, Pacer, Radio, SampleSink, SampleStream, StopHandle,
-    samples_from_u8,
+    block_samples, samples_from_u8,
 };
 
 /// Open a recording made at `rate`. The stream ends at the end of the file.
@@ -74,7 +74,7 @@ impl SampleStream for FileStream {
         while !self.stop.swap(false, Ordering::SeqCst) {
             bytes.clear();
             (&mut self.file)
-                .take(BLOCK_SAMPLES as u64 * 2)
+                .take(block_samples(self.rate) as u64 * 2)
                 .read_to_end(&mut bytes)?;
             samples_from_u8(&bytes, &mut block);
             if block.is_empty() {

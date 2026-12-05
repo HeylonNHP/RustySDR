@@ -205,13 +205,12 @@ fn a_full_audio_ring_drops_audio_and_counts_it_and_the_worker_still_stops() {
 fn settings_that_cannot_work_are_refused_up_front() {
     let (capture, consumer) = start_capture(1_000.0);
     let (producer, _audio_out) = audio_ring(24_000).expect("ring");
-    let too_wide = DemodSettings {
-        mode: DemodMode::FmWide,
-        width: ChannelWidth::from_hz(250_000).expect("width"),
+    let outside = DemodSettings {
+        offset_hz: 1_000_000,
         ..settings()
     };
-    // 512 kS/s is below 2.5 times a 250 kHz channel.
-    assert!(DemodWorker::spawn(consumer, too_wide, producer).is_err());
+    // A 512 kHz capture ends 256 kHz from its centre.
+    assert!(DemodWorker::spawn(consumer, outside, producer).is_err());
     capture.stop();
 }
 
@@ -227,8 +226,7 @@ fn offset_and_reconfigure_are_checked_and_a_bad_change_leaves_the_worker_as_it_w
     assert_eq!(worker.settings().offset_hz, -100_000);
 
     let bad = DemodSettings {
-        width: ChannelWidth::from_hz(250_000).expect("width"),
-        mode: DemodMode::FmWide,
+        offset_hz: 1_000_000,
         ..settings()
     };
     assert!(worker.reconfigure(bad).is_err());

@@ -23,6 +23,7 @@ fn listen() -> ListenSettings {
         frequency: Frequency::from_hz(100_100_000).expect("frequency"),
         center: None,
         sample_rate: SampleRate::from_hz(1_024_000).expect("rate"),
+        filter: None,
         mode: DemodMode::FmWide,
         width: ChannelWidth::WIDE_200_KHZ,
         de_emphasis: DeEmphasis::Us50,

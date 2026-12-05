@@ -5,11 +5,15 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use flume::{Receiver, Sender};
-use messages::{Command, Event};
-use slint::{ComponentHandle, ModelRc, SharedString, Timer, TimerMode, VecModel};
+use messages::{Command, Event, SpectrumFrame};
+use slint::{
+    ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
+    VecModel,
+};
 use thiserror::Error;
 
 use crate::generated::MainWindow;
+use crate::spectrum::{COLUMNS, DisplayOptions, PLOT_ROWS, Spectrum};
 use crate::view_model::{Target, ViewModel};
 
 /// How often events from the engine are taken up.
@@ -25,9 +29,23 @@ pub struct UiError(#[from] slint::PlatformError);
 /// # Errors
 ///
 /// Returns [`UiError`] if there is no display or the window cannot be made.
-pub fn run(commands: Sender<Command>, events: Receiver<Event>) -> Result<(), UiError> {
+pub fn run(
+    commands: Sender<Command>,
+    events: Receiver<Event>,
+    frames: Receiver<SpectrumFrame>,
+    display: DisplayOptions,
+) -> Result<(), UiError> {
     let window = MainWindow::new()?;
-    let link = Link::connect(&window, commands);
+    let link = Link::connect(&window, commands, &display);
+
+    // The pictures have a timer of their own, at the rate frames are made. Only they are
+    // redrawn on it.
+    let frame_timer = Timer::default();
+    let every = Duration::from_secs(1) / display.frame_rate.per_second();
+    frame_timer.start(TimerMode::Repeated, every, {
+        let link = link.clone();
+        move || link.take_frames(frames.try_iter())
+    });
 
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, EVENT_POLL, move || {
@@ -56,6 +74,7 @@ struct Shown {
     center_asked: bool,
     width: Option<String>,
     width_asked: bool,
+    axis: Vec<SharedString>,
     /// Commands sent whose state has not come back. While there are any, the controls are left
     /// as the user put them: an older state would pull a slider back under the pointer.
     awaiting: u32,
@@ -103,17 +122,22 @@ struct Link {
     model: Rc<RefCell<ViewModel>>,
     shown: Rc<RefCell<Shown>>,
     commands: Sender<Command>,
+    spectrum: Rc<RefCell<Spectrum>>,
 }
 
 impl Link {
     /// Set up the window's callbacks.
-    fn connect(window: &MainWindow, commands: Sender<Command>) -> Self {
+    fn connect(window: &MainWindow, commands: Sender<Command>, display: &DisplayOptions) -> Self {
         let link = Self {
             window: window.as_weak(),
             model: Rc::default(),
             shown: Rc::default(),
             commands,
+            spectrum: Rc::new(RefCell::new(Spectrum::new(display))),
         };
+        let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
+        window.set_color_maps(ModelRc::new(VecModel::from(maps)));
+        window.set_show_waterfall(display.show_waterfall);
         let steps: Vec<SharedString> = ViewModel::step_names()
             .into_iter()
             .map(Into::into)
@@ -184,7 +208,88 @@ impl Link {
         });
         link.connect_channel(window);
         link.connect_levels(window);
+        link.connect_display(window);
+        link.show_scale();
+        link.draw();
         link
+    }
+
+    /// The scale and colours of the pictures. These never go to the engine.
+    fn connect_display(&self, window: &MainWindow) {
+        window.on_auto_range_toggled({
+            let link = self.clone();
+            move |on| {
+                link.spectrum.borrow_mut().set_automatic(on);
+                link.show_scale();
+                link.draw();
+            }
+        });
+        window.on_floor_moved({
+            let link = self.clone();
+            move |db| {
+                link.spectrum.borrow_mut().set_floor(db);
+                link.draw();
+            }
+        });
+        window.on_range_moved({
+            let link = self.clone();
+            move |db| {
+                link.spectrum.borrow_mut().set_range(db);
+                link.draw();
+            }
+        });
+        window.on_color_map_chosen({
+            let link = self.clone();
+            move |index| {
+                if let Ok(index) = usize::try_from(index) {
+                    link.spectrum.borrow_mut().choose_color_map(index);
+                    link.draw();
+                }
+            }
+        });
+    }
+
+    /// Put the scale's controls where the scale is.
+    fn show_scale(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let spectrum = self.spectrum.borrow();
+        let (floor, range) = spectrum.levels();
+        window.set_auto_range(spectrum.automatic());
+        window.set_floor_db(floor.round());
+        window.set_range_db(range.round());
+        window.set_color_map_index(i32::try_from(spectrum.color_map()).unwrap_or(0));
+    }
+
+    fn take_frames(&self, frames: impl Iterator<Item = SpectrumFrame>) {
+        let mut any = false;
+        for frame in frames {
+            self.spectrum.borrow_mut().add(&frame);
+            any = true;
+        }
+        if any {
+            self.draw();
+        }
+    }
+
+    /// Draw both pictures.
+    fn draw(&self) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let spectrum = self.spectrum.borrow();
+        // New buffers each time: the window still holds the ones it is showing.
+        let mut plot = SharedPixelBuffer::<Rgb8Pixel>::new(COLUMNS as u32, PLOT_ROWS as u32);
+        spectrum.draw_plot(plot.make_mut_slice());
+        window.set_plot_image(Image::from_rgb8(plot));
+        let mut waterfall =
+            SharedPixelBuffer::<Rgb8Pixel>::new(COLUMNS as u32, spectrum.rows() as u32);
+        spectrum.draw_waterfall(waterfall.make_mut_slice());
+        window.set_waterfall_image(Image::from_rgb8(waterfall));
+        let (floor, range) = spectrum.levels();
+        window.set_top_text(format!("{:.0} dB", floor + range).into());
+        window.set_bottom_text(format!("{floor:.0} dB").into());
     }
 
     /// Mode, de-emphasis and channel width.
@@ -265,7 +370,14 @@ impl Link {
         if matches!(event, Event::State(_)) {
             self.shown.borrow_mut().answered();
         }
-        self.model.borrow_mut().apply(event)
+        let was_running = self.model.borrow().running();
+        let changed = self.model.borrow_mut().apply(event);
+        // A new start begins with empty pictures; after a stop they stay to be looked at.
+        if !was_running && self.model.borrow().running() {
+            self.spectrum.borrow_mut().clear();
+            self.draw();
+        }
+        changed
     }
 
     fn send(&self, command: Command) {
@@ -317,6 +429,15 @@ impl Link {
         window.set_can_start(model.can_start());
         window.set_status(model.status().into());
         window.set_error(model.error().into());
+
+        let (at, width) = model.marker().unwrap_or((-1.0, 0.0));
+        window.set_marker(at);
+        window.set_marker_width(width);
+        let labels: Vec<SharedString> = model.axis_labels().into_iter().map(Into::into).collect();
+        if shown.axis != labels {
+            window.set_axis_labels(ModelRc::new(VecModel::from(labels.clone())));
+            shown.axis = labels;
+        }
 
         window.set_narrow(model.narrow());
         window.set_gain_known(model.gain_known());
@@ -428,7 +549,7 @@ mod tests {
             move || looked.set(looked.get() + 1)
         });
         window.show().expect("show");
-        adapter.set_size(slint::PhysicalSize::new(560, 500));
+        adapter.set_size(slint::PhysicalSize::new(700, 740));
         // Every other control, enabled, noting when it is used.
         let used = Rc::new(Used::default());
         watch_controls(&window, &used);
@@ -449,7 +570,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..24 {
+        for _ in 0..32 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -478,11 +599,15 @@ mod tests {
         assert_eq!(
             reached,
             [
+                "auto range",
+                "colors",
                 "dc block",
                 "de-emphasis",
+                "floor",
                 "gain",
                 "mode",
                 "muted",
+                "range",
                 "rtl agc",
                 "squelch level",
                 "squelch on",
@@ -507,9 +632,9 @@ mod tests {
         // A list may be left open by the keys above; it would take the pointer.
         press(&window, Key::Escape);
 
-        // The scroll wheel steps over the frequency boxes and nowhere else.
+        // The scroll wheel steps over the frequency boxes and the pictures, nowhere else.
         let mut over = Vec::new();
-        for y in (4..500).step_by(8) {
+        for y in (4..740).step_by(8) {
             let before = scrolled.borrow().len();
             window
                 .window()
@@ -524,11 +649,62 @@ mod tests {
         }
         assert!(scrolled.borrow().contains(&(false, 60.0)), "station box");
         assert!(scrolled.borrow().contains(&(true, 60.0)), "centre box");
-        // Two boxes about 32 pixels high.
-        assert!((6..=10).contains(&over.len()), "{over:?}");
+        // Three places: the two boxes, then the pictures down to near the bottom.
+        let mut runs: Vec<(i32, i32)> = Vec::new();
+        for &y in &over {
+            match runs.last_mut() {
+                Some(run) if run.1 + 8 == y => run.1 = y,
+                _ => runs.push((y, y)),
+            }
+        }
+        assert_eq!(runs.len(), 3, "{runs:?}");
+        for (from, to) in &runs[..2] {
+            assert!(to - from <= 32, "a box is about 32 pixels high: {runs:?}");
+        }
+        assert!(runs[2].1 - runs[2].0 >= 150 && runs[2].1 >= 700, "{runs:?}");
 
         typing_is_only_overwritten_by_news(&window);
         a_slider_is_not_pulled_back_by_an_old_state(&window);
+        frames_are_drawn_and_a_new_start_clears_them(&window);
+    }
+
+    /// Run from the test above, which owns the platform.
+    fn frames_are_drawn_and_a_new_start_clears_them(window: &MainWindow) {
+        use crate::view_model::tests::state;
+
+        let (commands, sent) = flume::unbounded();
+        let link = Link::connect(window, commands, &DisplayOptions::default());
+        let picture = || window.get_waterfall_image().to_rgb8().expect("pixels");
+        let blank = picture();
+        assert_eq!((blank.width(), blank.height()), (640, 200));
+        assert_eq!(window.get_plot_image().size().height, 160);
+
+        link.take(Event::State(state(true, Some("r0"))));
+        link.refresh();
+        assert!((window.get_marker() - 0.5).abs() < 1e-6);
+        let mut bins_db = vec![-80.0; 2_048];
+        bins_db[1_000] = -10.0;
+        let frame = SpectrumFrame {
+            center: messages::Frequency::from_hz(102_300_000).expect("frequency"),
+            span: messages::SampleRate::from_hz(2_048_000).expect("rate"),
+            bins_db,
+        };
+        link.take_frames(std::iter::once(frame));
+        assert_ne!(picture().as_slice(), blank.as_slice());
+
+        // Stopping keeps the picture; the next start clears it.
+        link.take(Event::State(state(false, Some("r0"))));
+        assert_ne!(picture().as_slice(), blank.as_slice());
+        link.take(Event::State(state(true, Some("r0"))));
+        assert_eq!(picture().as_slice(), blank.as_slice());
+
+        // The display's controls change nothing in the engine.
+        window.invoke_auto_range_toggled(false);
+        assert!(!window.get_auto_range());
+        window.invoke_floor_moved(-100.0);
+        assert_eq!(window.get_bottom_text(), "-100 dB");
+        window.invoke_color_map_chosen(2);
+        assert!(sent.try_recv().is_err());
     }
 
     /// Which controls have been used, and how many uses in all.
@@ -557,6 +733,13 @@ mod tests {
         window.set_mode_index(0);
         window.set_de_emphasis_index(0);
         window.set_width_index(0);
+        // The sliders only exist while the scale is not automatic.
+        window.set_auto_range(false);
+        window.set_color_map_index(0);
+        window.set_color_maps(ModelRc::new(VecModel::from(vec![
+            SharedString::from("a"),
+            SharedString::from("b"),
+        ])));
 
         let note = used.note("mode");
         window.on_choose_mode(move |_| note());
@@ -595,6 +778,20 @@ mod tests {
         });
         let note = used.note("squelch level");
         window.on_squelch_moved(move |_| note());
+        let note = used.note("auto range");
+        let weak = window.as_weak();
+        window.on_auto_range_toggled(move |_| {
+            note();
+            if let Some(window) = weak.upgrade() {
+                window.set_auto_range(false);
+            }
+        });
+        let note = used.note("floor");
+        window.on_floor_moved(move |_| note());
+        let note = used.note("range");
+        window.on_range_moved(move |_| note());
+        let note = used.note("colors");
+        window.on_color_map_chosen(move |_| note());
     }
 
     /// Run from the test above, which owns the platform.
@@ -602,7 +799,7 @@ mod tests {
         use crate::view_model::tests::state;
 
         let (commands, sent) = flume::unbounded();
-        let link = Link::connect(window, commands);
+        let link = Link::connect(window, commands, &DisplayOptions::default());
         let report = |percent: f32| {
             let mut shown = state(false, None);
             shown.vfos[0].settings.volume = messages::Volume::new(percent / 100.0).expect("volume");
@@ -633,7 +830,7 @@ mod tests {
         use crate::view_model::tests::state;
 
         let (commands, sent) = flume::unbounded();
-        let link = Link::connect(window, commands);
+        let link = Link::connect(window, commands, &DisplayOptions::default());
         let report = |shown: messages::StateSnapshot| {
             link.take(Event::State(shown));
             link.refresh();

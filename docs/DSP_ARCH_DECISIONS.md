@@ -516,6 +516,33 @@ The user then reported the slider working well, and 7c is taken as done.
 | BS | Does the scroll wheel over the spectrum and waterfall tune the station? | Yes, by the chosen step. |
 | BT | Waterfall colours? | A choice of colour maps. |
 
+## Step 7d as built (2026-12-05)
+
+Code: `ui/src/spectrum.rs` (drawing, plain Rust), `ui/src/window.rs` and `app.slint`;
+`FrameQueue` in `engine/src/runner.rs` carries the frames.
+
+| Choice | Value | Why |
+|---|---|---|
+| Frames' path | A queue of two, oldest thrown away, from the spectrum worker to the window. Not `Event`s. | The event channel is unbounded and the controller only wakes ten times a second. |
+| Drawing | Both pictures are pixel buffers, 640 wide: the plot 160 high, the waterfall one pixel per row of `waterfall_history` (0: 256 rows). The window stretches them. | Needs no extra `slint` feature; resizing keeps the history. |
+| Redraw | When frames arrive, at the config's frame rate. | |
+| Narrow signals | Each column shows the strongest of its bins. | |
+| Smoothing | The plot only, an average with weight 1/`spectrum_averaging`; it starts again when the centre moves. Waterfall rows are unsmoothed. | BD. |
+| Automatic range | From 5 dB under the middle value of the plot, 60 dB tall, following slowly. One scale for both pictures. | BR. |
+| Sliders | Floor -140 to 0 dB and range 10 to 120 dB, shown while automatic is off, starting where the automatic scale was. | BR. |
+| Colour maps | Blue to yellow (first), Heat, Grey, Green. The config's `color_map` picks one by name; `default` or an unknown name gives the first. | BT. |
+| Marker | A line at the station and the channel shaded, through both pictures, placed from the tuning rather than the frame. | Moves as soon as the station does. |
+| Stop and Start | The pictures stay after Stop and are cleared at Start. | |
+| Saved | None of the range or colour choices. | Only the frame rate is saved (7e). |
+| Config keys | `show_waterfall` is honoured. `fft_height`, `peak_hold` and `zoom_model` are not used. | Peak hold is later (BD). |
+| Window | Now 700 by 740, at least 560 by 640. | Room for the pictures. |
+
+**Measured:** drawing both pictures and the window took 1.1 ms a frame, release build, 700 by
+740, off screen, on an i9-14900HX. The whole program's load with a radio is not measured, nor
+anything on the target machines (step 8).
+
+**Not yet checked:** a person watching it with a radio.
+
 ## Front-end corrections (2026-12-02)
 
 Closes [ARCH_TODO.md §17](ARCH_TODO.md#17-front-end-corrections-and-where-they-sit). Asked and

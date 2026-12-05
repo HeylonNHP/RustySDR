@@ -136,7 +136,7 @@ fn window_from_config(name: &str) -> Option<Window> {
 }
 
 /// The spectrum settings from the config.
-fn spectrum_options(config: &Config) -> Result<SpectrumOptions> {
+pub(crate) fn spectrum_options(config: &Config) -> Result<SpectrumOptions> {
     let spectrum = &config.spectrum;
     Ok(SpectrumOptions {
         fft_size: spectrum.fft_size as usize,

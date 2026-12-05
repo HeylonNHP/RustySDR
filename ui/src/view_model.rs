@@ -52,8 +52,8 @@ impl ViewModel {
             Event::GainSteps(steps) => self.gain_steps = steps,
             Event::Level { db, squelch_open } => self.level = Some((db, squelch_open)),
             Event::Error(message) => self.error = Some(message),
-            // Shown from step 7d.
-            Event::Spectrum(_) | Event::Losses { .. } => return false,
+            // Not shown.
+            Event::Losses { .. } => return false,
         }
         true
     }
@@ -115,6 +115,31 @@ impl ViewModel {
             Target::Center => Some(state.device.center),
         };
         frequency.map(format_mhz).unwrap_or_default()
+    }
+
+    /// Where the station is across the captured band, from 0 at its lowest frequency to 1, and
+    /// how much of the band its channel takes.
+    pub(crate) fn marker(&self) -> Option<(f32, f32)> {
+        let state = self.state.as_ref()?;
+        let vfo = &state.active()?.settings;
+        let span = f64::from(state.device.sample_rate.hz());
+        let offset = vfo.frequency.hz() as f64 - state.device.center.hz() as f64;
+        Some((
+            (0.5 + offset / span) as f32,
+            (f64::from(vfo.channel_width.hz()) / span) as f32,
+        ))
+    }
+
+    /// Frequencies in MHz at the ends, quarters and middle of the captured band.
+    pub(crate) fn axis_labels(&self) -> Vec<String> {
+        let Some(state) = &self.state else {
+            return Vec::new();
+        };
+        let span = f64::from(state.device.sample_rate.hz());
+        let low = state.device.center.hz() as f64 - span / 2.0;
+        (0..=4_u32)
+            .map(|quarter| format!("{:.2}", (low + span * f64::from(quarter) / 4.0) / 1e6))
+            .collect()
     }
 
     pub(crate) fn step_names() -> Vec<String> {
@@ -361,6 +386,23 @@ pub(crate) mod tests {
         assert_eq!(model.text_of(Target::Station), "102.300");
         assert_eq!(model.text_of(Target::Center), "102.044");
         assert_eq!(ViewModel::default().text_of(Target::Station), "");
+    }
+
+    #[test]
+    fn the_marker_and_the_axis_follow_the_tuning() {
+        let mut shown = state(false, None);
+        shown.device.center = hz(102_044_000);
+        let model = model(1, shown);
+        // 256 kHz above the middle of 2.048 MHz is five eighths of the way across.
+        let (at, width) = model.marker().expect("a marker");
+        assert!((at - 0.625).abs() < 1e-6, "{at}");
+        assert!((width - 200.0 / 2_048.0).abs() < 1e-6, "{width}");
+        assert_eq!(
+            model.axis_labels(),
+            ["101.02", "101.53", "102.04", "102.56", "103.07"]
+        );
+        assert_eq!(ViewModel::default().marker(), None);
+        assert_eq!(ViewModel::default().axis_labels(), Vec::<String>::new());
     }
 
     #[test]

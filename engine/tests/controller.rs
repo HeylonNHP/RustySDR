@@ -9,7 +9,8 @@ use engine::controller::{AudioSink, Backend, Defaults, Sound, spawn};
 use engine::device::{
     DeviceError, OpenRadio, Radio, SampleSink, SampleStream, StopHandle, synthetic,
 };
-use engine::runner::{ListenSettings, tuning};
+use engine::runner::{FrameQueue, ListenSettings, SpectrumOptions, tuning};
+use engine::spectrum::Window;
 use messages::{
     ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, Event, FrameRate,
     Frequency, Gain, SampleRate, Squelch, StateSnapshot, VfoId, Volume,
@@ -250,12 +251,25 @@ struct Harness {
 
 impl Harness {
     fn start(plan: Plan) -> Self {
+        Self::start_with(plan, None)
+    }
+
+    /// With a spectrum, whose frames go to `frames`.
+    fn start_with(plan: Plan, frames: Option<FrameQueue>) -> Self {
         let (commands, command_rx) = flume::unbounded();
         let (event_tx, events) = flume::unbounded();
         let thread = spawn(
             move || Fake(plan),
             Defaults {
-                listen: listen(),
+                listen: ListenSettings {
+                    spectrum: frames.is_some().then_some(SpectrumOptions {
+                        fft_size: 1_024,
+                        window: Window::Hann,
+                        frame_rate: FrameRate::new(30).expect("fps"),
+                    }),
+                    ..listen()
+                },
+                frames,
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
@@ -826,5 +840,38 @@ fn a_dragged_gain_slider_writes_only_the_newest_steps() {
     };
     assert_eq!(state.device.gain, last);
     assert_eq!(now().gain, Some(last));
+    harness.quit();
+}
+
+#[test]
+fn spectrum_frames_arrive_while_receiving_and_old_ones_make_way() {
+    let queue = FrameQueue::new();
+    let frames = queue.frames();
+    let harness = Harness::start_with(
+        Plan {
+            radios: 1,
+            ..Plan::default()
+        },
+        Some(queue),
+    );
+    harness.next();
+    harness.next_state();
+    assert!(frames.try_recv().is_err(), "nothing before Start");
+
+    // The same queue serves one start after another.
+    for center in [99_972_000_u64, 100_000_000] {
+        harness.send(Command::SetCenterFrequency(hz(center)));
+        harness.next_state();
+        harness.send(Command::Start);
+        harness.next_state();
+        // Nobody reads for a while: only the newest two are kept.
+        std::thread::sleep(Duration::from_millis(500));
+        harness.send(Command::Stop);
+        harness.next_state();
+        let waiting: Vec<_> = frames.try_iter().collect();
+        assert_eq!(waiting.len(), 2);
+        assert!(waiting.iter().all(|frame| frame.center == hz(center)));
+        assert_eq!(waiting[0].bins_db.len(), 1_024);
+    }
     harness.quit();
 }

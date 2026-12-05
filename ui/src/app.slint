@@ -10,6 +10,18 @@ component RowName inherits Text {
     vertical-alignment: center;
 }
 
+// A dB value written over the plot, on a dark patch so it reads against anything.
+component ScaleLabel inherits Rectangle {
+    in property <string> text <=> label.text;
+    width: label.preferred-width + 4px;
+    height: label.preferred-height;
+    background: #080a18c0;
+    label := Text {
+        font-size: 11px;
+        color: #c8d0e0;
+    }
+}
+
 // A frequency in MHz: type and press Enter, or step with Up, Down or the scroll wheel.
 component FrequencyBox inherits TouchArea {
     in-out property <string> text <=> edit.text;
@@ -53,10 +65,10 @@ component FrequencyBox inherits TouchArea {
 
 export component MainWindow inherits Window {
     title: "RustySDR";
-    min-width: 460px;
-    min-height: 480px;
-    preferred-width: 560px;
-    preferred-height: 500px;
+    min-width: 560px;
+    min-height: 640px;
+    preferred-width: 700px;
+    preferred-height: 740px;
 
     in-out property <[string]> devices;
     in-out property <int> selected-device: -1;
@@ -100,6 +112,26 @@ export component MainWindow inherits Window {
     callback muted-toggled(bool);
     callback squelch-toggled(bool);
     callback squelch-moved(float);
+
+    in property <image> plot-image;
+    in property <image> waterfall-image;
+    in property <bool> show-waterfall: true;
+    // Where the station is across the pictures, 0 to 1 (below 0 for not known), and how wide.
+    in property <float> marker: -1;
+    in property <float> marker-width;
+    in property <[string]> axis-labels;
+    in property <string> top-text;
+    in property <string> bottom-text;
+    in-out property <bool> auto-range: true;
+    in-out property <float> floor-db: -90;
+    in-out property <float> range-db: 60;
+    in property <[string]> color-maps;
+    in-out property <int> color-map-index;
+
+    callback auto-range-toggled(bool);
+    callback floor-moved(float);
+    callback range-moved(float);
+    callback color-map-chosen(int);
 
     callback start-stop();
     callback choose-device(int);
@@ -350,9 +382,112 @@ export component MainWindow inherits Window {
             }
         }
 
-        // Keeps the controls at the top when the window is made taller.
-        Rectangle {
+        HorizontalBox {
+            padding: 0px;
+            CheckBox {
+                text: "Automatic range";
+                checked <=> root.auto-range;
+                toggled => { root.auto-range-toggled(self.checked); }
+            }
+            if !root.auto-range: Text {
+                text: "Floor";
+                vertical-alignment: center;
+            }
+            if !root.auto-range: Slider {
+                minimum: -140;
+                maximum: 0;
+                step: 1;
+                value <=> root.floor-db;
+                changed(value) => { root.floor-moved(value); }
+            }
+            if !root.auto-range: Text {
+                text: "Range";
+                vertical-alignment: center;
+            }
+            if !root.auto-range: Slider {
+                minimum: 10;
+                maximum: 120;
+                step: 5;
+                value <=> root.range-db;
+                changed(value) => { root.range-moved(value); }
+            }
+            if root.auto-range: Rectangle { horizontal-stretch: 1; }
+            ComboBox {
+                width: 150px;
+                model: root.color-maps;
+                current-index <=> root.color-map-index;
+                selected => { root.color-map-chosen(self.current-index); }
+            }
+        }
+
+        // The spectrum over the waterfall, sharing one frequency axis and the station's marker.
+        // The scroll wheel steps the station.
+        pictures := TouchArea {
             vertical-stretch: 1;
+            min-height: 150px;
+            preferred-height: 300px;
+
+            scroll-event(event) => {
+                root.scroll-frequency(false, event.delta-y / 1px);
+                accept
+            }
+
+            // Placed by hand: a third of the height for the plot and the rest for the waterfall.
+            // A layout would size them by their pictures.
+            property <length> plot-height: (self.height - 16px) / (root.show-waterfall ? 3 : 1);
+
+            Rectangle {
+                y: 0;
+                height: pictures.plot-height;
+                Image {
+                    width: 100%;
+                    height: 100%;
+                    source: root.plot-image;
+                    image-fit: fill;
+                    image-rendering: pixelated;
+                }
+                ScaleLabel {
+                    x: 2px;
+                    y: 2px;
+                    text: root.top-text;
+                }
+                ScaleLabel {
+                    x: 2px;
+                    y: parent.height - self.height - 2px;
+                    text: root.bottom-text;
+                }
+            }
+            HorizontalLayout {
+                y: pictures.plot-height;
+                height: 16px;
+                alignment: space-between;
+                for label in root.axis-labels: Text {
+                    text: label;
+                    font-size: 11px;
+                }
+            }
+            if root.show-waterfall: Image {
+                y: pictures.plot-height + 16px;
+                width: 100%;
+                height: parent.height - self.y;
+                source: root.waterfall-image;
+                image-fit: fill;
+                image-rendering: pixelated;
+            }
+
+            // The channel, shaded, and the tuned frequency.
+            if root.marker >= 0: Rectangle {
+                x: parent.width * (root.marker - root.marker-width / 2);
+                width: parent.width * root.marker-width;
+                height: parent.height;
+                background: #ffffff28;
+            }
+            if root.marker >= 0: Rectangle {
+                x: parent.width * root.marker;
+                width: 1px;
+                height: parent.height;
+                background: #ff5050;
+            }
         }
     }
 }

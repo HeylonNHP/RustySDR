@@ -1111,6 +1111,10 @@ well-served by egui + glow, and the Pi target can be a "best effort" under egui.
 
 ## 8. Waterfall rendering — feasibility and approach
 
+**As built (2026-12-05):** the plot and the waterfall are both RGB pixel buffers drawn in plain
+Rust (`ui/src/spectrum.rs`) and shown as `slint` images; see "Step 7d as built" in
+[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md). What follows is the planning that led there.
+
 ### 8.1 What a waterfall is
 
 A waterfall is a scrolling spectrogram: a 2D image where:

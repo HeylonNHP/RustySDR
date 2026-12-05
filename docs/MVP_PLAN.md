@@ -129,7 +129,7 @@ Software renderer first; GPU rendering is left for later.
 - 7b. Frequency entry, step size, up/down by keyboard and scroll wheel, center and VFO controls.
   *Built 2026-12-04.*
 - 7c. Mode, de-emphasis, gain slider, AGC checkboxes, volume, mute, and squelch with the channel level. *Built 2026-12-05.*
-- 7d. Spectrum and waterfall with the VFO marker.
+- 7d. Spectrum and waterfall with the VFO marker. *Built 2026-12-05.*
 - 7e. Settings panel with the frame rate.
 
 **Save the frame rate without damaging the file.** The current `save_config` rewrites all of

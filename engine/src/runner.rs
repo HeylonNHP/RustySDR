@@ -44,6 +44,47 @@ pub struct SpectrumOptions {
     pub frame_rate: FrameRate,
 }
 
+/// Where spectrum frames go: a short queue from which the oldest is thrown away to make room,
+/// so what is in it is always recent. A queue can outlive a session, so that whoever reads it
+/// need not be told when one starts.
+#[derive(Debug, Clone)]
+pub struct FrameQueue {
+    sender: flume::Sender<SpectrumFrame>,
+    frames: flume::Receiver<SpectrumFrame>,
+}
+
+impl FrameQueue {
+    pub fn new() -> Self {
+        let (sender, frames) = flume::bounded(2);
+        Self { sender, frames }
+    }
+
+    /// The end to read frames from.
+    pub fn frames(&self) -> flume::Receiver<SpectrumFrame> {
+        self.frames.clone()
+    }
+
+    /// Add a frame. Returns whether there was room for it without losing one.
+    fn push(&self, frame: SpectrumFrame) -> bool {
+        match self.sender.try_send(frame) {
+            Ok(()) => true,
+            // Full: throw the oldest away for the new one, and count that one as dropped.
+            Err(flume::TrySendError::Full(frame)) => {
+                let _ = self.frames.try_recv();
+                let _ = self.sender.try_send(frame);
+                false
+            },
+            Err(flume::TrySendError::Disconnected(_)) => false,
+        }
+    }
+}
+
+impl Default for FrameQueue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// What to listen to.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ListenSettings {
@@ -182,6 +223,20 @@ impl Session {
         settings: ListenSettings,
         audio: HeapProd<f32>,
     ) -> Result<Self, RunnerError> {
+        Self::start_with_frames(open, settings, audio, None)
+    }
+
+    /// As [`Session::start`], with the spectrum frames going to `queue` if one is given.
+    ///
+    /// # Errors
+    ///
+    /// As [`Session::start`].
+    pub fn start_with_frames(
+        open: OpenRadio,
+        settings: ListenSettings,
+        audio: HeapProd<f32>,
+        queue: Option<FrameQueue>,
+    ) -> Result<Self, RunnerError> {
         let OpenRadio {
             mut radio,
             mut stream,
@@ -220,7 +275,15 @@ impl Session {
 
         let spectrum = settings
             .spectrum
-            .map(|options| start_spectrum(&fanout_control, options, settings.sample_rate, center))
+            .map(|options| {
+                start_spectrum(
+                    &fanout_control,
+                    options,
+                    settings.sample_rate,
+                    center,
+                    queue.unwrap_or_default(),
+                )
+            })
             .transpose()?;
 
         let (mut front, front_control) = FrontEnd::new(settings.sample_rate, settings.dc_block);
@@ -460,16 +523,15 @@ impl Session {
     }
 }
 
-/// Add the spectrum's consumer and start its worker. When nobody has collected the frames, the
-/// oldest one waiting is dropped to make room, so what is there is always recent.
+/// Add the spectrum's consumer and start its worker.
 fn start_spectrum(
     fanout: &FanoutControl,
     options: SpectrumOptions,
     sample_rate: SampleRate,
     center: Frequency,
+    queue: FrameQueue,
 ) -> Result<(SpectrumWorker, flume::Receiver<SpectrumFrame>), RunnerError> {
-    let (sender, frames) = flume::bounded(2);
-    let oldest = frames.clone();
+    let frames = queue.frames();
     let worker = SpectrumWorker::spawn(
         fanout.add_consumer()?,
         SpectrumSettings {
@@ -479,16 +541,7 @@ fn start_spectrum(
             frame_rate: options.frame_rate,
             center,
         },
-        move |frame| match sender.try_send(frame) {
-            Ok(()) => true,
-            // Full: throw the oldest away for the new one, and count that one as dropped.
-            Err(flume::TrySendError::Full(frame)) => {
-                let _ = oldest.try_recv();
-                let _ = sender.try_send(frame);
-                false
-            },
-            Err(flume::TrySendError::Disconnected(_)) => false,
-        },
+        move |frame| queue.push(frame),
     )?;
     Ok((worker, frames))
 }

@@ -92,7 +92,7 @@ cargo run --release -- --tune 100.1
 
 It waits for Start. `--tune` sets the station it opens on; tune further in the window by typing,
 Up and Down, or the scroll wheel over a frequency box. The window also sets the mode, channel
-width, de-emphasis, gain, volume and squelch.
+width, de-emphasis, gain, volume and squelch, and shows the spectrum and waterfall.
 
 To check that your radio delivers samples:
 

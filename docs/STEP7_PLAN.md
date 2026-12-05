@@ -17,8 +17,21 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | 7a window, device picker, Start/Stop, errors | Built. Tried by the user: "looks and runs fine". |
 | 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
 | 7c mode, gain, volume, squelch | Built and tried. The gain slider was fixed (BO) and now works well. |
-| 7d spectrum and waterfall | Being built; its questions are answered (BQ to BT) |
+| 7d spectrum and waterfall | Built. **Not yet tried by the user.** |
 | 7e settings panel | Not started |
+
+## First: get the user's result for 7d
+
+Decision BA: stop after each part for the user to try it. Do not start 7e before asking how 7d went.
+
+```bash
+cargo run --release -- --tune 102.3
+```
+
+- Do stations appear where their frequencies are, with the marker on the tuned one?
+- Retune and move the centre; scroll over the pictures.
+- Turn automatic range off and try both sliders and each colour map.
+- Is it smooth? Does the sound stay clean while it runs?
 
 ## How the pieces fit
 
@@ -61,42 +74,9 @@ never been tuned on a real receiver; do not change it without numbers from the u
 
 ## 7d: spectrum and waterfall
 
-**Decided** (`GUI_PLAN.md` sections 8 and 9, answers D, BD): a spectrum plot about one third of the
-height above a waterfall of two thirds, sharing one frequency axis; newest row at the top; a
-vertical line at the tuned frequency through both, with the channel width shaded; smoothing from the
-config's `spectrum_averaging` (5), peak hold later; software renderer first. Click-to-tune is not in
-the MVP. `PRODUCT_SCOPE.md` A2 asks for at least 5 updates a second without a frozen window.
-
-### What is there
-
-- `engine::spectrum` makes `messages::SpectrumFrame { center, span, bins_db }`: lowest frequency
-  first, 0 dB is a full-scale tone, FFT size, window and rate from the config.
-- `Session::latest_spectrum()` returns the newest frame. `src/gui.rs` sets
-  `ListenSettings.spectrum: None`; it must pass `SpectrumOptions` (see `spectrum_options` in
-  `src/listen.rs`).
-- Frames are relabelled after a retune. A frame gathered during the retune may mix old and new.
-- `src/spectrum_view.rs` (the terminal view) takes the strongest bin per column, with the floor at
-  the median less 3 dB and 50 dB of range.
-
-### Problems to solve
-
-- **The frames cannot go through the controller's loop as it is.** It wakes every 100 ms, so that
-  would cap the display at 10 a second. The event channel is also unbounded, so a stalled window
-  would pile up frames. Proposed: a separate bounded channel for frames, dropping the oldest, given
-  to the window by the binary; `start_spectrum` in `runner.rs` already does that drop-oldest trick.
-- **Drawing the trace.** The software renderer needs `slint`'s `software-renderer-path` feature to
-  draw `Path` elements (check this in the 1.19.1 sources). Proposed: draw both the plot and the
-  waterfall into pixel buffers (`SharedPixelBuffer<Rgb8Pixel>`, `Image::from_rgb8`), which needs
-  no feature and is testable as plain Rust.
-- **Cost is unmeasured.** Redraw only when a frame arrives. `spectrum_averaging` has no defined
-  meaning in code yet; proposed: exponential averaging of dB values with weight 1/N.
-- Only about a quarter of the samples are transformed (at most 8 FFTs a frame), so short bursts can
-  be missed. Raising that waits for step 8 measurements.
-- Other config keys for this part: `waterfall_history` (200 rows; the config comment says 0 means
-  continuous), `color_map`, `fft_height`, `zoom_model`, `peak_hold`, and `[ui] show_waterfall`.
-- Update `GUI_PLAN.md` if the drawing differs from its section 8.
-
-The questions for this part are answered: BQ to BT in `DSP_ARCH_DECISIONS.md`.
+Built; see "Step 7d as built" in `DSP_ARCH_DECISIONS.md`. Only about a quarter of the samples are
+transformed (at most 8 FFTs a frame), so short bursts can be missed; raising that waits for step 8
+measurements.
 
 ## 7e: settings panel
 

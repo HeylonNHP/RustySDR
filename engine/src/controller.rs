@@ -17,7 +17,7 @@ use ringbuf::HeapCons;
 use crate::demod::fm::FmDemodulator;
 use crate::demod::worker::audio_ring;
 use crate::device::{DeviceError, OpenRadio};
-use crate::runner::{ListenSettings, RunnerError, Session};
+use crate::runner::{FrameQueue, ListenSettings, RunnerError, Session};
 use crate::tuning::{self, Tuning};
 
 /// How often the thread looks at a running session when no command arrives.
@@ -69,6 +69,8 @@ pub struct Defaults {
     /// Where the squelch goes when switched on.
     pub squelch_threshold: Squelch,
     pub frame_rate: FrameRate,
+    /// Where spectrum frames go while receiving. They are only made if `listen.spectrum` asks.
+    pub frames: Option<FrameQueue>,
 }
 
 /// Start the controller thread. It runs until it is sent [`Command::Quit`] or the command
@@ -558,10 +560,12 @@ impl<B: Backend> Controller<B> {
         };
         let (producer, consumer) = audio_ring(sink.rate_hz() as usize / 2)
             .map_err(|error| format!("Could not set up the audio: {error}."))?;
-        let session = Session::start(open, settings, producer).map_err(|error| match error {
-            RunnerError::Device(device) => device_message(&device),
-            other => format!("The receiver could not start: {other}."),
-        })?;
+        let session =
+            Session::start_with_frames(open, settings, producer, self.defaults.frames.clone())
+                .map_err(|error| match error {
+                    RunnerError::Device(device) => device_message(&device),
+                    other => format!("The receiver could not start: {other}."),
+                })?;
         let sound = sink.play(consumer, self.defaults.volume, self.defaults.muted)?;
         Ok(Running {
             sound,

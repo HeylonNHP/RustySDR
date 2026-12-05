@@ -130,14 +130,14 @@ pub struct SpectrumFrame {
     pub bins_db: Vec<f32>,
 }
 
-/// Sent from the engine to the user interface.
+/// Sent from the engine to the user interface. [`SpectrumFrame`]s are not among these: they go
+/// on a short queue of their own, so that a slow window cannot pile them up.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Event {
     DevicesFound(Vec<DeviceInfo>),
     /// The gain steps the opened radio supports.
     GainSteps(Vec<Gain>),
     State(StateSnapshot),
-    Spectrum(SpectrumFrame),
     /// The channel's power while receiving, on the scale the squelch uses, and whether the
     /// squelch is passing audio.
     Level {

@@ -5,14 +5,16 @@ use anyhow::{Context, Result};
 use engine::controller::Sound;
 use engine::controller::{AudioSink, Backend, Defaults};
 use engine::device::{self, DeviceError, OpenRadio};
-use engine::runner::ListenSettings;
+use engine::runner::{FrameQueue, ListenSettings};
 use messages::{
     ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate, Frequency,
     SampleRate, Squelch, Volume,
 };
 use settings::Config;
 
-use crate::listen::{de_emphasis_from_config, frequency_from_mhz, mode_from_config};
+use crate::listen::{
+    de_emphasis_from_config, frequency_from_mhz, mode_from_config, spectrum_options,
+};
 
 /// The tuned frequency is not saved between runs, so each starts here unless `--tune` says
 /// otherwise.
@@ -94,7 +96,7 @@ impl Sound for Playing {
 }
 
 /// What the receiver starts with, from the config.
-fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
+fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<Defaults> {
     let frequency: Frequency = frequency_from_mhz(tune.unwrap_or(DEFAULT_FREQUENCY_MHZ))?;
     let mode = mode_from_config(&config.demod.default_mode).unwrap_or(DemodMode::FmWide);
     let width = match mode {
@@ -103,6 +105,7 @@ fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
     };
     let volume = config.demod.default_volume as f32;
     Ok(Defaults {
+        frames: Some(frames),
         listen: ListenSettings {
             frequency,
             center: None,
@@ -119,7 +122,7 @@ fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
             rtl_agc: false,
             // Replaced with the sound device's rate at Start.
             output_rate_hz: 48_000,
-            spectrum: None,
+            spectrum: Some(spectrum_options(config)?),
         },
         volume: Volume::new(volume)
             .with_context(|| format!("the config's default_volume {volume}"))?,
@@ -135,13 +138,22 @@ fn defaults(config: &Config, tune: Option<f64>) -> Result<Defaults> {
 
 /// Open the window and run until it is closed.
 pub(crate) fn run(config: &Config, tune: Option<f64>) -> Result<()> {
-    let defaults = defaults(config, tune)?;
+    let queue = FrameQueue::new();
+    let frames = queue.frames();
+    let defaults = defaults(config, tune, queue)?;
+    let display = ui::DisplayOptions {
+        averaging: config.spectrum.spectrum_averaging,
+        history_rows: config.spectrum.waterfall_history,
+        color_map: config.spectrum.color_map.clone(),
+        show_waterfall: config.ui.show_waterfall,
+        frame_rate: defaults.frame_rate,
+    };
     let (commands, command_rx) = flume::unbounded();
-    // Events are few for now; a bound arrives with the spectrum frames.
+    // Events are few; the spectrum frames, which are many, have a short queue of their own.
     let (event_tx, events) = flume::unbounded();
     let engine = engine::controller::spawn(|| Hardware, defaults, command_rx, event_tx)
         .context("starting the engine")?;
-    let shown = ui::run(commands.clone(), events);
+    let shown = ui::run(commands.clone(), events, frames, display);
     // However the window ended, stop the radio and the sound before leaving.
     let _ = commands.send(Command::Quit);
     if engine.join().is_err() {

@@ -1,0 +1,156 @@
+//! Writing single settings into `config.toml` without disturbing the rest of it.
+//!
+//! The file is the user's: comments, order, spacing and keys this version does not know all
+//! stay. Only the values named are changed or added.
+
+use std::io::Write as _;
+use std::path::Path;
+
+use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
+
+use crate::ConfigError;
+
+/// A setting that the program writes back.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Setting {
+    /// Spectrum frames a second.
+    FrameRate(u32),
+    ColorMap(String),
+    /// Whether the spectrum's dB scale follows the noise.
+    AutomaticRange(bool),
+    FloorDb(f64),
+    RangeDb(f64),
+    /// The window's size when not maximized, in logical pixels.
+    WindowSize {
+        width: u32,
+        height: u32,
+    },
+    Maximized(bool),
+    PanelShown(bool),
+    PanelOnRight(bool),
+    PanelWidth(u32),
+    /// The names of the panel's sections that are folded shut.
+    FoldedSections(Vec<String>),
+}
+
+/// Write `settings` into `config.toml` in `config_dir`, leaving everything else as it is.
+///
+/// The new file is written beside the old one and then takes its place, so a failure part way
+/// leaves the old file whole.
+///
+/// # Errors
+///
+/// Returns [`ConfigError`] if the file cannot be read or written, is not valid TOML, or has
+/// something other than a table where a table of settings should be. It is then left untouched.
+pub fn save_settings(config_dir: &Path, settings: &[Setting]) -> Result<(), ConfigError> {
+    let path = config_dir.join("config.toml");
+    // A link to a file kept elsewhere stays a link.
+    let path = std::fs::canonicalize(&path).unwrap_or(path);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(error.into()),
+    };
+    let mut document: DocumentMut = text.parse().map_err(ConfigError::Edit)?;
+    for setting in settings {
+        apply(&mut document, setting)?;
+    }
+    let new = document.to_string();
+    if new == text {
+        return Ok(());
+    }
+    std::fs::create_dir_all(config_dir)?;
+    replace(&path, &new)
+}
+
+fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigError> {
+    let whole = |number: u32| Value::from(i64::from(number));
+    match setting {
+        Setting::FrameRate(rate) => set(document, "spectrum", "fft_rate", whole(*rate)),
+        Setting::ColorMap(name) => set(document, "spectrum", "color_map", name.as_str().into()),
+        Setting::AutomaticRange(on) => set(document, "spectrum", "auto_range", (*on).into()),
+        Setting::FloorDb(db) => set(document, "spectrum", "floor_db", (*db).into()),
+        Setting::RangeDb(db) => set(document, "spectrum", "range_db", (*db).into()),
+        Setting::WindowSize { width, height } => {
+            let ui = table(document.as_item_mut(), "ui")?;
+            let geometry = ui
+                .as_table_like_mut()
+                .ok_or(ConfigError::NotATable("ui"))?
+                .entry("geometry")
+                .or_insert_with(|| Item::Value(InlineTable::new().into()));
+            put(geometry, "geometry", "width", whole(*width))?;
+            put(geometry, "geometry", "height", whole(*height))
+        },
+        Setting::Maximized(on) => set(document, "ui", "maximized", (*on).into()),
+        Setting::PanelShown(on) => set(document, "ui", "panel_shown", (*on).into()),
+        Setting::PanelOnRight(on) => set(document, "ui", "panel_on_right", (*on).into()),
+        Setting::PanelWidth(width) => set(document, "ui", "panel_width", whole(*width)),
+        Setting::FoldedSections(names) => {
+            let names: Array = names.iter().map(String::as_str).collect();
+            set(document, "ui", "folded_sections", names.into())
+        },
+    }
+}
+
+/// The table `name` in `parent`, added if it is missing.
+fn table<'a>(parent: &'a mut Item, name: &'static str) -> Result<&'a mut Item, ConfigError> {
+    let item = parent
+        .as_table_like_mut()
+        .ok_or(ConfigError::NotATable(name))?
+        .entry(name)
+        .or_insert_with(|| Item::Table(Table::new()));
+    if item.is_table_like() {
+        Ok(item)
+    } else {
+        Err(ConfigError::NotATable(name))
+    }
+}
+
+fn set(
+    document: &mut DocumentMut,
+    section: &'static str,
+    key: &str,
+    value: Value,
+) -> Result<(), ConfigError> {
+    put(table(document.as_item_mut(), section)?, section, key, value)
+}
+
+/// Set `key`, keeping the spacing and any comment around the old value.
+fn put(
+    table: &mut Item,
+    name: &'static str,
+    key: &str,
+    mut value: Value,
+) -> Result<(), ConfigError> {
+    let table = table
+        .as_table_like_mut()
+        .ok_or(ConfigError::NotATable(name))?;
+    if let Some(old) = table.get_mut(key).and_then(Item::as_value_mut) {
+        *value.decor_mut() = old.decor().clone();
+        *old = value;
+    } else {
+        table.insert(key, Item::Value(value));
+    }
+    Ok(())
+}
+
+fn replace(path: &Path, text: &str) -> Result<(), ConfigError> {
+    let mut temporary = path.as_os_str().to_owned();
+    temporary.push(".new");
+    let temporary = Path::new(&temporary);
+    let written = (|| {
+        let mut file = std::fs::File::create(temporary)?;
+        if let Ok(old) = std::fs::metadata(path) {
+            file.set_permissions(old.permissions())?;
+        }
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        std::fs::rename(temporary, path)
+    })();
+    if written.is_err() {
+        // Best effort: the error worth reporting is the first one.
+        let _ = std::fs::remove_file(temporary);
+    }
+    written.map_err(ConfigError::from)
+}

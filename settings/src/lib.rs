@@ -20,6 +20,7 @@
 pub mod dir;
 pub mod files;
 pub mod geometry;
+pub mod store;
 pub mod version;
 
 use std::path::{Path, PathBuf};
@@ -33,8 +34,15 @@ pub enum ConfigError {
     Io(std::io::Error),
     Toml(toml::de::Error),
     TomlSer(toml::ser::Error),
-    OldVersion { found: u32, current: u32 },
+    OldVersion {
+        found: u32,
+        current: u32,
+    },
     NotFound(String),
+    /// The file could not be parsed for editing.
+    Edit(toml_edit::TomlError),
+    /// Something other than a table is where a table of settings should be.
+    NotATable(&'static str),
 }
 
 impl std::fmt::Display for ConfigError {
@@ -47,6 +55,8 @@ impl std::fmt::Display for ConfigError {
                 write!(f, "config version {found} is too old (current: {current})")
             },
             ConfigError::NotFound(p) => write!(f, "config file not found: {p}"),
+            ConfigError::Edit(e) => write!(f, "TOML parse error: {e}"),
+            ConfigError::NotATable(name) => write!(f, "`{name}` in the config is not a table"),
         }
     }
 }
@@ -195,6 +205,13 @@ pub struct SpectrumConfig {
     pub waterfall_history: u32,
     #[serde(default = "spectrum_color_map_default")]
     pub color_map: String,
+    /// Whether the spectrum's dB scale follows the noise; if not, `floor_db` and `range_db`.
+    #[serde(default = "spectrum_auto_range_default")]
+    pub auto_range: bool,
+    #[serde(default = "spectrum_floor_db_default")]
+    pub floor_db: f64,
+    #[serde(default = "spectrum_range_db_default")]
+    pub range_db: f64,
     #[serde(default = "spectrum_zoom_model_default")]
     pub zoom_model: String,
 }
@@ -223,6 +240,15 @@ fn spectrum_waterfall_history_default() -> u32 {
 fn spectrum_color_map_default() -> String {
     "default".into()
 }
+fn spectrum_auto_range_default() -> bool {
+    true
+}
+fn spectrum_floor_db_default() -> f64 {
+    -90.0
+}
+fn spectrum_range_db_default() -> f64 {
+    60.0
+}
 fn spectrum_zoom_model_default() -> String {
     "dynamic_fft".into()
 }
@@ -238,6 +264,9 @@ impl Default for SpectrumConfig {
             spectrum_averaging: spectrum_spectrum_averaging_default(),
             waterfall_history: spectrum_waterfall_history_default(),
             color_map: spectrum_color_map_default(),
+            auto_range: spectrum_auto_range_default(),
+            floor_db: spectrum_floor_db_default(),
+            range_db: spectrum_range_db_default(),
             zoom_model: spectrum_zoom_model_default(),
         }
     }
@@ -354,10 +383,16 @@ pub struct UiConfig {
     pub maximized: bool,
     #[serde(default = "ui_geometry_default")]
     pub geometry: geometry::WindowGeometry,
-    /// Panel layout. Format is whatever the UI framework exposes.
-    /// Keep it readable if possible.
-    #[serde(default = "ui_panel_layout_default")]
-    pub panel_layout: String,
+    /// The side panel of settings.
+    #[serde(default = "ui_panel_shown_default")]
+    pub panel_shown: bool,
+    #[serde(default)]
+    pub panel_on_right: bool,
+    #[serde(default = "ui_panel_width_default")]
+    pub panel_width: u32,
+    /// Names of the panel's sections that are folded shut.
+    #[serde(default)]
+    pub folded_sections: Vec<String>,
 }
 
 fn ui_theme_default() -> String {
@@ -378,8 +413,11 @@ fn ui_maximized_default() -> bool {
 fn ui_geometry_default() -> geometry::WindowGeometry {
     geometry::WindowGeometry::default()
 }
-fn ui_panel_layout_default() -> String {
-    "default".into()
+fn ui_panel_shown_default() -> bool {
+    true
+}
+fn ui_panel_width_default() -> u32 {
+    300
 }
 
 impl Default for UiConfig {
@@ -391,7 +429,10 @@ impl Default for UiConfig {
             fullscreen: ui_fullscreen_default(),
             maximized: ui_maximized_default(),
             geometry: ui_geometry_default(),
-            panel_layout: ui_panel_layout_default(),
+            panel_shown: ui_panel_shown_default(),
+            panel_on_right: false,
+            panel_width: ui_panel_width_default(),
+            folded_sections: Vec::new(),
         }
     }
 }

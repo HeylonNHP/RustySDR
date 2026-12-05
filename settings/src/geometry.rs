@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 /// Window geometry.
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)] // a table with only some of them is filled from the default
 pub struct WindowGeometry {
     pub x: i32,
     pub y: i32,

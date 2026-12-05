@@ -10,6 +10,7 @@ publish = false
 [dependencies]
 serde = { version = "1.0", features = ["derive"] }
 toml = "1"
+toml_edit = "0.25"
 
 [lints]
 workspace = true

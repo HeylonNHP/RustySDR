@@ -131,7 +131,8 @@ phases 2 to 4). None is urgent until presets or settings saving are used.
 - A preset named `../config` would overwrite or delete `config.toml`.
 - A file with no `[meta]` section is treated as the current version.
 - One invalid value stops the whole config loading; there are no range checks.
-- Saving drops comments and unknown keys and is not atomic. Step 7e needs this fixed.
+- `save_config` rewrites the whole file, dropping comments. It is only used to create or reset the
+  config; settings changed in the window are written one by one without disturbing the rest.
 
 **Not yet tried**
 

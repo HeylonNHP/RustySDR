@@ -1,5 +1,6 @@
 //! Round-trip and example-file tests for the config layer.
 
+use settings::store::{Setting, save_settings};
 use std::path::{Path, PathBuf};
 
 use settings::{self as config, Config, files, geometry};
@@ -164,4 +165,83 @@ fn an_older_config_version_is_brought_up_to_date() {
     std::fs::write(dir.join("config.toml"), "[meta]\nversion = 0\n").expect("write config");
     let loaded = config::load_config(&dir).expect("load older config");
     assert_eq!(loaded.meta.version, config::version::CURRENT_VERSION);
+}
+
+#[test]
+fn saving_a_setting_changes_only_its_own_line() {
+    let dir = scratch_dir("save_one");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let mut original = std::fs::read_to_string(examples().join("config.toml")).expect("example");
+    original.push_str("\n[mine] # not known to the program\nkept = 1\n");
+    std::fs::write(dir.join("config.toml"), &original).expect("write");
+
+    save_settings(&dir, &[Setting::FrameRate(12), Setting::PanelOnRight(true)]).expect("save");
+    let saved = std::fs::read_to_string(dir.join("config.toml")).expect("read");
+    let changed: Vec<_> = original
+        .lines()
+        .zip(saved.lines())
+        .filter(|(old, new)| old != new)
+        .map(|(_, new)| new)
+        .collect();
+    assert_eq!(original.lines().count(), saved.lines().count());
+    assert_eq!(changed.len(), 2, "{changed:?}");
+    assert!(
+        changed[0].starts_with("fft_rate = 12 ") && changed[0].contains('#'),
+        "the comment stays: {}",
+        changed[0]
+    );
+    assert!(
+        changed[1].starts_with("panel_on_right = true"),
+        "{}",
+        changed[1]
+    );
+    assert!(!dir.join("config.toml.new").exists());
+}
+
+#[test]
+fn saved_settings_load_again_even_into_an_empty_file() {
+    let dir = scratch_dir("save_empty");
+    let all = [
+        Setting::FrameRate(20),
+        Setting::ColorMap("Heat".into()),
+        Setting::AutomaticRange(false),
+        Setting::FloorDb(-100.0),
+        Setting::RangeDb(40.0),
+        Setting::WindowSize {
+            width: 900,
+            height: 600,
+        },
+        Setting::Maximized(true),
+        Setting::PanelShown(false),
+        Setting::PanelOnRight(true),
+        Setting::PanelWidth(420),
+        Setting::FoldedSections(vec!["audio".into()]),
+    ];
+    // Neither the directory nor the file is there yet.
+    for _ in 0..2 {
+        save_settings(&dir, &all).expect("save");
+        let loaded = config::load_config(&dir).expect("load");
+        assert_eq!(loaded.spectrum.fft_rate, 20);
+        assert_eq!(loaded.spectrum.color_map, "Heat");
+        assert!(!loaded.spectrum.auto_range);
+        assert!((loaded.spectrum.floor_db + 100.0).abs() < 1e-9);
+        assert!((loaded.spectrum.range_db - 40.0).abs() < 1e-9);
+        assert_eq!(loaded.ui.geometry.width, 900);
+        assert_eq!(loaded.ui.geometry.height, 600);
+        assert!(loaded.ui.maximized && !loaded.ui.panel_shown && loaded.ui.panel_on_right);
+        assert_eq!(loaded.ui.panel_width, 420);
+        assert_eq!(loaded.ui.folded_sections, ["audio"]);
+    }
+}
+
+#[test]
+fn a_file_that_cannot_be_edited_is_left_alone() {
+    let dir = scratch_dir("save_broken");
+    std::fs::create_dir_all(&dir).expect("dir");
+    for broken in ["[spectrum\nfft_rate = 1\n", "spectrum = 5\n"] {
+        std::fs::write(dir.join("config.toml"), broken).expect("write");
+        assert!(save_settings(&dir, &[Setting::FrameRate(12)]).is_err());
+        let left = std::fs::read_to_string(dir.join("config.toml")).expect("read");
+        assert_eq!(left, broken);
+    }
 }

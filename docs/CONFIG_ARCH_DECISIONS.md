@@ -266,6 +266,9 @@ peak_hold = 3            # seconds (0 = off)
 spectrum_averaging = 5   # frames (0 = off)
 waterfall_history = 200  # lines of history to keep (0 = continuous scroll)
 color_map = "default"    # name of the color map preset
+auto_range = true        # the dB scale follows the noise; if false, the two below
+floor_db = -90.0
+range_db = 60.0
 
 # Zoom model: dynamic FFT (no fixed-FFT aliasing) is the default; if you ever
 # add a fixed-FFT path, mark it clearly.
@@ -340,10 +343,11 @@ maximized = false
 #   - Cross-machine exports: geometry is likely wrong; warn the user.
 geometry = { x = 100, y = 100, width = 1280, height = 720 }
 
-# Panel layout (docking / splitter state). Persisted as config, validated same
-# way as geometry. Format: whatever the UI framework exposes (e.g. a serialized
-# layout blob, or an explicit tree). Keep it readable if possible.
-panel_layout = "default"
+# The side panel of settings.
+panel_shown = true
+panel_on_right = false
+panel_width = 300        # logical pixels
+folded_sections = []     # any of "radio", "receiver", "audio", "display", "diagnostics"
 
 # ---------------------------------------------------------------------------
 # Session state (NOT persisted at exit) — for reference only
@@ -465,7 +469,9 @@ Each keeps the build and tests passing.
    the example config is read.
 4. **Saving** (MVP step 7e): the `toml_edit` store for frame rate and window geometry, document
    migration, and a first run that writes the commented example. Window geometry checking moves to
-   `ui`.
+   `ui`. *The store is built (`settings/src/store.rs`): it edits only the values named and replaces
+   the file in one step. Document migration, the commented first-run file and moving the geometry
+   check are not done.*
 
 ### Alternatives not chosen
 
@@ -484,7 +490,9 @@ Found by reading, not run. Phase 2 and 4 cover the first group.
 - Preset names are not checked: `../config` would overwrite or delete `config.toml`.
 - A file with no `[meta]` is treated as the current version, so it would never be migrated.
 - One invalid value stops the whole load; there are no range checks (`fft_rate = 0` is accepted).
-- Saving drops comments and unknown keys and is not atomic.
+- Saving drops comments and unknown keys and is not atomic. *(Fixed for single settings by
+  `store::save_settings`; `save_config` still rewrites the whole file and is used only to create or
+  reset it.)*
 
 Also noted, not yet scheduled: one bad preset or band plan aborts the whole list; a partial
 `geometry` table fails the load; bookmark saving has the same problems as config saving.

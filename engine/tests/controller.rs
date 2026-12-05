@@ -604,7 +604,9 @@ fn a_tuning_the_radio_refuses_changes_nothing() {
         vfo: VfoId(7),
         frequency: hz(100_000_000),
     });
-    assert!(matches!(harness.next(), Event::Error(message) if message.contains("number 7")));
+    // Running, so levels and totals may come before the answer.
+    let (_, error) = harness.next_state();
+    assert!(error.expect("a message").contains("number 7"));
     harness.quit();
 }
 

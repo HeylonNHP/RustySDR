@@ -739,8 +739,9 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
 
 **Engine as built**, choices made without asking:
 
-- A channel is received as wide as asked, or as much of it as the capture holds with the filter's
-  skirts (192 kHz at 0.25 MS/s). The same rule places the station.
+- A channel is received as wide as asked, up to four fifths of the sample rate. Where the filter
+  has less room to fall off than usual, it falls off more steeply: wide FM at 0.25 MS/s keeps its
+  200 kHz (changed after the user asked why it was 192 kHz). The station then sits on the center.
 - A wide channel at a rate below two and a half of its width is no longer refused, at any rate.
 - Samples are handed over about 16 ms at a time at low rates; a full block at 0.25 MS/s would hold
   131 ms, longer than the audio is queued ahead.
@@ -767,7 +768,7 @@ Asked for by the user: control of the RTL-SDR's bandwidth. The radio had been at
 - Both are saved when the engine reports them changed, so a refused rate is not saved.
 - The waterfall and averaged spectrum start afresh when the sample rate changes.
 - The lost-samples note is in red in the line under the top bar.
-- At 0.25 MS/s wide FM, the marker is drawn 200 kHz wide although 192 kHz is decoded.
 
-Not yet tried on the radio.
+Tried by the user at 0.25 MS/s with wide FM, before the change to 200 kHz: "It sounds perfectly
+fine." The rest is not yet reported.
 

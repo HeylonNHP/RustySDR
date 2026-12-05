@@ -117,8 +117,8 @@ mod tests {
         assert_eq!(offset(filtered(350_000)), 75_000);
         assert_eq!(offset(filtered(100_000)), 0);
         let low = SampleRate::from_hz(250_000).expect("rate");
-        // 40% of the rate less half of what is left of the channel.
-        assert_eq!(offset(low.into()), 3_847);
+        // The channel fills the usable band, so the station sits on the centre.
+        assert_eq!(offset(low.into()), 0);
     }
 
     fn f(hz: u64) -> Frequency {

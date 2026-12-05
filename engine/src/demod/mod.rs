@@ -58,11 +58,12 @@ pub struct Rates {
     pub decimation: u32,
 }
 
-/// The channel width actually received at a sample rate: the one asked for, or as much of it as
-/// the captured band holds with the channel filter's skirts. Only a very low rate narrows it.
+/// The channel width actually received at a sample rate: the one asked for, up to four fifths
+/// of the rate, which leaves the channel filter room to fall off. Where there is less room than
+/// it likes, the filter falls off more steeply; the channel is not narrowed for it.
 pub fn usable_width_hz(rate_hz: u32, width_hz: u32) -> u32 {
-    let most = f64::from(rate_hz) / (1.0 + 2.0 * fm::CHANNEL_TRANSITION);
-    width_hz.min(most as u32)
+    let most = u64::from(rate_hz) * 4 / 5;
+    width_hz.min(u32::try_from(most).unwrap_or(u32::MAX))
 }
 
 /// Pick the intermediate rate for a channel.
@@ -171,7 +172,8 @@ mod tests {
         // Wide FM at a rate with no room to spare is attempted without reducing the rate.
         let low = plan_rates(rate(250_000), ChannelWidth::WIDE_200_KHZ).expect("attempted");
         assert_eq!((low.intermediate_hz, low.decimation), (250_000, 1));
-        assert_eq!(usable_width_hz(250_000, 200_000), 192_307);
+        assert_eq!(usable_width_hz(250_000, 200_000), 200_000);
+        assert_eq!(usable_width_hz(250_000, 500_000), 200_000);
         assert_eq!(usable_width_hz(1_024_000, 200_000), 200_000);
 
         let error = plan_rates(rate(40_000), ChannelWidth::WIDE_200_KHZ).expect_err("too low");

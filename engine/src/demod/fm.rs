@@ -24,7 +24,7 @@ const NARROW_STOP_RATIO: f64 = 1.3;
 /// The channel filter's transition band, as a fraction of the channel width. Narrower costs more
 /// taps but rejects a neighbouring channel better: at 0.25 a 12.5 kHz receiver was captured by a
 /// neighbour 20 dB stronger, at 0.15 it holds to about 26 dB (25 kHz holds to about 36 dB).
-pub(super) const CHANNEL_TRANSITION: f64 = 0.15;
+const CHANNEL_TRANSITION: f64 = 0.15;
 
 /// Recovers audio from one FM channel in a stream of complex samples.
 ///
@@ -98,8 +98,9 @@ impl FmDemodulator {
             );
             Decimator::new(taps, rates.decimation as usize)
         });
-        // The channel filter passes the whole channel and is down 60 dB a quarter-width beyond it.
-        let transition = width_hz * CHANNEL_TRANSITION;
+        // The channel filter passes the whole channel and is down 60 dB a little beyond it:
+        // sooner still if the intermediate rate ends first.
+        let transition = (width_hz * CHANNEL_TRANSITION).min((intermediate_hz - width_hz) / 2.0);
         let channel = OverlapAdd::new(&lowpass(
             width_hz / 2.0 + transition / 2.0,
             transition,

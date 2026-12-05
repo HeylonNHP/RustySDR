@@ -709,7 +709,7 @@ mod tests {
         assert_eq!(tunes_at(150.0, 600.0), None, "over the panel");
         assert_eq!(tunes_at(700.0, 600.0), Some(false), "over the pictures");
 
-        the_panel_hides_resizes_and_swaps_sides(&window, &tunes_at);
+        the_panel_hides_resizes_and_swaps_sides(&window, &tunes_at, &used);
         the_pictures_follow_the_window_and_a_click_tunes(&window, &adapter);
         typing_is_only_overwritten_by_news(&window);
         a_slider_is_not_pulled_back_by_an_old_state(&window);
@@ -720,6 +720,7 @@ mod tests {
     fn the_panel_hides_resizes_and_swaps_sides(
         window: &MainWindow,
         tunes_at: &dyn Fn(f32, f32) -> Option<bool>,
+        used: &Used,
     ) {
         // Callbacks from the keyboard test would put things back.
         window.on_layout_changed(|_| {});
@@ -801,6 +802,7 @@ mod tests {
         window.set_volume(65.0);
         window.set_muted(true);
         settle();
+        let used_before = used.times.get();
         window.set_panel_shown(false);
         settle();
         window.set_panel_shown(true);
@@ -808,6 +810,15 @@ mod tests {
         settle();
         window.set_radio_open(true);
         settle();
+        for open in [false, true] {
+            window.set_receiver_open(open);
+            window.set_audio_open(open);
+            window.set_display_open(open);
+            window.set_panel_right(!open);
+            settle();
+        }
+        // None of it counts as the user changing a setting, so nothing is sent to the radio.
+        assert_eq!(used.times.get(), used_before);
         assert_eq!(window.get_selected_device(), 1);
         assert_eq!(window.get_mode_index(), 1);
         assert_eq!(window.get_width_text(), "15");

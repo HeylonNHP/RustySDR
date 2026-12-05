@@ -94,7 +94,8 @@ measurements.
   a live change must restart it too.
 - Save the side panel's layout too (answer CA): width, side, hidden and folded sections.
   `MainWindow` has a property for each and calls `layout-changed` when the user changes one.
-  New config keys need adding to `settings`.
+  New config keys need adding to `settings`. Dragging the edge reports `width` on every pointer
+  move: save on release, or hold writes back as the gain slider's are. Never one write a move.
 - Check how the window (preferred 1100 by 700) opens on the 2010 laptop's screen (step 8).
 - Drawing the pictures costs more the larger the window (5.3 ms a frame maximised at 1920 wide on
   a fast machine). If step 8 finds it too slow, scroll the old pixels and colour only the new row,

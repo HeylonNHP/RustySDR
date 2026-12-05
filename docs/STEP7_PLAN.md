@@ -15,33 +15,10 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | Part | State |
 |---|---|
 | 7a window, device picker, Start/Stop, errors | Built. Tried by the user: "looks and runs fine". |
-| 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. **Not yet tried by the user.** |
-| 7c mode, gain, volume, squelch | Not started |
+| 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
+| 7c mode, gain, volume, squelch | Being built; its questions are answered (BI to BN) |
 | 7d spectrum and waterfall | Not started |
 | 7e settings panel | Not started |
-
-## First: get the user's result for 7b
-
-Decision BA: stop after each part for the user to try it. Do not start 7c before asking how 7b went.
-
-```bash
-cargo run --release -- --tune 102.3
-```
-
-Checks:
-
-- Click into a box with the mouse, type a frequency, press Enter. The old value should not flash.
-- Scroll over a box: scrolling away from you should go up.
-- Step past the edge of the captured band: Center should jump. Move Center far: Station follows.
-- Stop, retune, Start: it starts where it was left.
-- While playing, enter `2000`. What do the window and the terminal say? It is unknown whether the
-  RTL-SDR refuses an out-of-range frequency or only prints `PLL not locked` and carries on.
-- Use only the keyboard, including the step list.
-
-**Ask (DC spike):** with the centre staying put, tuning near it puts the receiver's spike inside
-the station (starting at 102.3 MHz the centre is 102.044, so 102.1 and 102.0 are affected).
-`dc_block = true` under `[device]` in `config.toml` removes it. Keep it so (suggested), or make the
-centre jump whenever the spike would fall inside the channel (a change to `engine/src/tuning.rs`)?
 
 ## How the pieces fit
 
@@ -116,16 +93,7 @@ Details that are easy to miss:
   louder than `--listen`'s 0.3.
 - The step list already follows the mode (100 kHz wide, 12.5 kHz narrow) until the user picks one.
 
-### Ask before 7c (suggested answer first)
-
-1. Gain before the first Start, when the steps are unknown: greyed out (suggested), or remember the
-   last radio's steps?
-2. Starting gain: tuner automatic as now (suggested), or the config's `device_gain_dB` (20.0, not
-   used by anything today)? Note the user's clean results were at a fixed 49.6.
-3. Starting volume: the config's 0.8 as now, or lower it to 0.3 (suggested)?
-4. A "remove DC spike" checkbox in the window: add it (suggested), or config only?
-5. Channel width control: a list of 12.5 and 25 kHz plus a typed value for narrow, fixed 200 kHz
-   for wide (suggested)?
+The questions for this part are answered: BI to BN in `DSP_ARCH_DECISIONS.md`.
 
 ## 7d: spectrum and waterfall
 
@@ -210,7 +178,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BI onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BO onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

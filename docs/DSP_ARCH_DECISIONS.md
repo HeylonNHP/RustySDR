@@ -456,8 +456,19 @@ Code: `engine/src/tuning.rs` (the rules), `Session::retune`, `engine/src/control
 | Boxes | MHz with three to six decimals; a decimal comma is accepted; leaving a box without Enter puts the real value back. | |
 | Step choice | Follows the mode until the user picks one, then stays. Not saved. | |
 
-**Not yet checked:** a person tuning with a radio. How far out of range the RTL-SDR accepts a
-frequency before refusing (it may report "PLL not locked" and carry on).
+**Tried** by the user (2026-12-05): "It works fine". **Not yet checked:** how far out of range the
+RTL-SDR accepts a frequency before refusing (it may report "PLL not locked" and carry on).
+
+## Step 7c decisions (2026-12-05)
+
+| | Question | Answer |
+|---|---|---|
+| BI | The station can sit on the receiver's DC spike when tuned by hand. Move the centre then? | No. The centre stays as built (BE); `dc_block` removes the spike. |
+| BJ | The gain slider before the first Start, when the radio's steps are unknown? | Greyed out. |
+| BK | Starting gain? | The tuner's automatic gain, as before. |
+| BL | Starting volume? | The config's `default_volume` (0.8), as before. |
+| BM | A "remove DC spike" control in the window? | Yes, a checkbox. |
+| BN | The channel width control? | Narrow FM: 12.5 or 25 kHz, or typed. Wide FM: fixed at 200 kHz. |
 
 ## Front-end corrections (2026-12-02)
 

@@ -490,7 +490,7 @@ pub(crate) mod tests {
         assert_eq!(model.click(0.5), to(94_700_000));
         // A quarter across 2.048 MHz is 512 kHz below the middle: 94.232.
         assert_eq!(model.click(0.25), to(94_200_000));
-        model.choose_step(0);
+        model.choose_step(3); // 1 kHz
         assert_eq!(model.click(0.25), to(94_232_000));
         // Off either end counts as the end.
         assert_eq!(model.click(-3.0), to(93_720_000));

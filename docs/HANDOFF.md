@@ -25,7 +25,7 @@ user, and the detail for the parts that are left.
 | Crate | Has |
 |---|---|
 | `messages` | Checked value types, commands, events, state snapshot |
-| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM demodulator and its worker thread. `frontend.rs`: the switchable DC blocker. `delay.rs`: the optional paced delay ahead of the fan-out. `audio/`, `spectrum/`, `runner.rs` (the receive chain), `tuning.rs`, `controller.rs` (carries out the window's commands) |
+| `engine` | `device/`: the `Radio` and `SampleStream` traits; synthetic, file and RTL-SDR sources. `fanout/`: one ring per consumer of the sample stream. `dsp/`: the signal blocks. `demod/`: the FM, AM and SSB demodulators and their worker thread. `frontend.rs`: the switchable DC blocker. `delay.rs`: the optional paced delay ahead of the fan-out. `audio/`, `spectrum/`, `runner.rs` (the receive chain), `tuning.rs`, `controller.rs` (carries out the window's commands) |
 | `settings` | Config loading, saving, migration (used by the program only) |
 | `ui` | The window: `app.slint`, its view model, and the link to the message channels |
 | root (`src/logging.rs`) | The NDJSON file, quiet terminal and the verbosity toggle; see [LOGGING_PLAN.md](LOGGING_PLAN.md) "As built" |
@@ -139,6 +139,11 @@ Step 9, "Colour only new rows" (a checkbox under Display), is built and waits to
 A delay of up to 2 s ("Delay", in the radio controls) was added at the user's request and waits
 to be tried; no radio was connected when it was built. The user wants to connect to `rtl_tcp`
 servers later, which is what the delay is for. That is not started or planned in detail.
+
+AM, SSB (USB and LSB) and a tone control for each mode were added on 2026-12-06 at the user's
+request (answers CY to DD) and wait to be tried; they are tested on made-up signals only. HF with
+the Blog V4 dongle is deferred; what was found about it is at the end of
+[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md).
 
 ## Also outstanding
 

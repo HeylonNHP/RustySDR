@@ -11,8 +11,8 @@ GLES 2.0/3.0, Vulkan 1.2 on Pi 5).
 
 ## Status
 
-Early development. A first version receives wide and narrow FM from an RTL-SDR, with a window
-showing the spectrum and waterfall. It has been tried on one Linux development PC; Windows, the
+Early development. A first version receives wide and narrow FM, AM and SSB from an RTL-SDR, with a
+window showing the spectrum and waterfall (AM and SSB are not yet tried on a radio). It has been tried on one Linux development PC; Windows, the
 Raspberry Pi and the 2010 laptop are not yet confirmed. [`HANDOFF.md`](./docs/HANDOFF.md) says
 where the work is up to.
 
@@ -101,7 +101,8 @@ It waits for Start, and opens as it was left; `--tune MHZ` starts on another sta
 - **Tune** by typing a frequency, with Up, Down or the scroll wheel over a frequency box, or by
   clicking on the spectrum or waterfall.
 - **The side panel** sets the radio (sample rate, tuner filter, an optional delay, gain, DC spike removal), the
-  receiver (wide or narrow FM, de-emphasis, channel width, squelch), the volume, the display and
+  receiver (wide FM, narrow FM, AM, USB or LSB; channel width, tone control, AM detector, SSB
+  levelling, de-emphasis, squelch), the volume, the display and
   verbose logging.
 - A red note under the top bar says when samples are being lost.
 

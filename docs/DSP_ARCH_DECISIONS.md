@@ -928,3 +928,113 @@ Tried with the synthetic radio only (no radio was connected), release build, 2.4
 spectrum on, 20 s each with none, 0.1 s and 2 s: first sound after the delay, nothing lost, no
 refills, no audio dropped. Riding out real gaps cannot be shown until there is a source that has
 them, such as `rtl_tcp`.
+
+## AM, SSB and tone decisions (2026-12-06)
+
+The user asked for AM and SSB in the same list as the two FM modes, "high quality demodulation",
+and a tone control with a checkbox, its setting kept for each mode. Open-source receivers and the
+literature were surveyed first; no code was copied from them.
+
+| | Question | Answer |
+|---|---|---|
+| CY | What will be listened to? | AM broadcast, shortwave and ham HF, airband, VHF/UHF SSB. Mostly airband. HF with the Blog V4 dongle is deferred. |
+| CZ | What kind of tone control? | One dial, cut or boost. |
+| DA | Where does it go? | In the receiver controls (the user wrote "radio section"; the mode list is in Receiver). |
+| DB | Which AM detector? | Both envelope and synchronous, with a switch. |
+| DC | The AM width to start with? | 10 kHz. |
+| DD | How is SSB's level held? | A list: Fast, Medium, Slow. |
+
+## One receive chain, and the limit after the volume (2026-12-06)
+
+- `engine/src/demod/chain.rs` is the chain for every mode; each mode's detector is its own file.
+- The audio output now limits after the volume, not before, so that turning the volume down
+  also brings back audio that peaks above full scale.
+
+## AM as built (2026-12-06)
+
+- Modes list: AM. "AM detector": Envelope, Synchronous, Sync upper side, Sync lower side.
+  The synchronous ones show whether they are locked, and how far off the carrier is, after the
+  signal level.
+- Widths 6, 8, 10, 12, 16 and 20 kHz, or typed; remembered. The audio reaches half the width.
+- Saved as `[session] am_width_hz` and `am_detector`.
+
+Choices made without asking:
+
+- The level is set by the carrier: it is averaged over 100 ms, and picked up in 10 ms when a
+  transmission starts. Full modulation comes out at half of full scale. A 20 Hz high-pass
+  removes the carrier itself.
+- Synchronous detection follows a carrier up to 2 kHz off; a large error can take seconds to
+  pull in. Unlocked, it falls back to envelope detection over 10 ms.
+- Sync on one side: that side from the carrier to half the width, with a 300 Hz transition.
+- The channel filter falls off over 15% of the width, as in FM.
+- No filter handles more than 30 ms at once (this also affects very narrow typed FM widths).
+- Default step 25 kHz (there is no 8.33 kHz step). Typed widths from 3 kHz.
+- De-emphasis does not apply to AM and is greyed out.
+- No noise blanker, notch filter or frequency correction.
+- If the typed centre equals the station, the capture's DC spike removal takes the carrier away.
+- `--listen --mode am` was added; the synthetic station is FM only.
+
+## Tone control as built (2026-12-06)
+
+- A "Tone control" checkbox and a slider, -12 to +12 dB in 1 dB steps, labelled with the amount.
+- One setting for each mode, saved as `[session] tone_fm_w`, `tone_fm_n`, `tone_am`,
+  `tone_usb` and `tone_lsb`.
+- A high shelf (`engine/src/dsp/tone.rs`), the last stage of the chain. Unticked, the audio is
+  bit for bit what it was without the control.
+- It cannot bring back what a narrow channel filter has removed: for brighter AM, widen the
+  channel as well.
+
+Choices made without asking:
+
+- Half way up at 2.5 kHz in wide FM and AM, and 1.5 kHz in narrow FM and SSB; a gentle slope
+  (shelf slope 0.5).
+- Unticked and at 0 dB to start with; the slider is greyed out while unticked.
+- Moves of the slider are eased over 20 ms and the checkbox cross-fades over 10 ms.
+- It comes after the squelch, and before the volume.
+- A boost can push loud audio into the limit; turning the volume down cures it.
+
+## SSB as built (2026-12-06)
+
+- Modes list: USB and LSB. The station frequency is the dial frequency (where the carrier
+  would be). "SSB levelling": Fast, Medium, Slow.
+- Widths 1.8, 2.4, 2.7 (default), 3.3 and 4 kHz, or typed from 1 to 10 kHz. The width is the
+  audio's, from 150 Hz up. USB and LSB share it. Saved as `ssb_width_hz` and `ssb_agc`.
+- The receiver tunes to the middle of the sideband, filters it (300 Hz transition, 80 dB) and
+  moves it back (`engine/src/demod/ssb.rs`). A test requires 60 dB rejection of the other
+  sideband from 300 Hz out.
+- The automatic gain sees 8 ms ahead, comes down in 2 ms, and recovers in 50 ms (Fast), 250 ms
+  (Medium) or 500 ms after waiting 1 s (Slow). It amplifies up to 80 dB.
+
+Choices made without asking:
+
+- Medium to start with. The strongest audio is held at half of full scale.
+- New steps of 10, 100 and 500 Hz; SSB's default step is 100 Hz. There is no fine-tune
+  (clarifier) control beyond the steps.
+- The spectrum marker covers the side of the dial frequency that is received.
+- Within 150 Hz of the dial on the other side, signals are only partly removed.
+- With no signal, the gain raises the band's noise to full level. The squelch is the remedy.
+- Changing the levelling speed rebuilds the demodulator, with a short gap.
+- Where the centre goes, and the check that the channel fits the captured band, treat the
+  channel as the width centred on the dial. SSB reaches a few kHz further on one side, into
+  the unused tenth at the band's edge.
+- `--listen --mode usb` and `lsb` were added.
+
+AM, SSB and the tone control are tested on made-up signals only. None had been tried on a real
+radio when this was written.
+
+## HF with the current dongles (researched 2026-12-06, deferred)
+
+Nothing here was built or tried on a radio; it is from documentation and source.
+
+- **RTL-SDR Blog V4:** needs osmocom `librtlsdr` 2.0.0 or later (the V4 Lite 2.0.3), or the
+  `rtlsdrblog` fork. Setting a centre below 28.8 MHz switches its upconverter in by itself, so
+  the real frequency is passed and direct sampling must not be used. The vendor's lower limit is
+  500 kHz; exactly 28.8 MHz is to be avoided. The app has no lower limit of its own, so typing a
+  medium-wave frequency may simply work.
+- Library versions: Arch 2.0.3; Ubuntu 24.04 2.0.1; Debian trixie and Raspberry Pi OS trixie
+  2.0.2; Debian and Raspberry Pi OS bookworm 0.6.0, which does not support the V4.
+- **Nooelec NESDR SMArt v5:** below 24 MHz needs `rtlsdr_set_direct_sampling(2)` (the Q branch)
+  and 0 otherwise, with gain and filter applied again on leaving. Tuner gain and filter do
+  nothing in direct sampling. Signals alias about 14.4 MHz.
+- In the `rtlsdrblog` fork, `rtlsdr_set_offset_tuning` on these tuners switches the bias tee:
+  never call it.

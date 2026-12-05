@@ -282,7 +282,8 @@ zoom_model = "dynamic_fft"
 # Demod / audio — defaults (config = user prefs; what was left is in [session])
 # ---------------------------------------------------------------------------
 [demod]
-# Default demod mode when a new VFO/preset is opened (built-in default).
+# Default demod mode when a new VFO/preset is opened (built-in default):
+# fm_w | fm_n | am | usb | lsb.
 default_mode = "fm_w"
 
 # Default channel width (Hz). Wideband FM uses about 200_000; narrowband FM uses
@@ -361,7 +362,7 @@ folded_sections = []     # any of "radio", "receiver", "audio", "display", "diag
 # [session]
 # frequency_hz = 101500000
 # center_hz = 101244000
-# mode = "fm_w"            # fm_w | fm_n
+# mode = "fm_w"            # fm_w | fm_n | am | usb | lsb
 # narrow_width_hz = 12500
 # am_width_hz = 10000
 # am_detector = "envelope"   # envelope | sync | sync_upper | sync_lower

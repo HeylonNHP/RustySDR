@@ -14,7 +14,7 @@ Gain slider, tuner AGC and RTL AGC checkboxes. Volume and mute on the system def
 A settings panel for the frame rate, saved to the config. Keyboard navigation like an ordinary
 desktop form.
 
-**Not in the MVP** (squelch has since been added; see answer BC in the decision record): PPM correction, stereo, RDS, recording, IQ correction,
+**Not in the MVP** (squelch has since been added, answer BC in the decision record; AM, SSB and a tone control too, answers CY to DD): PPM correction, stereo, RDS, recording, IQ correction,
 audio output picker, multiple VFOs, the demodulation thread setting, bias tee.
 
 ## Before step 1

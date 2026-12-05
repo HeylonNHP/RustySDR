@@ -1,6 +1,6 @@
 # Where we are up to
 
-Written 2026-12-01, updated 2026-12-04, for picking the work up on another PC. [MVP_PLAN.md](MVP_PLAN.md) has the full
+Written 2026-12-01, updated 2026-12-05, for picking the work up on another PC. [MVP_PLAN.md](MVP_PLAN.md) has the full
 detail of each step; this file says what is done, what is next and what to set up. Update it, or
 delete it, as the work moves on.
 
@@ -18,7 +18,9 @@ user, and the detail for the parts that are left.
   down to spotty reception there (not confirmed). Not yet checked: automatic gain against fixed
   gain, squelch levels, long runs, Windows and the Pi.
 - The program loads the config, logs a startup line and can check a radio. The window (steps 7a to 7e) controls the
-  receiver, shows the spectrum and waterfall, and remembers its layout and display settings.
+  receiver (including the sample rate and tuner filter), shows the spectrum and waterfall, and
+  opens as it was left. The user on 2026-12-05: "I'm satisfied so far." What has not been reported
+  back is listed at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
 
 | Crate | Has |
 |---|---|
@@ -73,7 +75,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 | Step | Build | Done when | Radio |
 |---|---|---|---|
-| 7. GUI | 7a to 7e built, and sample rate and tuner filter controls, saving of what was tuned; not all tried yet | Everything works by keyboard; changes are heard | Yes |
+| 7. GUI | 7a to 7e built, and sample rate and tuner filter controls, saving of what was tuned; some checks not yet reported | Everything works by keyboard; changes are heard | Yes |
 | 8. Target hardware | Release builds on this PC, a Raspberry Pi 4 and a 2010 Core i laptop | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
@@ -116,7 +118,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 - Step past the edge of the captured band and watch the Center box jump; move the Center far
   and watch the station follow.
 
-### Trying steps 7d and 7e
+### Trying step 7d and later
 
 The list is at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
 
@@ -126,11 +128,12 @@ The list is at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
 ## Also outstanding
 
 **Config fixes** ([CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30),
-phases 2 to 4). None is urgent until presets or settings saving are used.
+phases 2 to 4). The window now saves settings, so the third matters more than it did.
 
 - A preset named `../config` would overwrite or delete `config.toml`.
 - A file with no `[meta]` section is treated as the current version.
-- One invalid value stops the whole config loading; there are no range checks.
+- One invalid value stops the whole config loading, except in `[session]`; there are few range
+  checks.
 - `save_config` rewrites the whole file, dropping comments. It is only used to create or reset the
   config; settings changed in the window are written one by one without disturbing the rest.
 

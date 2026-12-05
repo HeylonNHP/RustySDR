@@ -14,7 +14,8 @@ RustIQ, gui_sdr_gps_sim, nrsc5‑studio, sdrtop). **Architecture decided** — s
 crate workspace (RustIQ‑style engine/UI/messages split), CPU DSP with `realfft`/`rustfft` + `rubato`
 for SRC, `cpal` + `ringbuf` for audio, `tracing`‑structured logging with a typed message channel
 between engine and GUI. **Being implemented in stages** — the workspace, the config layer, the
-protocol types and the signal sources exist; the DSP pipeline, audio output and GUI do not yet.
+protocol types, signal sources, FM demodulation, audio output, spectrum and a first window exist;
+see [HANDOFF.md](HANDOFF.md).
 The primary driver is the same as
 every other plan doc here: the app must be LLM‑debuggable, portable across the project's target
 hardware (2010 first-generation Core i and newer, Raspberry Pi 4/5, modern desktop), and efficient on weak silicon.

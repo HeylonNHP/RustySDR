@@ -11,8 +11,10 @@ GLES 2.0/3.0, Vulkan 1.2 on Pi 5).
 
 ## Status
 
-Early development. The architecture, GUI framework, logging stack, and audio subsystem are
-designed and documented; implementation is in progress.
+Early development. A first version receives wide and narrow FM from an RTL-SDR, with a window
+showing the spectrum and waterfall. It has been tried on one Linux development PC; Windows, the
+Raspberry Pi and the 2010 laptop are not yet confirmed. [`HANDOFF.md`](./docs/HANDOFF.md) says
+where the work is up to.
 
 | Document | Contents |
 |---|---|
@@ -34,6 +36,10 @@ designed and documented; implementation is in progress.
 
 Settings are read from `config.toml` in the platform's config directory, which is created on first
 run. To use another directory, pass `--config-dir <path>` or set `RUSTYSDR_CONFIG_DIR`.
+
+The window writes what you change back into that file, keeping your comments: the display and
+panel layout, the window size, the sample rate and tuner filter, and, in `[session]`, how the
+receiver was left. Delete `[session]` to go back to the starting values.
 
 ## License
 
@@ -90,9 +96,14 @@ To open the window:
 cargo run --release
 ```
 
-It waits for Start. It opens as it was left; `--tune MHZ` starts on another station instead; tune further in the window by typing,
-Up and Down, or the scroll wheel over a frequency box. The window also sets the mode, channel
-width, de-emphasis, gain, volume and squelch, and shows the spectrum and waterfall; click on either to tune.
+It waits for Start, and opens as it was left; `--tune MHZ` starts on another station instead.
+
+- **Tune** by typing a frequency, with Up, Down or the scroll wheel over a frequency box, or by
+  clicking on the spectrum or waterfall.
+- **The side panel** sets the radio (sample rate, tuner filter, gain, DC spike removal), the
+  receiver (wide or narrow FM, de-emphasis, channel width, squelch), the volume, the display and
+  verbose logging.
+- A red note under the top bar says when samples are being lost.
 
 To check that your radio delivers samples:
 

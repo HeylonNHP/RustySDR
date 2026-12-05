@@ -103,7 +103,7 @@ and CI checks it.
 has the domain and protocol types, and the binary parses `--config-dir`, loads the config and logs
 startup. `engine` has the signal sources (`engine/src/device/`: synthetic, file and RTL-SDR),
 `--probe-radio <seconds>` checks a real radio, and `engine/src/fanout/` fans the sample stream out to
-one ring per consumer. `engine/src/dsp/` has the signal blocks (mixer, decimating FIR, overlap-add FIR with `rustfft`, resampler, DC blocker, de-emphasis), `engine/src/demod/` the FM demodulator and its worker thread, and `engine/src/frontend.rs` the switchable DC blocker. `engine/src/audio/` plays the audio through `cpal`, `engine/src/runner.rs` runs the whole receive chain, and `--listen <MHz>` plays a station from the command line. Audio resampling uses our own polyphase resampler, not `rubato`. `engine/src/spectrum/` makes spectrum frames on their own worker (`--listen --spectrum` draws them). `engine/src/controller.rs` carries out the interface's commands, and `ui` has a first window (steps 7a to 7e: device picker, Start/Stop, errors, tuning, mode, gain, volume, squelch, spectrum and waterfall, sample rate and tuner filter, and a side panel). Display settings, panel layout and window size are saved by a thread in the binary (`src/saver.rs`) through `settings::store`.
+one ring per consumer. `engine/src/dsp/` has the signal blocks (mixer, decimating FIR, overlap-add FIR with `rustfft`, resampler, DC blocker, de-emphasis), `engine/src/demod/` the FM demodulator and its worker thread, and `engine/src/frontend.rs` the switchable DC blocker. `engine/src/audio/` plays the audio through `cpal`, `engine/src/runner.rs` runs the whole receive chain, and `--listen <MHz>` plays a station from the command line. Audio resampling uses our own polyphase resampler, not `rubato`. `engine/src/spectrum/` makes spectrum frames on their own worker (`--listen --spectrum` draws them). `engine/src/controller.rs` carries out the interface's commands, and `ui` has a first window (steps 7a to 7e: device picker, Start/Stop, errors, tuning, mode, gain, volume, squelch, spectrum and waterfall, sample rate and tuner filter, and a side panel). Display settings, panel layout, window size, sample rate, tuner filter and how the receiver was left (`[session]`) are saved by a thread in the binary (`src/saver.rs`) through `settings::store`.
 See `docs/MVP_PLAN.md` for the build order.
 Grow incrementally; don't rip out working code without reason.
 
@@ -1332,10 +1332,10 @@ config directory is OS-conformant by default — Linux `~/.config/RustySDR/` (XD
 `--config-dir <path>` or `RUSTYSDR_CONFIG_DIR` for a portable directory. The code lives in the
 `settings` crate, which only the binary depends on; `engine` and `ui` never touch files.
 
-What is still open is the finer persistence work: saving without damaging the file (edit the one
-key with `toml_edit` rather than rewriting the file, keeping comments and unknown keys), range
-checks, and one invalid value costing only its own field. Those are listed under "Also
-outstanding" in `docs/HANDOFF.md`.
+Single settings are saved without disturbing the rest of the file (`settings::store` edits them
+with `toml_edit`, keeping comments and unknown keys), and a `[session]` value of the wrong type
+costs only itself. What is still open is range checks and the same tolerance for the rest of the
+file; those are listed under "Also outstanding" in `docs/HANDOFF.md`.
 
 ### 13.10 Remote/web deployment
 

@@ -794,3 +794,4 @@ overturns part of decision 7 in
 - A saved value that is missing, of the wrong type or out of range is ignored on its own.
 - A saved mute is kept: the program then opens silent.
 
+After this was built the user said: "I'm satisfied so far."

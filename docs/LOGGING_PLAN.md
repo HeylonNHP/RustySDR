@@ -60,7 +60,7 @@ field names, and a documented schema is the design target.
 
 ---
 
-## 2. Chosen crate stack (`tracing` and `tracing-subscriber` are in `Cargo.toml`; the rest is not yet)
+## 2. Chosen crate stack (what is in use is listed under "As built" at the end)
 
 | Concern | Crate | Why |
 |---|---|---|
@@ -278,7 +278,7 @@ entirely on low-end hardware):
 
 (Actually set the feature on the `tracing` dependency: `tracing = { version = "0.1", default-features = false, features = ["std", "release_max_level_info"] }`.)
 
-### Subscriber initialization (intended — not yet in code)
+### Subscriber initialization (the original sketch; the code is `src/logging.rs`)
 
 ```rust
 use tracing_subscriber::{filter, fmt, prelude::*, reload, util::SubscriberInitExt};

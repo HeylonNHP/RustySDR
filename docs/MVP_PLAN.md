@@ -102,7 +102,7 @@ nonzero VFO offset. Radio: no.
 
 ### 5. Audio output
 
-*Built 2026-12-03, not yet tried on a real station.* See [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 5 as built".
+*Built 2026-12-03, and played on real stations the same day.* See [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), "Step 5 as built".
 
 - Resample with `rubato`, then a ring into a `cpal` callback that only copies.
 - Volume and mute; default output device; silence and an underrun count when the ring is empty.
@@ -132,6 +132,8 @@ Software renderer first; GPU rendering is left for later.
 - A side panel for the controls, beside the pictures (answers BX to CA). *Built 2026-12-05.*
 - 7e. Settings panel with the frame rate. *Built 2026-12-05: in the side panel, with the display
   settings, panel layout and window size saved too, and the verbose logging switch.*
+- Beyond the MVP, asked for by the user and built 2026-12-05: sample rate and tuner filter controls
+  (answers CF to CK), and saving how the receiver was left (CL and CM).
 
 **Save the frame rate without damaging the file.** The current `save_config` rewrites all of
 `config.toml` and drops its comments. Edit the one key in place with `toml_edit` instead.

@@ -392,6 +392,9 @@ confirmed from source.
 
 **Found:** 2026-12-01. **Blocks:** the `Radio` trait's shape, before a second backend exists.
 
+*Since 2026-12-05 the trait also reports the tuner filter's widths (R820T and R828D only) and sets
+one, and the program offers a fixed list of sample rates. The rest of this section stands.*
+
 `engine/src/device/mod.rs` — the `Radio` trait exposes `gains()` and setters, and nothing else. The
 RTL-SDR backend (`engine/src/device/rtlsdr.rs`) reports a device count and the USB strings, and
 nothing more: no tuner type, no frequency range, no set of valid sample rates.

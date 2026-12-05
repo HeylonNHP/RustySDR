@@ -275,7 +275,7 @@ range_db = 60.0
 zoom_model = "dynamic_fft"
 
 # ---------------------------------------------------------------------------
-# Demod / audio — defaults (config = user prefs; live state is ephemeral)
+# Demod / audio — defaults (config = user prefs; what was left is in [session])
 # ---------------------------------------------------------------------------
 [demod]
 # Default demod mode when a new VFO/preset is opened (built-in default).
@@ -380,6 +380,8 @@ port = 7356
 # Remote control changes (frequency, demod, squelch, gain) update RUNTIME state
 # only. They do NOT write to config.toml. To persist, use an explicit
 # "save current state as config/preset" operation.
+# (Not built. The window saves [session] from what the receiver reports, so remote
+# control would have to be kept out of that.)
 
 # ---------------------------------------------------------------------------
 # System-wide config (optional, layered below user config)
@@ -474,7 +476,8 @@ Each keeps the build and tests passing.
    migration, and a first run that writes the commented example. Window geometry checking moves to
    `ui`. *The store is built (`settings/src/store.rs`): it edits only the values named and replaces
    the file in one step. Document migration, the commented first-run file and moving the geometry
-   check are not done.*
+   check are not done.* *Since then the store also writes the sample rate, tuner filter and
+   `[session]`.*
 
 ### Alternatives not chosen
 

@@ -17,16 +17,17 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | 7a window, device picker, Start/Stop, errors | Built. Tried by the user: "looks and runs fine". |
 | 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
 | 7c mode, gain, volume, squelch | Built and tried. The gain slider was fixed (BO) and now works well. |
-| 7d spectrum and waterfall | Built and tried. Full-resolution drawing and click-to-tune added (BU to BW); **those are not yet tried.** |
-| Side panel (BX to CA) | Built. **Not yet tried by the user.** |
-| 7e frame rate, saved settings, verbose logging (CB to CE) | Built. **Not yet tried by the user.** |
+| 7d spectrum and waterfall, with full resolution and click-to-tune (BU to BW) | Built and tried. |
+| Side panel (BX to CA) | Built and in use. |
+| 7e frame rate, saved settings, verbose logging (CB to CE) | Built. The user: "The saved settings return." |
+| Sample rate and tuner filter (CF to CK), asked for after 7e | Built. Wide FM at 0.25 MS/s tried: "Yep still sounds good." |
+| Saving what was tuned (CL and CM) | Built. |
 
-Added after 7e at the user's request: sample rate and tuner filter controls (answers CF to CK).
-**Not yet tried by the user.** Then saving what was tuned (answers CL and CM), also not yet tried.
+On 2026-12-05, after the last of these, the user said: "I'm satisfied so far."
 
-## First: get the user's result for 7e
+## Not yet reported back
 
-Decision BA: stop after each part for the user to try it.
+None of these blocks other work; ask when it is convenient.
 
 ```bash
 cargo run --release
@@ -34,12 +35,12 @@ cargo run --release
 
 It opens as it was left. Add `-- --tune 102.3` only to start somewhere else.
 
-- Change the frame rate, colors, range and panel layout, resize the window, close and reopen it:
-  does it come back the same? Try it maximized too.
-- Look at `config.toml`: are its comments still there?
-- Turn on verbose logging, then check the log file in `<config dir>/logs/`.
-- Still wanted from 7d: processor use in `top`, small and maximized, for the "Measured" line of
-  "Step 7d as built".
+- Do 2.56, 2.88 and 3.2 MS/s show the "samples are being lost" note?
+- With the 0.35 MHz tuner filter, is its patch of noise centred on the picture?
+- Does a comment added to `config.toml` survive changing a setting?
+- With verbose logging on, is there a log file in `<config dir>/logs/`?
+- Processor use in `top`, small and maximized, for the "Measured" line of "Step 7d as built".
+- Can everything be done by keyboard alone?
 
 ## How the pieces fit
 

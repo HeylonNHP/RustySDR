@@ -29,7 +29,11 @@ cargo run --release -- --tune 102.3
 ```
 
 - Do stations appear where their frequencies are, with the marker on the tuned one?
-- Retune and move the centre; scroll over the pictures.
+- Retune and move the centre; scroll over the pictures. Old waterfall rows stay where they were
+  (BQ), so after a move they do not match the axis.
+- Is the history long enough? 200 rows at 30 a second is under 7 seconds (`waterfall_history`).
+- Note RustySDR's processor use in `top` while it runs, and the window's size. Put it in the
+  "Measured" line of "Step 7d as built".
 - Turn automatic range off and try both sliders and each colour map.
 - Is it smooth? Does the sound stay clean while it runs?
 
@@ -88,6 +92,10 @@ measurements.
   write to a temporary file and rename it over the old one.
 - **Who saves:** only the binary may use the `settings` crate. Proposed: a method on the
   controller's `Backend` trait, implemented in `src/gui.rs`, so the fake can test it.
+- The window's frame timer is started once, at the config's rate (`run` in `ui/src/window.rs`);
+  a live change must restart it too.
+- The window prefers 740 pixels of height plus its title bar, which will not fit a 768-pixel
+  laptop screen. Check how it opens on the 2010 laptop (step 8).
 - `SpectrumWorker::set_frame_rate` exists; `Session` needs a method that calls it.
   `Command::SetFrameRate` is waiting in the not-available arm. Limit the choices to something
   sensible, such as 5 to 60.

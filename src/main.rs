@@ -2,6 +2,7 @@ mod gui;
 mod listen;
 mod logging;
 mod probe;
+mod saver;
 mod spectrum_view;
 
 use std::path::PathBuf;
@@ -86,7 +87,7 @@ fn run(cli: &Cli, dir: &std::path::Path) -> Result<()> {
     if cli.listen.listen.is_some() {
         listen::run(&cli.listen, &config)?;
     } else if cli.probe_radio.is_none() && !cli.no_window {
-        gui::run(&config, cli.tune)?;
+        gui::run(&config, dir, cli.tune)?;
     }
     Ok(())
 }

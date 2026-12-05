@@ -7,12 +7,13 @@ use std::time::Duration;
 use flume::{Receiver, Sender};
 use messages::{Command, Event, SpectrumFrame};
 use slint::{
-    ComponentHandle, Image, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString, Timer, TimerMode,
-    VecModel,
+    ComponentHandle, Image, LogicalSize, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString,
+    Timer, TimerMode, VecModel,
 };
 use thiserror::Error;
 
 use crate::generated::MainWindow;
+use crate::saved::{Layout, SECTIONS, Saved, WindowWatch};
 use crate::spectrum::{DisplayOptions, MAX_PIXELS, Spectrum};
 use crate::view_model::{Target, ViewModel};
 
@@ -34,9 +35,13 @@ pub fn run(
     events: Receiver<Event>,
     frames: Receiver<SpectrumFrame>,
     display: DisplayOptions,
+    layout: &Layout,
+    save: Sender<Saved>,
 ) -> Result<(), UiError> {
     let window = MainWindow::new()?;
     let link = Link::connect(&window, commands, &display);
+    link.restore(&window, layout, save);
+    let mut watch = WindowWatch::new(layout);
 
     // The pictures have a timer of their own, at the rate frames are made. Only they are
     // redrawn on it.
@@ -65,10 +70,17 @@ pub fn run(
         }
         // A resized window needs new pictures even when no frames are coming.
         link.draw_if_resized();
+        link.note_window(&mut watch);
     });
 
     window.run()?;
     Ok(())
+}
+
+/// The window's size in logical pixels, which is what it is given back as.
+fn logical_size(window: &slint::Window) -> (u32, u32) {
+    let size = window.size().to_logical(window.scale_factor());
+    (size.width.round() as u32, size.height.round() as u32)
 }
 
 fn frame_interval(frames_per_second: u32) -> Duration {
@@ -143,6 +155,8 @@ struct Link {
     spectrum: Rc<RefCell<Spectrum>>,
     /// The size the pictures were last drawn at.
     drawn: Rc<Cell<Pictures>>,
+    /// Where settings to be kept go, once there is somewhere.
+    save: Rc<RefCell<Option<Sender<Saved>>>>,
 }
 
 /// The pictures' size in screen pixels.
@@ -176,6 +190,7 @@ impl Link {
             commands,
             spectrum: Rc::new(RefCell::new(Spectrum::new(display))),
             drawn: Rc::default(),
+            save: Rc::default(),
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
         window.set_color_maps(ModelRc::new(VecModel::from(maps)));
@@ -269,12 +284,101 @@ impl Link {
         link
     }
 
+    /// Open the window as it was left, and from now on say what the user changes.
+    fn restore(&self, window: &MainWindow, layout: &Layout, save: Sender<Saved>) {
+        // Within what the window can be; a config from elsewhere may hold anything.
+        let width = layout.width.clamp(820, 8_192);
+        let height = layout.height.clamp(480, 8_192);
+        window
+            .window()
+            .set_size(LogicalSize::new(width as f32, height as f32));
+        window.window().set_maximized(layout.maximized);
+        window.set_panel_shown(layout.panel_shown);
+        window.set_panel_right(layout.panel_on_right);
+        window.set_panel_width(layout.panel_width.clamp(260, 520) as f32);
+        let open = |name: &str| !layout.folded_sections.iter().any(|folded| folded == name);
+        let [radio, receiver, audio, display] = SECTIONS;
+        window.set_radio_open(open(radio));
+        window.set_receiver_open(open(receiver));
+        window.set_audio_open(open(audio));
+        window.set_display_open(open(display));
+
+        *self.save.borrow_mut() = Some(save);
+        window.on_layout_changed({
+            let link = self.clone();
+            move |what| link.save_layout(&what)
+        });
+    }
+
+    fn save(&self, setting: Saved) {
+        if let Some(save) = self.save.borrow().as_ref()
+            && save.send(setting).is_err()
+        {
+            tracing::warn!(event = "settings_writer_gone", "a setting was not saved");
+        }
+    }
+
+    /// The user changed the panel; `what` is the name `app.slint` gives it.
+    fn save_layout(&self, what: &str) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let setting = match what {
+            "panel" => Saved::PanelShown(window.get_panel_shown()),
+            "side" => Saved::PanelOnRight(window.get_panel_right()),
+            "width" => Saved::PanelWidth(window.get_panel_width().round() as u32),
+            // A section was folded or opened.
+            _ => {
+                let open = [
+                    window.get_radio_open(),
+                    window.get_receiver_open(),
+                    window.get_audio_open(),
+                    window.get_display_open(),
+                ];
+                Saved::FoldedSections(
+                    SECTIONS
+                        .into_iter()
+                        .zip(open)
+                        .filter(|(_, open)| !open)
+                        .map(|(name, _)| name)
+                        .collect(),
+                )
+            },
+        };
+        self.save(setting);
+    }
+
+    fn note_window(&self, watch: &mut WindowWatch) {
+        let Some(window) = self.window.upgrade() else {
+            return;
+        };
+        let window = window.window();
+        if window.is_minimized() || window.is_fullscreen() {
+            return;
+        }
+        for setting in watch.observe(logical_size(window), window.is_maximized()) {
+            self.save(setting);
+        }
+    }
+
+    /// Save the dB scale as it now is. The followed one is not a setting.
+    fn save_levels(&self) {
+        let spectrum = self.spectrum.borrow();
+        if !spectrum.automatic() {
+            let (floor, range) = spectrum.levels();
+            self.save(Saved::FloorDb(floor));
+            self.save(Saved::RangeDb(range));
+        }
+    }
+
     /// The scale and colours of the pictures. These never go to the engine.
     fn connect_display(&self, window: &MainWindow) {
         window.on_auto_range_toggled({
             let link = self.clone();
             move |on| {
                 link.spectrum.borrow_mut().set_automatic(on);
+                link.save(Saved::AutomaticRange(on));
+                link.save_levels();
                 link.show_scale();
                 link.draw();
             }
@@ -283,6 +387,7 @@ impl Link {
             let link = self.clone();
             move |db| {
                 link.spectrum.borrow_mut().set_floor(db);
+                link.save_levels();
                 link.draw();
             }
         });
@@ -290,6 +395,7 @@ impl Link {
             let link = self.clone();
             move |db| {
                 link.spectrum.borrow_mut().set_range(db);
+                link.save_levels();
                 link.draw();
             }
         });
@@ -298,6 +404,10 @@ impl Link {
             move |index| {
                 if let Ok(index) = usize::try_from(index) {
                     link.spectrum.borrow_mut().choose_color_map(index);
+                    let chosen = link.spectrum.borrow().color_map();
+                    if let Some(name) = Spectrum::color_map_names().nth(chosen) {
+                        link.save(Saved::ColorMap(name));
+                    }
                     link.draw();
                 }
             }
@@ -474,6 +584,9 @@ impl Link {
     }
 
     fn send(&self, command: Command) {
+        if let Command::SetFrameRate(rate) = command {
+            self.save(Saved::FrameRate(rate));
+        }
         self.shown.borrow_mut().awaiting += 1;
         if self.commands.send(command).is_err() {
             tracing::error!(event = "engine_gone", "the engine is not listening");
@@ -768,10 +881,7 @@ mod tests {
         assert_eq!(tunes_at(700.0, 600.0), Some(false), "over the pictures");
 
         the_panel_hides_resizes_and_swaps_sides(&window, &tunes_at, &used);
-        the_pictures_follow_the_window_and_a_click_tunes(&window, &adapter);
-        typing_is_only_overwritten_by_news(&window);
-        a_slider_is_not_pulled_back_by_an_old_state(&window);
-        frames_are_drawn_and_a_new_start_clears_them(&window);
+        the_rest(&window, &adapter);
     }
 
     /// Run from the test above, which owns the platform.
@@ -884,6 +994,85 @@ mod tests {
         assert_eq!(window.get_volume(), 65.0);
         assert!(window.get_muted());
         window.set_muted(false);
+    }
+
+    /// The parts of the test above that start with a window of their own making.
+    fn the_rest(window: &MainWindow, adapter: &MinimalSoftwareWindow) {
+        the_pictures_follow_the_window_and_a_click_tunes(window, adapter);
+        the_window_is_restored_and_changes_are_reported_for_saving(window);
+        typing_is_only_overwritten_by_news(window);
+        a_slider_is_not_pulled_back_by_an_old_state(window);
+        frames_are_drawn_and_a_new_start_clears_them(window);
+    }
+
+    /// Run from the test above, which owns the platform.
+    fn the_window_is_restored_and_changes_are_reported_for_saving(window: &MainWindow) {
+        use crate::view_model::tests::state;
+
+        let (commands, _sent) = flume::unbounded();
+        let (save, saved) = flume::unbounded();
+        let display = DisplayOptions {
+            color_map: "heat".to_owned(),
+            automatic_range: false,
+            floor_db: -100.0,
+            range_db: 40.0,
+            ..DisplayOptions::default()
+        };
+        let link = Link::connect(window, commands, &display);
+        let layout = Layout {
+            width: 900,
+            height: 600,
+            maximized: false,
+            panel_shown: true,
+            panel_on_right: true,
+            panel_width: 9_999,
+            folded_sections: vec!["audio".to_owned(), "unknown".to_owned()],
+        };
+        // On a screen with two pixels to a logical one, the size comes back unchanged.
+        let scale = |scale_factor| {
+            window
+                .window()
+                .dispatch_event(WindowEvent::ScaleFactorChanged { scale_factor });
+        };
+        scale(2.0);
+        link.restore(window, &layout, save);
+        slint::platform::update_timers_and_animations();
+        assert_eq!(logical_size(window.window()), (900, 600));
+        scale(1.0);
+        assert!(window.get_panel_right() && window.get_panel_shown());
+        assert_eq!(window.get_panel_width(), 520.0);
+        assert!(window.get_radio_open() && !window.get_audio_open());
+        assert!(!window.get_auto_range());
+        assert_eq!(window.get_floor_db(), -100.0);
+        assert_eq!(window.get_range_db(), 40.0);
+        assert_eq!(window.get_color_map_index(), 1);
+        assert_eq!(saved.try_iter().count(), 0, "restoring saves nothing");
+
+        window.set_audio_open(true);
+        window.set_radio_open(false);
+        window.invoke_layout_changed("radio".into());
+        window.set_panel_width(333.0);
+        window.invoke_layout_changed("width".into());
+        window.invoke_floor_moved(-80.0);
+        window.invoke_color_map_chosen(2);
+        link.take(Event::State(state(false, None)));
+        link.refresh();
+        window.invoke_submit_rate("12".into());
+        window.invoke_auto_range_toggled(true);
+        assert_eq!(
+            saved.try_iter().collect::<Vec<_>>(),
+            [
+                Saved::FoldedSections(vec!["radio"]),
+                Saved::PanelWidth(333),
+                Saved::FloorDb(-80.0),
+                Saved::RangeDb(40.0),
+                Saved::ColorMap("Grey"),
+                Saved::FrameRate(messages::FrameRate::new(12).expect("fps")),
+                Saved::AutomaticRange(true),
+            ]
+        );
+        window.set_radio_open(true);
+        window.set_panel_right(false);
     }
 
     /// Run from the test above, which owns the platform.

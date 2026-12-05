@@ -59,7 +59,7 @@ const COLOR_MAPS: [ColorMap; 4] = [
 ];
 
 /// How the interface's pictures are set up, from the config.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DisplayOptions {
     /// Frames the plot is smoothed over; 0 or 1 is none.
     pub averaging: u32,
@@ -68,6 +68,10 @@ pub struct DisplayOptions {
     pub history_rows: u32,
     /// The colour map's name; an unknown one gives the first.
     pub color_map: String,
+    /// Whether the dB scale follows the noise; if not, it is `floor_db` and `range_db`.
+    pub automatic_range: bool,
+    pub floor_db: f32,
+    pub range_db: f32,
     pub show_waterfall: bool,
     /// How often frames are made.
     pub frame_rate: FrameRate,
@@ -80,6 +84,9 @@ impl Default for DisplayOptions {
             averaging: 5,
             history_rows: 200,
             color_map: "default".to_owned(),
+            automatic_range: true,
+            floor_db: -90.0,
+            range_db: 60.0,
             show_waterfall: true,
             frame_rate: FrameRate::new(30).expect("fps"),
         }
@@ -135,6 +142,14 @@ impl Spectrum {
                 }
                 0
             });
+        // A level that is not a number is left at its usual value.
+        let level = |db: f32, usual: f32, (least, most): (f32, f32)| {
+            if db.is_finite() {
+                db.clamp(least, most)
+            } else {
+                usual
+            }
+        };
         Self {
             averaging: options.averaging.max(1),
             least_rows: rows as usize,
@@ -142,10 +157,10 @@ impl Spectrum {
             smoothed: Vec::new(),
             center: None,
             history: VecDeque::new(),
-            automatic: true,
+            automatic: options.automatic_range,
             followed_floor: None,
-            floor: FIRST_FLOOR_DB,
-            range: AUTO_RANGE_DB,
+            floor: level(options.floor_db, FIRST_FLOOR_DB, FLOOR_DB),
+            range: level(options.range_db, AUTO_RANGE_DB, RANGE_DB),
             map,
             colors: table(map),
         }

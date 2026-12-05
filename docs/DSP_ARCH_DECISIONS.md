@@ -701,3 +701,17 @@ outside that is used until changed); the box is our own with − and + buttons, 
 `SpinBox` takes the scroll wheel even without the keyboard, and so would change while the panel
 was being scrolled. Up and Down also step it.
 
+**Saving as built**, choices made without asking:
+
+- The window reports which setting changed; a thread in the binary writes it, as
+  [CONFIG_ARCH_DECISIONS.md](CONFIG_ARCH_DECISIONS.md#saving-from-the-settings-panel) describes.
+  It writes half a second after the changes stop, and at once on closing.
+- Only the lines concerned change; comments and unknown keys stay. A failure is shown in the
+  window.
+- The window's size and whether it is maximized are saved once they have held still. Its position
+  is not: Wayland gives programs no way to read or set it, and without a list of screens it could
+  not be checked elsewhere.
+- A maximized window keeps the size it had before, to return to.
+- The floor and range are saved only while the scale is manual.
+- Mode, gain, volume, squelch and the station are still not saved.
+

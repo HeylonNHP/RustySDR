@@ -1,5 +1,7 @@
 //! The window: connects the interface to the engine's controller and the real hardware.
 
+use std::path::Path;
+
 use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
 use engine::controller::Sound;
@@ -15,6 +17,7 @@ use settings::Config;
 use crate::listen::{
     de_emphasis_from_config, frequency_from_mhz, mode_from_config, spectrum_options,
 };
+use crate::saver::Saver;
 
 /// The tuned frequency is not saved between runs, so each starts here unless `--tune` says
 /// otherwise.
@@ -137,7 +140,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
 }
 
 /// Open the window and run until it is closed.
-pub(crate) fn run(config: &Config, tune: Option<f64>) -> Result<()> {
+pub(crate) fn run(config: &Config, dir: &Path, tune: Option<f64>) -> Result<()> {
     let queue = FrameQueue::new();
     let frames = queue.frames();
     let defaults = defaults(config, tune, queue)?;
@@ -145,15 +148,31 @@ pub(crate) fn run(config: &Config, tune: Option<f64>) -> Result<()> {
         averaging: config.spectrum.spectrum_averaging,
         history_rows: config.spectrum.waterfall_history,
         color_map: config.spectrum.color_map.clone(),
+        automatic_range: config.spectrum.auto_range,
+        floor_db: config.spectrum.floor_db as f32,
+        range_db: config.spectrum.range_db as f32,
         show_waterfall: config.ui.show_waterfall,
         frame_rate: defaults.frame_rate,
+    };
+    let layout = ui::Layout {
+        width: config.ui.geometry.width,
+        height: config.ui.geometry.height,
+        maximized: config.ui.maximized,
+        panel_shown: config.ui.panel_shown,
+        panel_on_right: config.ui.panel_on_right,
+        panel_width: config.ui.panel_width,
+        folded_sections: config.ui.folded_sections.clone(),
     };
     let (commands, command_rx) = flume::unbounded();
     // Events are few; the spectrum frames, which are many, have a short queue of their own.
     let (event_tx, events) = flume::unbounded();
+    let (save, saves) = flume::unbounded();
+    let saver = Saver::spawn(dir.to_path_buf(), saves, event_tx.clone())
+        .context("starting the settings writer")?;
     let engine = engine::controller::spawn(|| Hardware, defaults, command_rx, event_tx)
         .context("starting the engine")?;
-    let shown = ui::run(commands.clone(), events, frames, display);
+    let shown = ui::run(commands.clone(), events, frames, display, &layout, save);
+    saver.finish();
     // However the window ended, stop the radio and the sound before leaving.
     let _ = commands.send(Command::Quit);
     if engine.join().is_err() {

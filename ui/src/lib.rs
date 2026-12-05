@@ -1,5 +1,6 @@
 //! The user interface. It talks to the engine only through `messages`: commands down, events up.
 
+mod saved;
 mod spectrum;
 mod view_model;
 mod window;
@@ -25,5 +26,6 @@ mod generated {
     slint::include_modules!();
 }
 
+pub use saved::{Layout, Saved};
 pub use spectrum::DisplayOptions;
 pub use window::{UiError, run};

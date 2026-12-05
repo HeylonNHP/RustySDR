@@ -10,12 +10,13 @@ mod controls;
 mod radio;
 
 /// The step sizes offered, in hertz (answer BG).
-pub(crate) const STEPS_HZ: [i64; 8] = [
-    1_000, 5_000, 10_000, 12_500, 25_000, 50_000, 100_000, 200_000,
+pub(crate) const STEPS_HZ: [i64; 11] = [
+    10, 100, 500, 1_000, 5_000, 10_000, 12_500, 25_000, 50_000, 100_000, 200_000,
 ];
-const NARROW_STEP: usize = 3; // 12.5 kHz
-const WIDE_STEP: usize = 6; // 100 kHz
-const AM_STEP: usize = 4; // 25 kHz, the airband's channels
+const NARROW_STEP: usize = 6; // 12.5 kHz
+const WIDE_STEP: usize = 9; // 100 kHz
+const AM_STEP: usize = 7; // 25 kHz, the airband's channels
+const SSB_STEP: usize = 1; // 100 Hz
 
 /// How far the scroll wheel moves for one notch, in the toolkit's logical pixels. A trackpad
 /// sends many smaller amounts, which are added up.
@@ -149,10 +150,24 @@ impl ViewModel {
         let vfo = &state.active()?.settings;
         let span = f64::from(state.device.sample_rate.hz());
         let offset = vfo.frequency.hz() as f64 - state.device.center.hz() as f64;
+        // SSB's width is its audio's, which starts a little way from the dial.
+        let reach = match vfo.mode {
+            DemodMode::SsbUpper | DemodMode::SsbLower => vfo.channel_width.hz() + 150,
+            DemodMode::FmWide | DemodMode::FmNarrow | DemodMode::Am => vfo.channel_width.hz(),
+        };
         Some((
             (0.5 + offset / span) as f32,
-            (f64::from(vfo.channel_width.hz()) / span) as f32,
+            (f64::from(reach) / span) as f32,
         ))
+    }
+
+    /// Which side of the marker the channel lies: 1 above, -1 below, 0 around it.
+    pub(crate) fn marker_side(&self) -> i32 {
+        match self.state.as_ref().and_then(StateSnapshot::active) {
+            Some(vfo) if vfo.settings.mode == DemodMode::SsbUpper => 1,
+            Some(vfo) if vfo.settings.mode == DemodMode::SsbLower => -1,
+            _ => 0,
+        }
     }
 
     /// Frequencies in MHz at the ends, quarters and middle of the captured band.
@@ -170,7 +185,13 @@ impl ViewModel {
     pub(crate) fn step_names() -> Vec<String> {
         STEPS_HZ
             .iter()
-            .map(|hz| format!("{} kHz", *hz as f64 / 1e3))
+            .map(|&hz| {
+                if hz < 1_000 {
+                    format!("{hz} Hz")
+                } else {
+                    format!("{} kHz", hz as f64 / 1e3)
+                }
+            })
             .collect()
     }
 
@@ -181,6 +202,7 @@ impl ViewModel {
                     DemodMode::FmWide => WIDE_STEP,
                     DemodMode::FmNarrow => NARROW_STEP,
                     DemodMode::Am => AM_STEP,
+                    DemodMode::SsbUpper | DemodMode::SsbLower => SSB_STEP,
                 },
                 None => WIDE_STEP,
             }
@@ -338,6 +360,7 @@ pub(crate) mod tests {
                     mode: DemodMode::FmWide,
                     channel_width: ChannelWidth::WIDE_200_KHZ,
                     am_detector: messages::AmDetector::Envelope,
+                    agc_speed: messages::AgcSpeed::Medium,
                     tone: messages::Tone::default(),
                     de_emphasis: DeEmphasis::Us50,
                     squelch: None,
@@ -512,14 +535,27 @@ pub(crate) mod tests {
             narrow.step(Target::Center, -1),
             Some(Command::StepCenterFrequency(-12_500))
         );
-        narrow.choose_step(0);
+        narrow.choose_step(3);
         assert_eq!(
             narrow.step(Target::Center, 2),
             Some(Command::StepCenterFrequency(2_000))
         );
         narrow.choose_step(99);
-        assert_eq!(narrow.step_index(), 0);
-        assert_eq!(ViewModel::step_names()[3], "12.5 kHz");
+        assert_eq!(narrow.step_index(), 3);
+        assert_eq!(
+            ViewModel::step_names()[..4],
+            ["10 Hz", "100 Hz", "500 Hz", "1 kHz"]
+        );
+        assert_eq!(ViewModel::step_names()[NARROW_STEP], "12.5 kHz");
+        let mut usb = state(false, None);
+        usb.vfos[0].settings.mode = DemodMode::SsbUpper;
+        assert_eq!(
+            model(1, usb).step(Target::Station, 1),
+            Some(Command::StepVfoFrequency {
+                vfo: VfoId(0),
+                by_hz: 100
+            })
+        );
     }
 
     #[test]

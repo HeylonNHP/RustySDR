@@ -2,13 +2,15 @@
 //! resample, then treat the audio.
 
 use messages::{
-    AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch, Tone,
+    AgcSpeed, AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch,
+    Tone,
 };
 use num_complex::Complex32;
 
 use super::am::AmDemod;
 use super::fm::Discriminator;
 use super::squelch::SquelchGate;
+use super::ssb::{self, SsbDemod};
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
 use crate::dsp::decimate::Decimator;
 use crate::dsp::deemphasis::Deemphasis;
@@ -40,6 +42,7 @@ const MOST_BLOCK_SECONDS: f64 = 0.03;
 enum Detector {
     Fm(Discriminator),
     Am(Box<AmDemod>),
+    Ssb(Box<SsbDemod>),
 }
 
 impl Detector {
@@ -47,6 +50,7 @@ impl Detector {
         match self {
             Self::Fm(discriminator) => discriminator.process(channel, out),
             Self::Am(am) => am.process(channel, out),
+            Self::Ssb(ssb) => ssb.process(channel, out),
         }
     }
 }
@@ -62,6 +66,8 @@ pub struct Demodulator {
     output_rate_hz: u32,
     mode: DemodMode,
     intermediate_hz: f64,
+    /// How far from the dial frequency the channel's middle is: nothing except in SSB.
+    middle_hz: f64,
     mixer: Mixer,
     decimator: Option<Decimator>,
     channel: OverlapAdd,
@@ -128,14 +134,20 @@ impl Demodulator {
         });
         // The channel filter passes the whole channel and is down 60 dB a little beyond it:
         // sooner still if the intermediate rate ends first.
-        let transition = (width_hz * CHANNEL_TRANSITION).min((intermediate_hz - width_hz) / 2.0);
+        let (transition, stop_db) = if mode.is_ssb() {
+            (ssb::TRANSITION_HZ, ssb::STOP_DB)
+        } else {
+            (width_hz * CHANNEL_TRANSITION, STOPBAND_DB)
+        };
+        let transition = transition.min((intermediate_hz - width_hz) / 2.0);
+        let middle_hz = ssb::middle_hz(mode, width_hz);
         let most_block = (intermediate_hz * MOST_BLOCK_SECONDS) as usize;
         let channel = OverlapAdd::with_block_limit(
             &lowpass(
                 width_hz / 2.0 + transition / 2.0,
                 transition,
                 intermediate_hz,
-                STOPBAND_DB,
+                stop_db,
             ),
             most_block,
         );
@@ -149,6 +161,11 @@ impl Demodulator {
             // AM audio reaches half the channel's width.
             DemodMode::Am => {
                 let pass = (width_hz / 2.0).min(WIDE_AUDIO_HZ);
+                (pass, (pass * NARROW_STOP_RATIO).min(AUDIO_STOP_HZ))
+            },
+            // SSB audio reaches the far edge of the sideband.
+            DemodMode::SsbUpper | DemodMode::SsbLower => {
+                let pass = (ssb::LOW_EDGE_HZ + width_hz).min(WIDE_AUDIO_HZ);
                 (pass, (pass * NARROW_STOP_RATIO).min(AUDIO_STOP_HZ))
             },
         };
@@ -167,13 +184,19 @@ impl Demodulator {
             output_rate_hz,
             mode,
             intermediate_hz,
-            mixer: Mixer::new(f64::from(rate_hz), offset_hz as f64),
+            middle_hz,
+            mixer: Mixer::new(f64::from(rate_hz), offset_hz as f64 + middle_hz),
             decimator,
             channel,
             detector: match peak_deviation_hz(mode, width) {
                 Some(deviation_hz) => {
                     Detector::Fm(Discriminator::new(intermediate_hz, deviation_hz))
                 },
+                None if mode.is_ssb() => Detector::Ssb(Box::new(SsbDemod::new(
+                    AgcSpeed::default(),
+                    intermediate_hz,
+                    middle_hz,
+                ))),
                 None => Detector::Am(Box::new(AmDemod::new(
                     AmDetector::default(),
                     intermediate_hz,
@@ -195,7 +218,7 @@ impl Demodulator {
     /// Move to another channel in the same capture. Nothing is rebuilt, and the audio carries on.
     pub fn set_offset(&mut self, offset_hz: i64) -> Result<(), DemodError> {
         check_offset(offset_hz, self.rate_hz, self.width_hz)?;
-        self.mixer.set_offset(offset_hz as f64);
+        self.mixer.set_offset(offset_hz as f64 + self.middle_hz);
         Ok(())
     }
 
@@ -221,11 +244,23 @@ impl Demodulator {
         }
     }
 
+    /// Choose how fast SSB's automatic gain recovers; it does nothing in other modes. This
+    /// allocates, so do it where the demodulator is built.
+    pub fn set_agc_speed(&mut self, speed: AgcSpeed) {
+        if self.mode.is_ssb() {
+            self.detector = Detector::Ssb(Box::new(SsbDemod::new(
+                speed,
+                self.intermediate_hz,
+                self.middle_hz,
+            )));
+        }
+    }
+
     /// How a synchronous AM detector is getting on, if there is one.
     pub fn carrier_lock(&self) -> Option<CarrierLock> {
         match &self.detector {
             Detector::Am(am) => am.carrier(),
-            Detector::Fm(_) => None,
+            Detector::Fm(_) | Detector::Ssb(_) => None,
         }
     }
 
@@ -294,7 +329,7 @@ fn fm_only(mode: DemodMode, de_emphasis: DeEmphasis) -> DeEmphasis {
 fn tone_turn_hz(mode: DemodMode) -> f64 {
     match mode {
         DemodMode::FmWide | DemodMode::Am => 2_500.0,
-        DemodMode::FmNarrow => 1_500.0,
+        DemodMode::FmNarrow | DemodMode::SsbUpper | DemodMode::SsbLower => 1_500.0,
     }
 }
 

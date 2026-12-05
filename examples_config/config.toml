@@ -180,6 +180,10 @@ folded_sections = []     # any of "radio", "receiver", "audio", "display", "diag
 # tone_am = { on = true, db = 6 }
 # tone_fm_n = { on = false, db = 0 }
 # tone_fm_w = { on = false, db = 0 }
+# tone_usb = { on = false, db = 0 }
+# tone_lsb = { on = false, db = 0 }
+# ssb_width_hz = 2700   # the audio's width; upper and lower share it
+# ssb_agc = "medium"    # fast | medium | slow
 # de_emphasis = "50us"     # off | 50us | 75us
 # gain_db = 28.0           # used while tuner_agc is false
 # tuner_agc = true

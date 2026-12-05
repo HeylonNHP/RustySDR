@@ -3,7 +3,7 @@
 use std::time::Duration;
 
 use crate::domain::{
-    AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, DeviceId,
+    AgcSpeed, AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, DeviceId,
     FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, VfoId, Volume,
 };
 
@@ -32,6 +32,8 @@ pub struct VfoSettings {
     pub channel_width: ChannelWidth,
     /// Used while the mode is AM.
     pub am_detector: AmDetector,
+    /// Used while the mode is SSB.
+    pub agc_speed: AgcSpeed,
     pub de_emphasis: DeEmphasis,
     /// The current mode's; each mode keeps its own.
     pub tone: Tone,
@@ -117,6 +119,10 @@ pub enum Command {
     SetAmDetector {
         vfo: VfoId,
         detector: AmDetector,
+    },
+    SetAgcSpeed {
+        vfo: VfoId,
+        speed: AgcSpeed,
     },
     SetDeEmphasis {
         vfo: VfoId,
@@ -213,6 +219,7 @@ mod tests {
                 mode: DemodMode::FmWide,
                 channel_width: ChannelWidth::WIDE_200_KHZ,
                 am_detector: AmDetector::Envelope,
+                agc_speed: AgcSpeed::Medium,
                 tone: Tone::default(),
                 de_emphasis: DeEmphasis::Us50,
                 squelch: None,

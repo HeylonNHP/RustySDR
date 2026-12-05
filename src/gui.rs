@@ -18,8 +18,8 @@ use messages::{
 use settings::Config;
 
 use crate::listen::{
-    am_detector_from_config, de_emphasis_from_config, frequency_from_mhz, mode_from_config,
-    spectrum_options,
+    agc_speed_from_config, am_detector_from_config, de_emphasis_from_config, frequency_from_mhz,
+    mode_from_config, spectrum_options,
 };
 use crate::logging::Toggle;
 use crate::measure::{Opened, Receiver};
@@ -172,17 +172,22 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             session.narrow_width_hz,
         ),
         (DemodMode::Am, "am_width_hz", session.am_width_hz),
+        (DemodMode::SsbUpper, "ssb_width_hz", session.ssb_width_hz),
     ] {
         if let Some(width) = restored(key, saved, ChannelWidth::from_hz) {
             widths.remember(mode, width);
         }
     }
     let width = widths.of(mode);
+    let agc_speed =
+        restored("ssb_agc", session.ssb_agc.as_deref(), agc_speed_from_config).unwrap_or_default();
     let mut tones = Tones::default();
     for (mode, key, saved) in [
         (DemodMode::FmWide, "tone_fm_w", session.tone_fm_w),
         (DemodMode::FmNarrow, "tone_fm_n", session.tone_fm_n),
         (DemodMode::Am, "tone_am", session.tone_am),
+        (DemodMode::SsbUpper, "tone_usb", session.tone_usb),
+        (DemodMode::SsbLower, "tone_lsb", session.tone_lsb),
     ] {
         let tone = restored(key, saved, |saved| {
             Tone::new(saved.on, i8::try_from(saved.db).ok()?)
@@ -264,6 +269,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             de_emphasis,
             am_detector,
             tone: Tone::default(),
+            agc_speed,
             squelch: session.squelch_on.unwrap_or(false).then_some(threshold),
             dc_block: session.dc_block.unwrap_or(config.device.dc_block),
             gain: None,
@@ -409,6 +415,10 @@ mod tests {
             tone_fm_w: None,
             tone_fm_n: None,
             tone_am: Some(SavedTone { on: true, db: 7 }),
+            tone_usb: None,
+            tone_lsb: None,
+            ssb_width_hz: None,
+            ssb_agc: Some("slow".into()),
             gain_db: Some(28.0),
             tuner_agc: Some(true),
             squelch_on: Some(true),

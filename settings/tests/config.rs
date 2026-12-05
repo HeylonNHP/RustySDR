@@ -211,6 +211,10 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         tone_fm_w: Some(config::SavedTone { on: false, db: 0 }),
         tone_fm_n: None,
         tone_am: Some(config::SavedTone { on: true, db: 7 }),
+        tone_usb: None,
+        tone_lsb: Some(config::SavedTone { on: true, db: -4 }),
+        ssb_width_hz: Some(2_400),
+        ssb_agc: Some("slow".into()),
         de_emphasis: Some("75us".into()),
         gain_db: Some(28.0),
         tuner_agc: Some(false),
@@ -271,6 +275,8 @@ fn saved_settings_load_again_even_into_an_empty_file() {
     let loaded = config::load_config(&dir).expect("load");
     assert_eq!(loaded.session.narrow_width_hz, Some(25_000));
     assert_eq!(loaded.session.am_width_hz, Some(8_000));
+    assert_eq!(loaded.session.ssb_width_hz, Some(2_400));
+    assert_eq!(loaded.session.ssb_agc.as_deref(), Some("slow"));
     assert_eq!(
         loaded.session.tone_am,
         Some(config::SavedTone { on: true, db: 7 })

@@ -136,6 +136,10 @@ pub struct SessionConfig {
     pub am_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]
     pub am_detector: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub ssb_width_hz: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
+    pub ssb_agc: Option<String>,
     /// Each mode's tone control.
     #[serde(deserialize_with = "lenient")]
     pub tone_fm_w: Option<SavedTone>,
@@ -143,6 +147,10 @@ pub struct SessionConfig {
     pub tone_fm_n: Option<SavedTone>,
     #[serde(deserialize_with = "lenient")]
     pub tone_am: Option<SavedTone>,
+    #[serde(deserialize_with = "lenient")]
+    pub tone_usb: Option<SavedTone>,
+    #[serde(deserialize_with = "lenient")]
+    pub tone_lsb: Option<SavedTone>,
     #[serde(deserialize_with = "lenient")]
     pub de_emphasis: Option<String>,
     #[serde(deserialize_with = "lenient")]

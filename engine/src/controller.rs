@@ -9,9 +9,9 @@ use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
-    AmDetector, CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId, DeviceInfo,
-    DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, Tone,
-    TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
+    AgcSpeed, AmDetector, CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId,
+    DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch,
+    StateSnapshot, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
 };
 use ringbuf::HeapCons;
 
@@ -65,6 +65,8 @@ pub struct Tones {
     pub wide_fm: Tone,
     pub narrow_fm: Tone,
     pub am: Tone,
+    pub usb: Tone,
+    pub lsb: Tone,
 }
 
 impl Tones {
@@ -73,6 +75,8 @@ impl Tones {
             DemodMode::FmWide => self.wide_fm,
             DemodMode::FmNarrow => self.narrow_fm,
             DemodMode::Am => self.am,
+            DemodMode::SsbUpper => self.usb,
+            DemodMode::SsbLower => self.lsb,
         }
     }
 
@@ -81,6 +85,8 @@ impl Tones {
             DemodMode::FmWide => self.wide_fm = tone,
             DemodMode::FmNarrow => self.narrow_fm = tone,
             DemodMode::Am => self.am = tone,
+            DemodMode::SsbUpper => self.usb = tone,
+            DemodMode::SsbLower => self.lsb = tone,
         }
     }
 }
@@ -90,6 +96,8 @@ impl Tones {
 pub struct Widths {
     pub narrow_fm: ChannelWidth,
     pub am: ChannelWidth,
+    /// Upper and lower sideband share one.
+    pub ssb: ChannelWidth,
 }
 
 impl Default for Widths {
@@ -97,6 +105,7 @@ impl Default for Widths {
         Self {
             narrow_fm: ChannelWidth::NARROW_12_5_KHZ,
             am: ChannelWidth::AM_10_KHZ,
+            ssb: ChannelWidth::SSB_2_7_KHZ,
         }
     }
 }
@@ -107,6 +116,7 @@ impl Widths {
             DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
             DemodMode::FmNarrow => self.narrow_fm,
             DemodMode::Am => self.am,
+            DemodMode::SsbUpper | DemodMode::SsbLower => self.ssb,
         }
     }
 
@@ -115,6 +125,7 @@ impl Widths {
             DemodMode::FmWide => {},
             DemodMode::FmNarrow => self.narrow_fm = width,
             DemodMode::Am => self.am = width,
+            DemodMode::SsbUpper | DemodMode::SsbLower => self.ssb = width,
         }
     }
 }
@@ -396,6 +407,11 @@ impl<B: Backend> Controller<B> {
                     self.set_am_detector(detector);
                 }
             },
+            Command::SetAgcSpeed { vfo, speed } => {
+                if self.known(vfo) {
+                    self.set_agc_speed(speed);
+                }
+            },
             Command::SetDeEmphasis { vfo, de_emphasis } => {
                 if self.known(vfo) {
                     self.defaults.listen.de_emphasis = de_emphasis;
@@ -663,6 +679,18 @@ impl<B: Backend> Controller<B> {
         if let Some(running) = &mut self.running {
             running.session.set_tone(tone);
         }
+    }
+
+    fn set_agc_speed(&mut self, speed: AgcSpeed) {
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.set_agc_speed(speed)
+        {
+            tracing::warn!(event = "agc_speed_failed", %error);
+            self.report("The receiver could not change the SSB levelling.".to_owned());
+        } else {
+            self.defaults.listen.agc_speed = speed;
+        }
+        self.send_state();
     }
 
     fn set_am_detector(&mut self, detector: AmDetector) {
@@ -1017,6 +1045,7 @@ impl<B: Backend> Controller<B> {
                     mode: listen.mode,
                     channel_width: listen.width,
                     am_detector: listen.am_detector,
+                    agc_speed: listen.agc_speed,
                     de_emphasis: listen.de_emphasis,
                     tone: listen.tone,
                     squelch: listen.squelch,

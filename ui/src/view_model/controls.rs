@@ -1,18 +1,22 @@
 //! The part of the view model for mode, width, gain, volume and squelch.
 
 use messages::{
-    AmDetector, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Squelch,
-    Tone, VfoId, VfoSettings, Volume,
+    AgcSpeed, AmDetector, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate,
+    Squelch, Tone, VfoId, VfoSettings, Volume,
 };
 
 use super::ViewModel;
 
 /// The modes, in the order of the list in the window.
-const MODES: [(DemodMode, &str); 3] = [
+const MODES: [(DemodMode, &str); 5] = [
     (DemodMode::FmWide, "Wide FM"),
     (DemodMode::FmNarrow, "Narrow FM"),
     (DemodMode::Am, "AM"),
+    (DemodMode::SsbUpper, "USB"),
+    (DemodMode::SsbLower, "LSB"),
 ];
+/// SSB's gain speeds, in the order of the list in the window.
+const SPEEDS: [AgcSpeed; 3] = [AgcSpeed::Fast, AgcSpeed::Medium, AgcSpeed::Slow];
 /// The AM detectors, in the order of the list in the window.
 const DETECTORS: [AmDetector; 4] = [
     AmDetector::Envelope,
@@ -27,6 +31,7 @@ fn offered_widths(mode: DemodMode) -> Vec<ChannelWidth> {
     let hz: &[u32] = match mode {
         DemodMode::FmWide | DemodMode::FmNarrow => &[12_500, 25_000],
         DemodMode::Am => &[6_000, 8_000, 10_000, 12_000, 16_000, 20_000],
+        DemodMode::SsbUpper | DemodMode::SsbLower => &[1_800, 2_400, 2_700, 3_300, 4_000],
     };
     hz.iter()
         .filter_map(|&hz| ChannelWidth::from_hz(hz))
@@ -38,6 +43,10 @@ const FRAME_RATES: std::ops::RangeInclusive<u32> = 5..=60;
 /// The narrowest width that may be typed. Below it the filter hands over audio in bursts longer
 /// than the sound output holds in reserve, so the sound breaks up.
 const NARROWEST_HZ: u32 = 3_000;
+/// SSB's width is that of its audio, and its filter's bursts do not grow as it narrows.
+const NARROWEST_SSB_HZ: u32 = 1_000;
+/// Beyond this it is no longer a single sideband, and its sharp filter grows costly.
+const WIDEST_SSB_HZ: u32 = 10_000;
 
 impl ViewModel {
     fn vfo(&self) -> Option<&VfoSettings> {
@@ -79,6 +88,19 @@ impl ViewModel {
 
     pub(crate) fn am(&self) -> bool {
         self.mode() == Some(DemodMode::Am)
+    }
+
+    pub(crate) fn ssb(&self) -> bool {
+        self.mode().is_some_and(DemodMode::is_ssb)
+    }
+
+    pub(crate) fn speed_index(&self) -> i32 {
+        index_of(&SPEEDS, self.vfo().map(|vfo| vfo.agc_speed))
+    }
+
+    pub(crate) fn choose_speed(&mut self, index: i32) -> Option<Command> {
+        let speed = *SPEEDS.get(usize::try_from(index).ok()?)?;
+        self.for_vfo(|vfo| Command::SetAgcSpeed { vfo, speed })
     }
 
     pub(crate) fn detector_index(&self) -> i32 {
@@ -136,6 +158,16 @@ impl ViewModel {
 
     /// A width in kilohertz was typed and Enter pressed.
     pub(crate) fn submit_width(&mut self, text: &str) -> Option<Command> {
+        let narrowest = if self.ssb() {
+            NARROWEST_SSB_HZ
+        } else {
+            NARROWEST_HZ
+        };
+        let widest = if self.ssb() {
+            WIDEST_SSB_HZ
+        } else {
+            ChannelWidth::MAX_HZ
+        };
         let width = text
             .trim()
             .replace(',', ".")
@@ -143,12 +175,13 @@ impl ViewModel {
             .ok()
             .filter(|khz| (0.0..=1e6).contains(khz))
             .and_then(|khz| ChannelWidth::from_hz((khz * 1e3).round() as u32))
-            .filter(|width| width.hz() >= NARROWEST_HZ);
+            .filter(|width| width.hz() >= narrowest)
+            .filter(|width| width.hz() <= widest);
         let Some(width) = width else {
             self.error = Some(format!(
                 "\u{201c}{text}\u{201d} is not a channel width from {} to {} kHz.",
-                NARROWEST_HZ / 1_000,
-                ChannelWidth::MAX_HZ / 1_000
+                narrowest / 1_000,
+                widest / 1_000
             ));
             return None;
         };
@@ -512,6 +545,28 @@ mod tests {
                 width: ChannelWidth::from_hz(6_000).expect("width")
             })
         );
+    }
+
+    #[test]
+    fn ssb_has_narrow_widths_and_a_gain_speed() {
+        let mut usb = model(|state| {
+            state.vfos[0].settings.mode = DemodMode::SsbUpper;
+            state.vfos[0].settings.channel_width = ChannelWidth::SSB_2_7_KHZ;
+        });
+        assert!(usb.ssb() && usb.narrow() && !usb.am() && !usb.fm());
+        assert_eq!(ViewModel::mode_names()[3..], ["USB", "LSB"]);
+        assert_eq!(usb.width_names(), ["1.8", "2.4", "2.7", "3.3", "4"]);
+        assert_eq!((usb.width_index(), usb.speed_index()), (2, 1));
+        assert_eq!(
+            usb.choose_speed(2),
+            Some(Command::SetAgcSpeed {
+                vfo: VfoId(0),
+                speed: AgcSpeed::Slow
+            })
+        );
+        assert!(usb.submit_width("1.5").is_some());
+        assert!(usb.submit_width("0.5").is_none());
+        assert!(usb.submit_width("12").is_none());
     }
 
     #[test]

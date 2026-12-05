@@ -15,7 +15,7 @@ use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
 use ui::Saved;
 
-use crate::listen::{am_detector_name, de_emphasis_name, mode_name};
+use crate::listen::{agc_speed_name, am_detector_name, de_emphasis_name, mode_name};
 
 /// How long without a change before writing.
 const QUIET: Duration = Duration::from_millis(500);
@@ -100,6 +100,10 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
                 new.tone_fm_w = new.tone_fm_w.or(old.tone_fm_w);
                 new.tone_fm_n = new.tone_fm_n.or(old.tone_fm_n);
                 new.tone_am = new.tone_am.or(old.tone_am);
+                new.tone_usb = new.tone_usb.or(old.tone_usb);
+                new.tone_lsb = new.tone_lsb.or(old.tone_lsb);
+                new.ssb_width_hz = new.ssb_width_hz.or(old.ssb_width_hz);
+                new.ssb_agc = new.ssb_agc.take().or_else(|| old.ssb_agc.clone());
                 new.am_detector = new.am_detector.take().or_else(|| old.am_detector.clone());
                 new.gain_db = new.gain_db.or(old.gain_db);
             }
@@ -155,6 +159,10 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         tone_fm_w: tone_if(DemodMode::FmWide),
         tone_fm_n: tone_if(DemodMode::FmNarrow),
         tone_am: tone_if(DemodMode::Am),
+        tone_usb: tone_if(DemodMode::SsbUpper),
+        tone_lsb: tone_if(DemodMode::SsbLower),
+        ssb_width_hz: vfo.mode.is_ssb().then(|| vfo.channel_width.hz()),
+        ssb_agc: Some(agc_speed_name(vfo.agc_speed).to_owned()),
         de_emphasis: Some(de_emphasis_name(vfo.de_emphasis).to_owned()),
         gain_db: device.gain.map(|gain| (gain.db() * 10.0).round() / 10.0),
         tuner_agc: Some(device.tuner_agc),
@@ -212,6 +220,10 @@ mod tests {
             tone_fm_w: None,
             tone_fm_n: None,
             tone_am: Some(SavedTone { on: true, db: 7 }),
+            tone_usb: None,
+            tone_lsb: None,
+            ssb_width_hz: None,
+            ssb_agc: Some("slow".into()),
             gain_db: Some(28.0),
             ..SessionConfig::default()
         };
@@ -228,6 +240,10 @@ mod tests {
             tone_fm_w: None,
             tone_fm_n: None,
             tone_am: Some(SavedTone { on: true, db: 7 }),
+            tone_usb: None,
+            tone_lsb: None,
+            ssb_width_hz: None,
+            ssb_agc: Some("slow".into()),
             gain_db: Some(28.0),
             volume: Some(0.5),
             ..SessionConfig::default()

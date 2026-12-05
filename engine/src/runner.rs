@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 
 use messages::{
-    AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, FrameRate,
-    Frequency, Gain, SampleRate, SpectrumFrame, Squelch, Tone, TunerBandwidth,
+    AgcSpeed, AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
+    FrameRate, Frequency, Gain, SampleRate, SpectrumFrame, Squelch, Tone, TunerBandwidth,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -105,6 +105,8 @@ pub struct ListenSettings {
     pub am_detector: AmDetector,
     /// The tone control for the mode in use.
     pub tone: Tone,
+    /// Used while the mode is SSB.
+    pub agc_speed: AgcSpeed,
     pub squelch: Option<Squelch>,
     /// Remove the receiver's DC spike before anything else sees the samples.
     pub dc_block: bool,
@@ -296,6 +298,7 @@ impl Session {
                 de_emphasis: settings.de_emphasis,
                 am_detector: settings.am_detector,
                 tone: settings.tone,
+                agc_speed: settings.agc_speed,
                 squelch: settings.squelch,
                 output_rate_hz: settings.output_rate_hz,
                 offset_hz,
@@ -496,6 +499,22 @@ impl Session {
             worker.set_tone(tone);
         }
         self.settings.tone = tone;
+    }
+
+    /// Change how fast SSB's automatic gain recovers. The audio has a short gap.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the demodulator cannot be rebuilt.
+    pub fn set_agc_speed(&mut self, speed: AgcSpeed) -> Result<(), RunnerError> {
+        if let Some(worker) = &mut self.worker {
+            worker.reconfigure(DemodSettings {
+                agc_speed: speed,
+                ..worker.settings()
+            })?;
+        }
+        self.settings.agc_speed = speed;
+        Ok(())
     }
 
     /// Change how AM is detected. The audio has a short gap.

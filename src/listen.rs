@@ -16,8 +16,8 @@ use engine::device::{self, OpenRadio, synthetic};
 use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
 use engine::spectrum::Window;
 use messages::{
-    AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain, SampleRate,
-    Squelch, Tone, Volume,
+    AgcSpeed, AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain,
+    SampleRate, Squelch, Tone, Volume,
 };
 use settings::Config;
 
@@ -80,6 +80,12 @@ enum ModeArg {
     /// AM: aircraft and broadcast.
     #[value(name = "am")]
     Am,
+    /// Single sideband, upper.
+    #[value(name = "usb")]
+    Usb,
+    /// Single sideband, lower.
+    #[value(name = "lsb")]
+    Lsb,
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -98,6 +104,8 @@ impl From<ModeArg> for DemodMode {
             ModeArg::FmWide => Self::FmWide,
             ModeArg::FmNarrow => Self::FmNarrow,
             ModeArg::Am => Self::Am,
+            ModeArg::Usb => Self::SsbUpper,
+            ModeArg::Lsb => Self::SsbLower,
         }
     }
 }
@@ -118,6 +126,8 @@ pub(crate) fn mode_from_config(name: &str) -> Option<DemodMode> {
         "fm_w" => Some(DemodMode::FmWide),
         "fm_n" => Some(DemodMode::FmNarrow),
         "am" => Some(DemodMode::Am),
+        "usb" => Some(DemodMode::SsbUpper),
+        "lsb" => Some(DemodMode::SsbLower),
         _ => None,
     }
 }
@@ -128,6 +138,8 @@ pub(crate) fn mode_name(mode: DemodMode) -> &'static str {
         DemodMode::FmWide => "fm_w",
         DemodMode::FmNarrow => "fm_n",
         DemodMode::Am => "am",
+        DemodMode::SsbUpper => "usb",
+        DemodMode::SsbLower => "lsb",
     }
 }
 
@@ -150,6 +162,21 @@ pub(crate) fn am_detector_from_config(name: &str) -> Option<AmDetector> {
     ]
     .into_iter()
     .find(|&detector| am_detector_name(detector) == name)
+}
+
+/// The config's name for SSB's gain speed.
+pub(crate) fn agc_speed_name(speed: AgcSpeed) -> &'static str {
+    match speed {
+        AgcSpeed::Fast => "fast",
+        AgcSpeed::Medium => "medium",
+        AgcSpeed::Slow => "slow",
+    }
+}
+
+pub(crate) fn agc_speed_from_config(name: &str) -> Option<AgcSpeed> {
+    [AgcSpeed::Fast, AgcSpeed::Medium, AgcSpeed::Slow]
+        .into_iter()
+        .find(|&speed| agc_speed_name(speed) == name)
 }
 
 /// The config's name for a de-emphasis.
@@ -247,6 +274,7 @@ fn listen_settings(
             ChannelWidth::from_hz(NARROW_DEFAULT_WIDTH_HZ).context("default width")?
         },
         (None, DemodMode::Am) => ChannelWidth::AM_10_KHZ,
+        (None, DemodMode::SsbUpper | DemodMode::SsbLower) => ChannelWidth::SSB_2_7_KHZ,
     };
     let de_emphasis = match args.de_emphasis {
         Some(arg) => arg.into(),
@@ -271,6 +299,7 @@ fn listen_settings(
         de_emphasis,
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
+        agc_speed: AgcSpeed::default(),
         squelch,
         dc_block: args.dc_block || config.device.dc_block,
         gain,

@@ -610,6 +610,10 @@ impl Link {
             let link = self.clone();
             move |index| link.act(|model| model.choose_mode(index))
         });
+        window.on_choose_speed({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_speed(index))
+        });
         window.on_choose_detector({
             let link = self.clone();
             move |index| link.act(|model| model.choose_detector(index))
@@ -804,6 +808,7 @@ impl Link {
         let (at, width) = model.marker().unwrap_or((-1.0, 0.0));
         window.set_marker(at);
         window.set_marker_width(width);
+        window.set_marker_side(model.marker_side());
         let labels: Vec<SharedString> = model.axis_labels().into_iter().map(Into::into).collect();
         if shown.axis != labels {
             window.set_axis_labels(ModelRc::new(VecModel::from(labels.clone())));
@@ -848,6 +853,7 @@ impl Link {
         window.set_narrow(model.narrow());
         window.set_fm(model.fm());
         window.set_am(model.am());
+        window.set_ssb(model.ssb());
         let widths = model.width_names();
         let new_widths = shown.widths != widths;
         if new_widths {
@@ -875,6 +881,7 @@ impl Link {
             window.set_mode_index(model.mode_index());
             window.set_de_emphasis_index(model.de_emphasis_index());
             window.set_detector_index(model.detector_index());
+            window.set_speed_index(model.speed_index());
             window.set_tuner_agc(model.tuner_agc());
             window.set_rtl_agc(model.rtl_agc());
             window.set_dc_block(model.dc_block());
@@ -994,7 +1001,7 @@ mod tests {
 
         // Tab goes round the controls. At each, find out what the keys do.
         let mut looked_at = false;
-        for _ in 0..72 {
+        for _ in 0..73 {
             press(&window, Key::Tab);
             let steps_before = stepped.borrow().len();
             let chosen_before = chosen_step.get();
@@ -1445,6 +1452,7 @@ mod tests {
         "side",
         "squelch level",
         "squelch on",
+        "ssb levelling",
         "tone level",
         "tone on",
         "tuner agc",
@@ -1477,6 +1485,10 @@ mod tests {
     fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
         window.set_narrow(true);
         window.set_am(true);
+        window.set_ssb(true);
+        window.set_speed_index(0);
+        let note = used.note("ssb levelling");
+        window.on_choose_speed(move |_| note());
         window.set_detector_index(0);
         window.set_modes(ModelRc::new(VecModel::from(vec![
             SharedString::from("a"),

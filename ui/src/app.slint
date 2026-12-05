@@ -153,6 +153,8 @@ export component MainWindow inherits Window {
     // Where the station is across the pictures, 0 to 1 (below 0 for not known), and how wide.
     in property <float> marker: -1;
     in property <float> marker-width;
+    // 1 when the channel lies above the marker, -1 below, 0 around it.
+    in property <int> marker-side;
     in property <[string]> axis-labels;
     in property <string> top-text;
     in property <string> bottom-text;
@@ -172,6 +174,9 @@ export component MainWindow inherits Window {
     in property <bool> am;
     in-out property <int> detector-index;
     callback choose-detector(int);
+    in property <bool> ssb;
+    in-out property <int> speed-index;
+    callback choose-speed(int);
     in-out property <bool> tone-on;
     in-out property <float> tone-db;
     callback tone-toggled(bool);
@@ -472,6 +477,17 @@ export component MainWindow inherits Window {
                                 model: ["Envelope", "Synchronous", "Sync, upper side", "Sync, lower side"];
                                 current-index <=> root.detector-index;
                                 selected => { root.choose-detector(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        Row {
+                            RowName { text: "SSB levelling"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                enabled: root.ssb;
+                                model: ["Fast", "Medium", "Slow"];
+                                current-index <=> root.speed-index;
+                                selected => { root.choose-speed(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                         }
@@ -822,7 +838,7 @@ export component MainWindow inherits Window {
 
                 // The channel, shaded, and the tuned frequency.
                 if root.marker >= 0: Rectangle {
-                    x: parent.width * (root.marker - root.marker-width / 2);
+                    x: parent.width * (root.marker - root.marker-width * (1 - root.marker-side) / 2);
                     width: parent.width * root.marker-width;
                     height: parent.height;
                     background: #ffffff28;

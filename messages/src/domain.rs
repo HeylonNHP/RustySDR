@@ -178,9 +178,26 @@ pub enum DemodMode {
     FmWide,
     FmNarrow,
     Am,
+    /// Single sideband above the dial frequency.
+    SsbUpper,
+    /// Single sideband below it.
+    SsbLower,
+}
+
+/// How quickly SSB's automatic gain rises again after a strong signal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum AgcSpeed {
+    Fast,
+    #[default]
+    Medium,
+    Slow,
 }
 
 impl DemodMode {
+    pub fn is_ssb(self) -> bool {
+        matches!(self, Self::SsbUpper | Self::SsbLower)
+    }
+
     pub fn is_fm(self) -> bool {
         matches!(self, Self::FmWide | Self::FmNarrow)
     }
@@ -227,6 +244,8 @@ impl ChannelWidth {
     pub const NARROW_25_KHZ: Self = Self(NonZeroU32::new(25_000).unwrap());
     /// The AM width to start with (answer DC).
     pub const AM_10_KHZ: Self = Self(NonZeroU32::new(10_000).unwrap());
+    /// The SSB width to start with: audio from 150 Hz to 2850 Hz.
+    pub const SSB_2_7_KHZ: Self = Self(NonZeroU32::new(2_700).unwrap());
     /// A broadcast FM channel.
     pub const WIDE_200_KHZ: Self = Self(NonZeroU32::new(200_000).unwrap());
 

@@ -9,6 +9,7 @@ mod am;
 pub mod chain;
 mod fm;
 pub mod squelch;
+mod ssb;
 pub mod worker;
 
 /// The rate of the audio every demodulator produces.
@@ -48,7 +49,7 @@ pub fn peak_deviation_hz(mode: DemodMode, width: ChannelWidth) -> Option<f64> {
     match mode {
         DemodMode::FmWide => Some(WIDE_DEVIATION_HZ),
         DemodMode::FmNarrow => Some(f64::from(width.hz()) / 5.0),
-        DemodMode::Am => None,
+        DemodMode::Am | DemodMode::SsbUpper | DemodMode::SsbLower => None,
     }
 }
 

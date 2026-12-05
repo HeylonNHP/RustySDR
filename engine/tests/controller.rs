@@ -12,9 +12,9 @@ use engine::device::{
 use engine::runner::{FrameQueue, ListenSettings, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
-    AmDetector, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, Tone, TunerBandwidth,
-    VfoId, Volume,
+    AgcSpeed, AmDetector, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId,
+    DeviceInfo, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, Tone,
+    TunerBandwidth, VfoId, Volume,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -31,6 +31,7 @@ fn listen() -> ListenSettings {
         de_emphasis: DeEmphasis::Us50,
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
+        agc_speed: AgcSpeed::default(),
         squelch: None,
         dc_block: false,
         gain: None,
@@ -1129,4 +1130,34 @@ fn each_mode_keeps_its_own_tone_control() {
     assert_eq!(tone(mode(DemodMode::FmWide)), dull);
     assert_eq!(tone(mode(DemodMode::FmNarrow)), Tone::default());
     assert_eq!(tone(mode(DemodMode::Am)), bright);
+}
+
+#[test]
+fn the_sidebands_share_a_width_and_keep_the_gain_speed() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let settings = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        state.vfos[0].settings
+    };
+    let mode = |mode| Command::SetMode { vfo, mode };
+    let width = ChannelWidth::from_hz(1_800).expect("width");
+
+    let usb = settings(mode(DemodMode::SsbUpper));
+    assert_eq!(usb.channel_width, ChannelWidth::SSB_2_7_KHZ);
+    settings(Command::SetChannelWidth { vfo, width });
+    settings(Command::Start);
+    let set = settings(Command::SetAgcSpeed {
+        vfo,
+        speed: AgcSpeed::Slow,
+    });
+    assert_eq!(set.agc_speed, AgcSpeed::Slow);
+    let lsb = settings(mode(DemodMode::SsbLower));
+    assert_eq!((lsb.channel_width, lsb.agc_speed), (width, AgcSpeed::Slow));
 }

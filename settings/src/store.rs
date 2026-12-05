@@ -127,7 +127,7 @@ fn tone(tone: SavedTone) -> Value {
 
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 18] = [
+    let values: [(&str, Option<Value>); 22] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
@@ -143,6 +143,10 @@ fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(
         ("tone_fm_w", session.tone_fm_w.map(tone)),
         ("tone_fm_n", session.tone_fm_n.map(tone)),
         ("tone_am", session.tone_am.map(tone)),
+        ("tone_usb", session.tone_usb.map(tone)),
+        ("tone_lsb", session.tone_lsb.map(tone)),
+        ("ssb_width_hz", session.ssb_width_hz.map(|w| hz(w.into()))),
+        ("ssb_agc", session.ssb_agc.as_deref().map(Value::from)),
         (
             "de_emphasis",
             session.de_emphasis.as_deref().map(Value::from),

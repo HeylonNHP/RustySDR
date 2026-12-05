@@ -208,6 +208,20 @@ impl ViewModel {
         self.step(target, notches.clamp(-100.0, 100.0) as i32)
     }
 
+    /// The pictures were clicked, `across` from 0 at their left edge to 1 at their right: tune
+    /// to the multiple of the step nearest that frequency (answers BU and BV).
+    pub(crate) fn click(&mut self, across: f32) -> Option<Command> {
+        let state = self.state.as_ref()?;
+        let span = f64::from(state.device.sample_rate.hz());
+        let from_centre = (f64::from(across.clamp(0.0, 1.0)) - 0.5) * span;
+        let at = state.device.center.hz() as f64 + from_centre;
+        let step = STEPS_HZ[self.step_index()] as f64;
+        let frequency = Frequency::from_hz(((at / step).round() * step).max(0.0) as u64)?;
+        let vfo = state.active_vfo;
+        self.error = None;
+        Some(Command::SetVfoFrequency { vfo, frequency })
+    }
+
     /// The Start/Stop button was pressed.
     pub(crate) fn start_stop(&mut self) -> Command {
         // A new attempt: what went wrong last time no longer applies.
@@ -403,6 +417,29 @@ pub(crate) mod tests {
         );
         assert_eq!(ViewModel::default().marker(), None);
         assert_eq!(ViewModel::default().axis_labels(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_click_tunes_to_the_nearest_step() {
+        let mut shown = state(false, None);
+        shown.device.center = hz(94_744_000);
+        let mut model = model(1, shown);
+        let to = |frequency| {
+            Some(Command::SetVfoFrequency {
+                vfo: VfoId(0),
+                frequency: hz(frequency),
+            })
+        };
+        // The middle is 94.744, so with 100 kHz steps 94.7.
+        assert_eq!(model.click(0.5), to(94_700_000));
+        // A quarter across 2.048 MHz is 512 kHz below the middle: 94.232.
+        assert_eq!(model.click(0.25), to(94_200_000));
+        model.choose_step(0);
+        assert_eq!(model.click(0.25), to(94_232_000));
+        // Off either end counts as the end.
+        assert_eq!(model.click(-3.0), to(93_720_000));
+        assert_eq!(model.click(7.0), to(95_768_000));
+        assert_eq!(ViewModel::default().click(0.5), None);
     }
 
     #[test]

@@ -113,6 +113,12 @@ export component MainWindow inherits Window {
     callback squelch-toggled(bool);
     callback squelch-moved(float);
 
+    // The room there is for the pictures, so that they can be drawn to fit.
+    out property <length> picture-width: pictures.width;
+    out property <length> plot-height: pictures.plot-height;
+    out property <length> waterfall-height: root.show-waterfall ? pictures.height - pictures.plot-height - 16px : 0px;
+    // A click on the pictures, from 0 at their left edge to 1 at their right.
+    callback picture-clicked(float);
     in property <image> plot-image;
     in property <image> waterfall-image;
     in property <bool> show-waterfall: true;
@@ -421,11 +427,13 @@ export component MainWindow inherits Window {
         }
 
         // The spectrum over the waterfall, sharing one frequency axis and the station's marker.
-        // The scroll wheel steps the station.
+        // A click tunes to that place, and the scroll wheel steps the station.
         pictures := TouchArea {
             vertical-stretch: 1;
             min-height: 150px;
             preferred-height: 300px;
+            mouse-cursor: crosshair;
+            clicked => { root.picture-clicked(self.mouse-x / self.width); }
 
             scroll-event(event) => {
                 root.scroll-frequency(false, event.delta-y / 1px);

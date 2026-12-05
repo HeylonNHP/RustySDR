@@ -17,7 +17,7 @@ nobody has approved or tried. **Ask** is a question to put to the user before th
 | 7a window, device picker, Start/Stop, errors | Built. Tried by the user: "looks and runs fine". |
 | 7b tuning: station and centre boxes, step list, keyboard and scroll wheel | Built. Tried by the user: "it works fine". |
 | 7c mode, gain, volume, squelch | Built and tried. The gain slider was fixed (BO) and now works well. |
-| 7d spectrum and waterfall | Built. **Not yet tried by the user.** |
+| 7d spectrum and waterfall | Built and tried. Full-resolution drawing and click-to-tune added (BU to BW); **those are not yet tried.** |
 | 7e settings panel | Not started |
 
 ## First: get the user's result for 7d
@@ -28,14 +28,10 @@ Decision BA: stop after each part for the user to try it. Do not start 7e before
 cargo run --release -- --tune 102.3
 ```
 
-- Do stations appear where their frequencies are, with the marker on the tuned one?
-- Retune and move the centre; scroll over the pictures. Old waterfall rows stay where they were
-  (BQ), so after a move they do not match the axis.
-- Is the history long enough? 200 rows at 30 a second is under 7 seconds (`waterfall_history`).
-- Note RustySDR's processor use in `top` while it runs, and the window's size. Put it in the
+- Maximize the window: is the waterfall sharp, and is it still smooth?
+- Click on stations in both pictures, with 100 kHz steps and with a smaller step.
+- Note RustySDR's processor use in `top` while it runs, small and maximized. Put it in the
   "Measured" line of "Step 7d as built".
-- Turn automatic range off and try both sliders and each colour map.
-- Is it smooth? Does the sound stay clean while it runs?
 
 ## How the pieces fit
 
@@ -124,7 +120,7 @@ with the user before calling the step finished.
 ## Working agreement
 
 - Before a part, ask its questions in one batch: short, plain English, each with a suggested
-  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BU onwards).
+  answer. Record the answers in `DSP_ARCH_DECISIONS.md` (next letters: BX onwards).
 - Commit each tested piece without asking. **Never push without being asked.**
 - Record each part as built in `DSP_ARCH_DECISIONS.md`, listing choices made without asking, and
   tell the user those choices.

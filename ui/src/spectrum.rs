@@ -6,12 +6,9 @@ use std::collections::VecDeque;
 use messages::{FrameRate, Frequency, SpectrumFrame};
 use slint::Rgb8Pixel;
 
-/// The width of both pictures in pixels. The window stretches them to its own size, so that
-/// resizing it keeps the waterfall's history.
-pub(crate) const COLUMNS: usize = 640;
-/// The height of the plot's picture in pixels.
-pub(crate) const PLOT_ROWS: usize = 160;
-/// Waterfall rows kept when the config asks for a continuous one.
+/// The largest picture drawn, in pixels each way; far beyond any screen it is made for.
+pub(crate) const MAX_PIXELS: usize = 4_096;
+/// Waterfall rows kept at least, when the config asks for a continuous one.
 const CONTINUOUS_ROWS: u32 = 256;
 
 /// The automatic range starts this far under the noise floor and is this tall.
@@ -66,7 +63,8 @@ const COLOR_MAPS: [ColorMap; 4] = [
 pub struct DisplayOptions {
     /// Frames the plot is smoothed over; 0 or 1 is none.
     pub averaging: u32,
-    /// Waterfall rows kept, or 0 for a continuous one.
+    /// Waterfall rows kept at least, even if the window shows fewer; 0 is continuous. A window
+    /// that shows more keeps more.
     pub history_rows: u32,
     /// The colour map's name; an unknown one gives the first.
     pub color_map: String,
@@ -88,16 +86,26 @@ impl Default for DisplayOptions {
     }
 }
 
+/// One row of the waterfall.
+#[derive(Debug, Default)]
+struct Row {
+    bins: Vec<f32>,
+    /// `bins` at the width last drawn, kept so that drawing need not work it out each time.
+    columns: Vec<f32>,
+}
+
 /// What the pictures are made from, and how.
 #[derive(Debug)]
 pub(crate) struct Spectrum {
     averaging: u32,
-    rows: usize,
+    /// Waterfall rows kept at least, and the number the window shows now.
+    least_rows: usize,
+    shown_rows: usize,
     /// The smoothed power of each bin, and the centre it was gathered at.
     smoothed: Vec<f32>,
     center: Option<Frequency>,
-    /// Waterfall rows, newest first, each [`COLUMNS`] long.
-    history: VecDeque<Vec<f32>>,
+    /// Waterfall rows, newest first.
+    history: VecDeque<Row>,
     automatic: bool,
     /// The automatic floor, once there has been a frame.
     followed_floor: Option<f32>,
@@ -129,7 +137,8 @@ impl Spectrum {
             });
         Self {
             averaging: options.averaging.max(1),
-            rows: rows as usize,
+            least_rows: rows as usize,
+            shown_rows: 0,
             smoothed: Vec::new(),
             center: None,
             history: VecDeque::new(),
@@ -142,8 +151,10 @@ impl Spectrum {
         }
     }
 
-    pub(crate) fn rows(&self) -> usize {
-        self.rows
+    /// The number of waterfall rows kept: one for each the window shows, and no fewer than the
+    /// config asks (answer BW).
+    fn kept_rows(&self) -> usize {
+        self.least_rows.max(self.shown_rows)
     }
 
     /// Take a frame: one more waterfall row, and the plot moves towards it.
@@ -164,16 +175,17 @@ impl Spectrum {
         }
 
         // Old rows stay as they are when the centre moves (answer BQ).
-        let mut row = if self.history.len() >= self.rows {
+        self.history.truncate(self.kept_rows());
+        let mut row = if self.history.len() == self.kept_rows() {
             self.history.pop_back().unwrap_or_default()
         } else {
-            Vec::new()
+            Row::default()
         };
-        columns(bins, &mut row);
+        row.bins.clone_from(bins);
+        row.columns.clear();
         self.history.push_front(row);
 
-        let mut sorted = Vec::new();
-        columns(&self.smoothed, &mut sorted);
+        let mut sorted = self.smoothed.clone();
         sorted.sort_by(f32::total_cmp);
         let floor = sorted[sorted.len() / 2] - BELOW_FLOOR_DB;
         // A silent source gives minus infinity, which must not stick.
@@ -244,49 +256,59 @@ impl Spectrum {
         ((db - floor) / range).clamp(0.0, 1.0)
     }
 
-    /// Draw the plot into [`COLUMNS`] by [`PLOT_ROWS`] pixels, top row first.
-    pub(crate) fn draw_plot(&self, pixels: &mut [Rgb8Pixel]) {
+    /// Draw the plot into `width` pixels a row, top row first.
+    pub(crate) fn draw_plot(&self, pixels: &mut [Rgb8Pixel], width: usize) {
         pixels.fill(BACKGROUND);
-        if self.smoothed.is_empty() || pixels.len() < COLUMNS * PLOT_ROWS {
+        let height = pixels.len() / width.max(1);
+        if self.smoothed.is_empty() || width == 0 || height == 0 {
             return;
         }
         let mut values = Vec::new();
-        columns(&self.smoothed, &mut values);
+        columns(&self.smoothed, width, &mut values);
         let mut previous = None;
         for (x, &db) in values.iter().enumerate() {
-            let top = ((1.0 - self.height(db)) * (PLOT_ROWS - 1) as f32).round() as usize;
-            for y in top + 1..PLOT_ROWS {
-                pixels[y * COLUMNS + x] = FILL;
+            let top = ((1.0 - self.height(db)) * (height - 1) as f32).round() as usize;
+            for y in top + 1..height {
+                pixels[y * width + x] = FILL;
             }
             // Join up with the column before, so a steep edge is still a line.
             let from = previous.unwrap_or(top);
             for y in from.min(top)..=from.max(top) {
-                pixels[y * COLUMNS + x] = LINE;
+                pixels[y * width + x] = LINE;
             }
             previous = Some(top);
         }
     }
 
-    /// Draw the waterfall into [`COLUMNS`] by [`Spectrum::rows`] pixels, newest at the top.
-    pub(crate) fn draw_waterfall(&self, pixels: &mut [Rgb8Pixel]) {
+    /// Draw the waterfall into `width` pixels a row, one row for each frame, newest at the top.
+    pub(crate) fn draw_waterfall(&mut self, pixels: &mut [Rgb8Pixel], width: usize) {
         pixels.fill(BACKGROUND);
+        if width == 0 {
+            return;
+        }
+        self.shown_rows = (pixels.len() / width).min(MAX_PIXELS);
+        let (floor, range) = self.levels();
         let last = self.colors.len() - 1;
-        let (lines, _) = pixels.as_chunks_mut::<COLUMNS>();
-        for (row, out) in self.history.iter().zip(lines) {
-            for (&db, pixel) in row.iter().zip(out) {
-                *pixel = self.colors[(self.height(db) * last as f32) as usize];
+        let scale = last as f32 / range;
+        for (row, out) in self.history.iter_mut().zip(pixels.chunks_exact_mut(width)) {
+            if row.columns.len() != width {
+                columns(&row.bins, width, &mut row.columns);
+            }
+            for (&db, pixel) in row.columns.iter().zip(out) {
+                // The cast stops at 0 for anything below the scale.
+                *pixel = self.colors[(((db - floor) * scale) as usize).min(last)];
             }
         }
     }
 }
 
-/// Reduce or stretch `bins` to [`COLUMNS`] values, each the strongest of its bins, so a narrow
+/// Reduce or stretch `bins` to `width` values, each the strongest of its bins, so a narrow
 /// station is not averaged away.
-fn columns(bins: &[f32], out: &mut Vec<f32>) {
+fn columns(bins: &[f32], width: usize, out: &mut Vec<f32>) {
     out.clear();
-    out.extend((0..COLUMNS).map(|column| {
-        let start = column * bins.len() / COLUMNS;
-        let end = ((column + 1) * bins.len() / COLUMNS).max(start + 1);
+    out.extend((0..width).map(|column| {
+        let start = column * bins.len() / width;
+        let end = ((column + 1) * bins.len() / width).max(start + 1);
         bins[start..end.min(bins.len())]
             .iter()
             .copied()
@@ -338,9 +360,12 @@ mod tests {
         }
     }
 
-    fn waterfall(spectrum: &Spectrum) -> Vec<Rgb8Pixel> {
-        let mut pixels = vec![Rgb8Pixel::default(); COLUMNS * spectrum.rows()];
-        spectrum.draw_waterfall(&mut pixels);
+    const COLUMNS: usize = 640;
+    const PLOT_ROWS: usize = 160;
+
+    fn waterfall(spectrum: &mut Spectrum) -> Vec<Rgb8Pixel> {
+        let mut pixels = vec![Rgb8Pixel::default(); COLUMNS * 16];
+        spectrum.draw_waterfall(&mut pixels, COLUMNS);
         pixels
     }
 
@@ -351,13 +376,13 @@ mod tests {
         let column = 1_536 * COLUMNS / 2_048;
 
         let mut plot = vec![Rgb8Pixel::default(); COLUMNS * PLOT_ROWS];
-        spectrum.draw_plot(&mut plot);
+        spectrum.draw_plot(&mut plot, COLUMNS);
         // The station reaches two thirds of the way up: -20 dB on a scale from -85 up 60.
         let top_of = |x: usize| (0..PLOT_ROWS).find(|y| plot[y * COLUMNS + x] != BACKGROUND);
         assert_eq!(top_of(column), Some(0));
         assert!(top_of(10).expect("noise") > PLOT_ROWS * 3 / 4);
 
-        let rows = waterfall(&spectrum);
+        let rows = waterfall(&mut spectrum);
         assert_eq!(rows[column], *spectrum.colors.last().expect("colors"));
         assert_ne!(rows[10], rows[column]);
         // Only one row so far.
@@ -370,7 +395,7 @@ mod tests {
         spectrum.add(&frame(100_000_000, station(512)));
         // The centre moves: the old row is not shifted.
         spectrum.add(&frame(100_500_000, station(1_536)));
-        let rows = waterfall(&spectrum);
+        let rows = waterfall(&mut spectrum);
         let strong = *spectrum.colors.last().expect("colors");
         assert_eq!(rows[1_536 * COLUMNS / 2_048], strong);
         assert_eq!(rows[COLUMNS + 512 * COLUMNS / 2_048], strong);
@@ -380,7 +405,7 @@ mod tests {
         }
         assert_eq!(spectrum.history.len(), 16);
         spectrum.clear();
-        assert!(waterfall(&spectrum).iter().all(|p| *p == BACKGROUND));
+        assert!(waterfall(&mut spectrum).iter().all(|p| *p == BACKGROUND));
     }
 
     #[test]
@@ -435,9 +460,40 @@ mod tests {
     }
 
     #[test]
+    fn a_larger_picture_is_sharper_and_keeps_more_rows() {
+        let mut spectrum = Spectrum::new(&options(1));
+        // Two stations three bins apart: one column at 640 wide, two at 2,048.
+        let mut bins = station(1_000);
+        bins[1_003] = -20.0;
+        spectrum.add(&frame(100_000_000, bins));
+        let strong = *spectrum.colors.last().expect("colors");
+        let lit = |pixels: &[Rgb8Pixel]| pixels.iter().filter(|p| **p == strong).count();
+        let mut small = vec![Rgb8Pixel::default(); 640 * 10];
+        spectrum.draw_waterfall(&mut small, 640);
+        let mut large = vec![Rgb8Pixel::default(); 2_048 * 100];
+        spectrum.draw_waterfall(&mut large, 2_048);
+        assert_eq!(lit(&large[..2_048]), 2);
+        assert!(lit(&small[..640]) >= 1);
+
+        // The config asks for 16 rows at least; this window shows 100, so 100 are kept.
+        for _ in 0..200 {
+            spectrum.add(&frame(100_000_000, station(1_000)));
+        }
+        assert_eq!(spectrum.history.len(), 100);
+        spectrum.draw_waterfall(&mut small, 640);
+        spectrum.add(&frame(100_000_000, station(1_000)));
+        assert_eq!(spectrum.history.len(), 16);
+
+        // Nothing to draw into does no harm.
+        spectrum.draw_waterfall(&mut [], 0);
+        spectrum.draw_plot(&mut [], 0);
+        spectrum.draw_plot(&mut [], 640);
+    }
+
+    #[test]
     fn fewer_bins_than_columns_still_fill_the_width() {
         let mut out = Vec::new();
-        columns(&[1.0, 2.0], &mut out);
+        columns(&[1.0, 2.0], COLUMNS, &mut out);
         assert_eq!(out.len(), COLUMNS);
         assert_eq!((out[0], out[COLUMNS - 1]), (1.0, 2.0));
     }

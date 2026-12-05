@@ -14,7 +14,7 @@ Gain slider, tuner AGC and RTL AGC checkboxes. Volume and mute on the system def
 A settings panel for the frame rate, saved to the config. Keyboard navigation like an ordinary
 desktop form.
 
-**Not in the MVP** (squelch has since been added; see answer BC in the decision record): PPM correction, stereo, RDS, click-to-tune, recording, IQ correction,
+**Not in the MVP** (squelch has since been added; see answer BC in the decision record): PPM correction, stereo, RDS, recording, IQ correction,
 audio output picker, multiple VFOs, the demodulation thread setting, bias tee.
 
 ## Before step 1
@@ -129,7 +129,7 @@ Software renderer first; GPU rendering is left for later.
 - 7b. Frequency entry, step size, up/down by keyboard and scroll wheel, center and VFO controls.
   *Built 2026-12-04.*
 - 7c. Mode, de-emphasis, gain slider, AGC checkboxes, volume, mute, and squelch with the channel level. *Built 2026-12-05.*
-- 7d. Spectrum and waterfall with the VFO marker. *Built 2026-12-05.*
+- 7d. Spectrum and waterfall with the VFO marker. *Built 2026-12-05, with click-to-tune (answers BU and BV), which was outside the MVP.*
 - 7e. Settings panel with the frame rate.
 
 **Save the frame rate without damaging the file.** The current `save_config` rewrites all of

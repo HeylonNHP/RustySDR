@@ -524,7 +524,7 @@ Code: `ui/src/spectrum.rs` (drawing, plain Rust), `ui/src/window.rs` and `app.sl
 | Choice | Value | Why |
 |---|---|---|
 | Frames' path | A queue of two, oldest thrown away, from the spectrum worker to the window. Not `Event`s. | The event channel is unbounded and the controller only wakes ten times a second. |
-| Drawing | Both pictures are pixel buffers, 640 wide: the plot 160 high, the waterfall one pixel per row of `waterfall_history` (0: 256 rows). The window stretches them. | Needs no extra `slint` feature; resizing keeps the history. |
+| Drawing | Both pictures are pixel buffers the size of their place on screen, one pixel to a screen pixel. | Needs no extra `slint` feature. At first they were 640 wide and stretched, which looked blocky in a large window. |
 | Redraw | When frames arrive, at the config's frame rate. | |
 | Narrow signals | Each column shows the strongest of its bins. | |
 | Smoothing | The plot only, an average with weight 1/`spectrum_averaging`; it starts again when the centre moves. Waterfall rows are unsmoothed. | BD. |
@@ -537,11 +537,23 @@ Code: `ui/src/spectrum.rs` (drawing, plain Rust), `ui/src/window.rs` and `app.sl
 | Config keys | `show_waterfall` is honoured. `fft_height`, `peak_hold` and `zoom_model` are not used. | Peak hold is later (BD). |
 | Window | Now 700 by 740, at least 560 by 640. | Room for the pictures. |
 
-**Measured:** drawing both pictures and the window took 1.1 ms a frame, release build, 700 by
-740, off screen, on an i9-14900HX. The whole program's load with a radio is not measured, nor
-anything on the target machines (step 8).
+**Tried** by the user with a radio (2026-12-05): "mostly fine"; the waterfall looked blocky when
+maximised, and click-to-tune was wanted.
 
-**Not yet checked:** a person watching it with a radio.
+| | Question | Answer |
+|---|---|---|
+| BU | Where does a click on the pictures tune to? | The multiple of the chosen step nearest the click. |
+| BV | Which pictures respond? | The plot and the waterfall. |
+| BW | What does a taller waterfall do? | One row per screen pixel, so more history. The config's `waterfall_history` is the least kept. |
+
+Click-to-tune was outside the MVP until this. A click near either edge of the band moves the
+centre, by the same rule as typing a frequency (BE). A history shorter than the window is only as
+long as has been gathered since Start.
+
+**Measured:** drawing both pictures and the window took 1.2 ms a frame at 700 by 740 and 5.3 ms
+at 1920 by 1030 (16% of one core at 30 frames a second), release build, off screen, on an
+i9-14900HX. The load on a real display is not measured, nor anything on the target machines
+(step 8).
 
 ## Front-end corrections (2026-12-02)
 

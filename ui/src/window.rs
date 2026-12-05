@@ -1,6 +1,6 @@
 //! Connects the window to the view model and the message channels.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -13,7 +13,7 @@ use slint::{
 use thiserror::Error;
 
 use crate::generated::MainWindow;
-use crate::spectrum::{COLUMNS, DisplayOptions, PLOT_ROWS, Spectrum};
+use crate::spectrum::{DisplayOptions, MAX_PIXELS, Spectrum};
 use crate::view_model::{Target, ViewModel};
 
 /// How often events from the engine are taken up.
@@ -56,6 +56,8 @@ pub fn run(
         if changed {
             link.refresh();
         }
+        // A resized window needs new pictures even when no frames are coming.
+        link.draw_if_resized();
     });
 
     window.run()?;
@@ -123,6 +125,29 @@ struct Link {
     shown: Rc<RefCell<Shown>>,
     commands: Sender<Command>,
     spectrum: Rc<RefCell<Spectrum>>,
+    /// The size the pictures were last drawn at.
+    drawn: Rc<Cell<Pictures>>,
+}
+
+/// The pictures' size in screen pixels.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct Pictures {
+    width: usize,
+    plot_height: usize,
+    waterfall_height: usize,
+}
+
+impl Pictures {
+    /// The size the window now has room for.
+    fn of(window: &MainWindow) -> Self {
+        let scale = window.window().scale_factor();
+        let pixels = |length: f32| ((length * scale).round().max(1.0) as usize).min(MAX_PIXELS);
+        Self {
+            width: pixels(window.get_picture_width()),
+            plot_height: pixels(window.get_plot_height()),
+            waterfall_height: pixels(window.get_waterfall_height()),
+        }
+    }
 }
 
 impl Link {
@@ -134,6 +159,7 @@ impl Link {
             shown: Rc::default(),
             commands,
             spectrum: Rc::new(RefCell::new(Spectrum::new(display))),
+            drawn: Rc::default(),
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
         window.set_color_maps(ModelRc::new(VecModel::from(maps)));
@@ -209,6 +235,17 @@ impl Link {
         link.connect_channel(window);
         link.connect_levels(window);
         link.connect_display(window);
+        window.on_picture_clicked({
+            let link = link.clone();
+            move |across| {
+                let command = link.model.borrow_mut().click(across);
+                if let Some(command) = command {
+                    link.shown.borrow_mut().ask(Target::Station);
+                    link.send(command);
+                }
+                link.refresh();
+            }
+        });
         link.show_scale();
         link.draw();
         link
@@ -249,6 +286,14 @@ impl Link {
         });
     }
 
+    fn draw_if_resized(&self) {
+        if let Some(window) = self.window.upgrade()
+            && Pictures::of(&window) != self.drawn.get()
+        {
+            self.draw();
+        }
+    }
+
     /// Put the scale's controls where the scale is.
     fn show_scale(&self) {
         let Some(window) = self.window.upgrade() else {
@@ -273,19 +318,22 @@ impl Link {
         }
     }
 
-    /// Draw both pictures.
+    /// Draw both pictures, one pixel of picture to one of screen.
     fn draw(&self) {
         let Some(window) = self.window.upgrade() else {
             return;
         };
-        let spectrum = self.spectrum.borrow();
+        let size = Pictures::of(&window);
+        self.drawn.set(size);
+        let mut spectrum = self.spectrum.borrow_mut();
         // New buffers each time: the window still holds the ones it is showing.
-        let mut plot = SharedPixelBuffer::<Rgb8Pixel>::new(COLUMNS as u32, PLOT_ROWS as u32);
-        spectrum.draw_plot(plot.make_mut_slice());
+        let buffer =
+            |height: usize| SharedPixelBuffer::<Rgb8Pixel>::new(size.width as u32, height as u32);
+        let mut plot = buffer(size.plot_height);
+        spectrum.draw_plot(plot.make_mut_slice(), size.width);
         window.set_plot_image(Image::from_rgb8(plot));
-        let mut waterfall =
-            SharedPixelBuffer::<Rgb8Pixel>::new(COLUMNS as u32, spectrum.rows() as u32);
-        spectrum.draw_waterfall(waterfall.make_mut_slice());
+        let mut waterfall = buffer(size.waterfall_height);
+        spectrum.draw_waterfall(waterfall.make_mut_slice(), size.width);
         window.set_waterfall_image(Image::from_rgb8(waterfall));
         let (floor, range) = spectrum.levels();
         window.set_top_text(format!("{:.0} dB", floor + range).into());
@@ -663,9 +711,60 @@ mod tests {
         }
         assert!(runs[2].1 - runs[2].0 >= 150 && runs[2].1 >= 700, "{runs:?}");
 
+        the_pictures_follow_the_window_and_a_click_tunes(&window, &adapter, runs[2].0 + 20);
         typing_is_only_overwritten_by_news(&window);
         a_slider_is_not_pulled_back_by_an_old_state(&window);
         frames_are_drawn_and_a_new_start_clears_them(&window);
+    }
+
+    /// Run from the test above, which owns the platform.
+    fn the_pictures_follow_the_window_and_a_click_tunes(
+        window: &MainWindow,
+        adapter: &MinimalSoftwareWindow,
+        on_picture: i32,
+    ) {
+        use crate::view_model::tests::state;
+
+        let (commands, sent) = flume::unbounded();
+        let link = Link::connect(window, commands, &DisplayOptions::default());
+        link.take(Event::State(state(false, Some("r0"))));
+        link.refresh();
+        let sizes = || {
+            let plot = window.get_plot_image().size();
+            let waterfall = window.get_waterfall_image().size();
+            assert_eq!(plot.width, waterfall.width);
+            // A third of the height for the plot, less the axis, and twice that below.
+            assert!(waterfall.height.abs_diff(2 * plot.height) <= 2);
+            (plot.width, waterfall.height)
+        };
+        let before = sizes();
+        // Less the window's padding.
+        assert!((660..=700).contains(&before.0), "{before:?}");
+
+        adapter.set_size(slint::PhysicalSize::new(1_900, 1_000));
+        slint::platform::update_timers_and_animations();
+        link.draw_if_resized();
+        let after = sizes();
+        assert!((1_860..=1_900).contains(&after.0), "{after:?}");
+        assert!(after.1 > before.1, "{before:?} {after:?}");
+        adapter.set_size(slint::PhysicalSize::new(700, 740));
+        slint::platform::update_timers_and_animations();
+
+        // The middle of the pictures is the centre frequency, 102.3 MHz.
+        let position = slint::LogicalPosition::new(350.0, on_picture as f32);
+        let button = slint::platform::PointerEventButton::Left;
+        for event in [
+            WindowEvent::PointerMoved { position },
+            WindowEvent::PointerPressed { position, button },
+            WindowEvent::PointerReleased { position, button },
+        ] {
+            window.window().dispatch_event(event);
+        }
+        let Ok(Command::SetVfoFrequency { frequency, .. }) = sent.try_recv() else {
+            panic!("the click did not tune");
+        };
+        assert_eq!(frequency.hz(), 102_300_000);
+        assert!(sent.try_recv().is_err());
     }
 
     /// Run from the test above, which owns the platform.
@@ -676,8 +775,6 @@ mod tests {
         let link = Link::connect(window, commands, &DisplayOptions::default());
         let picture = || window.get_waterfall_image().to_rgb8().expect("pixels");
         let blank = picture();
-        assert_eq!((blank.width(), blank.height()), (640, 200));
-        assert_eq!(window.get_plot_image().size().height, 160);
 
         link.take(Event::State(state(true, Some("r0"))));
         link.refresh();

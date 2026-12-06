@@ -5,6 +5,7 @@
 
 mod domain;
 mod protocol;
+mod scan;
 
 pub use domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
@@ -16,3 +17,4 @@ pub use protocol::{
     Command, Counts, DeviceInfo, DeviceSettings, Event, RecordingReport, RecordingSetup,
     SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
 };
+pub use scan::{ScanEnd, ScanMode, ScanPhase, ScanReport, ScanSetup, ScanThreshold, ScanTiming};

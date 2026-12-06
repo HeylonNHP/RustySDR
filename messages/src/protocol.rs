@@ -8,6 +8,7 @@ use crate::domain::{
     DeviceId, FrameRate, Frequency, Gain, RecordingPhase, RecordingSettings, SampleRate, Squelch,
     StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
 };
+use crate::scan::{ScanReport, ScanSetup};
 
 /// Settings of the radio itself, shared by every VFO.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -220,6 +221,10 @@ pub enum Command {
     StartRecording,
     /// Close the file.
     StopRecording,
+    /// Start scanning. Only while receiving. Any tuning by hand ends the scan.
+    StartScan(ScanSetup),
+    /// End the scan, leaving the VFO where it is.
+    StopScan,
     /// Stop everything: the program is closing.
     Quit,
 }
@@ -279,6 +284,8 @@ pub enum Event {
     Counts(Counts),
     /// How the recording is going. The last one of each recording has `ended` set.
     Recording(RecordingReport),
+    /// The scanner's phase, sent when it changes.
+    Scan(ScanReport),
     /// A problem to show the user, in plain words.
     Error(String),
 }

@@ -47,7 +47,7 @@ impl From<SampleRate> for Capture {
 
 /// The furthest the station may be from the centre with its whole channel usable, and inside
 /// the tuner's filter, which is centred there too.
-fn reach_hz(capture: Capture, width: ChannelWidth) -> u64 {
+pub fn reach_hz(capture: Capture, width: ChannelWidth) -> u64 {
     let mut half = u64::from(capture.rate.hz()) * USABLE.0 / USABLE.1;
     if let Some(filter) = capture.filter {
         half = half.min(u64::from(filter.hz()) / 2);

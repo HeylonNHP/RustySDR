@@ -10,5 +10,6 @@ pub mod fanout;
 pub mod frontend;
 pub mod recorder;
 pub mod runner;
+pub mod scanner;
 pub mod spectrum;
 pub mod tuning;

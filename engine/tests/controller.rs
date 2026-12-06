@@ -1416,3 +1416,128 @@ fn a_folder_that_cannot_be_used_is_said_in_words_and_changes_nothing() {
     harness.quit();
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+fn scan_setup(from: u64, to: u64) -> messages::ScanSetup {
+    messages::ScanSetup {
+        mode: messages::ScanMode::Range {
+            from: hz(from),
+            to: hz(to),
+        },
+        step_hz: 25_000,
+        // Everything counts as a peak, so the scan goes straight to checking.
+        threshold: messages::ScanThreshold::from_db(-140.0).expect("threshold"),
+        timing: messages::ScanTiming::new(0, 0, None).expect("timing"),
+    }
+}
+
+impl Harness {
+    /// The next scan report that `wanted` accepts. Other events are skipped.
+    fn scan_report(&self, wanted: impl Fn(&messages::ScanReport) -> bool) -> messages::ScanReport {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while Instant::now() < deadline {
+            if let Event::Scan(report) = self.next()
+                && wanted(&report)
+            {
+                return report;
+            }
+        }
+        panic!("no wanted scan report");
+    }
+
+    /// A receiver that is running with its spectrum and the squelch on.
+    fn scanning_ready() -> Self {
+        let harness = Self::start_with(
+            Plan {
+                radios: 1,
+                ..Plan::default()
+            },
+            Some(FrameQueue::new()),
+        );
+        harness.next();
+        harness.next_state();
+        harness.send(Command::SetSquelch {
+            vfo: V0,
+            squelch: Some(Squelch::from_db(-120.0).expect("squelch")),
+        });
+        harness.next_state();
+        harness.send(Command::Start);
+        harness.next_state();
+        harness
+    }
+}
+
+#[test]
+fn a_scan_is_refused_in_plain_words_when_it_cannot_work() {
+    let harness = Harness::start_with(
+        Plan {
+            radios: 1,
+            ..Plan::default()
+        },
+        Some(FrameQueue::new()),
+    );
+    harness.next();
+    harness.next_state();
+    let setup = scan_setup(100_000_000, 100_200_000);
+    // Not receiving.
+    harness.send(Command::StartScan(setup.clone()));
+    let (_, error) = harness.next_state();
+    assert!(error.expect("a message").contains("Start the receiver"));
+    // Squelch off.
+    harness.send(Command::Start);
+    harness.next_state();
+    harness.send(Command::StartScan(setup));
+    let (_, error) = harness.next_state();
+    assert!(error.expect("a message").contains("squelch"));
+    // A range that runs backwards.
+    harness.send(Command::SetSquelch {
+        vfo: V0,
+        squelch: Some(Squelch::from_db(-120.0).expect("squelch")),
+    });
+    harness.next_state();
+    harness.send(Command::StartScan(scan_setup(100_200_000, 100_000_000)));
+    let (_, error) = harness.next_state();
+    assert!(error.expect("a message").contains("cannot be scanned"));
+    harness.quit();
+}
+
+#[test]
+fn a_scan_holds_on_a_signal_and_stopping_it_leaves_the_vfo_there() {
+    let harness = Harness::scanning_ready();
+    harness.send(Command::StartScan(scan_setup(100_000_000, 100_200_000)));
+    harness.scan_report(|r| r.phase == messages::ScanPhase::Looking);
+    let held = harness.scan_report(|r| matches!(r.phase, messages::ScanPhase::Holding(_)));
+    let messages::ScanPhase::Holding(frequency) = held.phase else {
+        unreachable!()
+    };
+    assert!((100_000_000..=100_200_000).contains(&frequency.hz()));
+    harness.send(Command::StopScan);
+    let stopped = harness.scan_report(|r| r.phase == messages::ScanPhase::Stopped);
+    assert_eq!(stopped.reason, Some(messages::ScanEnd::Requested));
+    let (state, _) = harness.next_state();
+    let (station, _) = tuned(&state);
+    assert!(
+        (100_000_000..=100_200_000).contains(&station),
+        "the VFO stays inside the range it was scanning"
+    );
+    harness.quit();
+}
+
+#[test]
+fn tuning_by_hand_or_stopping_the_receiver_ends_a_scan() {
+    let harness = Harness::scanning_ready();
+    harness.send(Command::StartScan(scan_setup(100_000_000, 100_200_000)));
+    harness.scan_report(|r| r.phase == messages::ScanPhase::Looking);
+    harness.send(Command::SetVfoFrequency {
+        vfo: V0,
+        frequency: hz(100_100_000),
+    });
+    let stopped = harness.scan_report(|r| r.phase == messages::ScanPhase::Stopped);
+    assert_eq!(stopped.reason, Some(messages::ScanEnd::Tuned));
+
+    harness.send(Command::StartScan(scan_setup(100_000_000, 100_200_000)));
+    harness.scan_report(|r| r.phase == messages::ScanPhase::Looking);
+    harness.send(Command::Stop);
+    let stopped = harness.scan_report(|r| r.phase == messages::ScanPhase::Stopped);
+    assert_eq!(stopped.reason, Some(messages::ScanEnd::ReceiverStopped));
+    harness.quit();
+}

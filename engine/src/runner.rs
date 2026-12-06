@@ -53,12 +53,27 @@ pub struct SpectrumOptions {
 pub struct FrameQueue {
     sender: flume::Sender<SpectrumFrame>,
     frames: flume::Receiver<SpectrumFrame>,
+    /// A second queue with the same frames, for the scanner. Each queue has its own reader, so
+    /// neither takes frames from the other.
+    scan_sender: flume::Sender<SpectrumFrame>,
+    scan_frames: flume::Receiver<SpectrumFrame>,
 }
 
 impl FrameQueue {
     pub fn new() -> Self {
         let (sender, frames) = flume::bounded(2);
-        Self { sender, frames }
+        let (scan_sender, scan_frames) = flume::bounded(2);
+        Self {
+            sender,
+            frames,
+            scan_sender,
+            scan_frames,
+        }
+    }
+
+    /// The end the scanner reads frames from.
+    pub fn scan_frames(&self) -> flume::Receiver<SpectrumFrame> {
+        self.scan_frames.clone()
     }
 
     /// The end to read frames from.
@@ -68,6 +83,12 @@ impl FrameQueue {
 
     /// Add a frame. Returns whether there was room for it without losing one.
     fn push(&self, frame: SpectrumFrame) -> bool {
+        // The scanner's copy; it too throws the oldest away. Nobody reading it costs only the
+        // copy.
+        if self.scan_sender.try_send(frame.clone()).is_err() {
+            let _ = self.scan_frames.try_recv();
+            let _ = self.scan_sender.try_send(frame.clone());
+        }
         match self.sender.try_send(frame) {
             Ok(()) => true,
             // Full: throw the oldest away for the new one, and count that one as dropped.

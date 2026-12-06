@@ -12,7 +12,7 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
     DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, RecordingSettings,
-    RecordingSetup, SampleRate, Squelch, StateSnapshot, StereoMode, StereoThreshold, Tone,
+    RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot, StereoMode, StereoThreshold, Tone,
     TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
@@ -257,6 +257,8 @@ pub fn spawn<B: Backend>(
                 devices: Vec::new(),
                 selected: None,
                 running: None,
+                scan: None,
+                scan_silenced: false,
             }
             .run(&commands);
         })
@@ -357,6 +359,10 @@ struct Controller<B> {
     gain_written: Option<Instant>,
     /// The width each mode was last used with.
     widths: Widths,
+    /// The scan being made, if any.
+    scan: Option<scanner::ScanRun>,
+    /// Whether the scan has the sound silenced between signals.
+    scan_silenced: bool,
 }
 
 impl<B: Backend> Controller<B> {
@@ -365,10 +371,16 @@ impl<B: Backend> Controller<B> {
         // Watching goes by the clock, not by quiet: a slider being dragged sends commands
         // without a pause, and that is when the level is wanted most.
         let mut next_watch = Instant::now() + POLL;
+        let mut next_scan = Instant::now();
         loop {
             let wake = match self.gain_written {
                 Some(written) if self.gain_waiting => next_watch.min(written + GAIN_INTERVAL),
                 _ => next_watch,
+            };
+            let wake = if self.scan.is_some() {
+                wake.min(next_scan)
+            } else {
+                wake
             };
             match commands.recv_deadline(wake) {
                 Ok(Command::Quit) | Err(RecvTimeoutError::Disconnected) => break,
@@ -376,6 +388,10 @@ impl<B: Backend> Controller<B> {
                 Err(RecvTimeoutError::Timeout) => {},
             }
             self.write_waiting_gain();
+            if self.scan.is_some() && Instant::now() >= next_scan {
+                self.tick_scan();
+                next_scan = Instant::now() + scanner::SCAN_INTERVAL;
+            }
             if Instant::now() >= next_watch {
                 self.watch();
                 next_watch = Instant::now() + POLL;
@@ -406,9 +422,13 @@ impl<B: Backend> Controller<B> {
 
     fn handle(&mut self, command: Command) {
         Self::log_command(&command);
+        if let Some(reason) = scanner::ends_scan(&command) {
+            self.end_scan(reason);
+        }
         // Every command but Quit is answered with at least one state: the window counts on it
         // to know when its controls are up to date.
         match command {
+            command @ (Command::StartScan(_) | Command::StopScan) => self.handle_scan(command),
             command @ (Command::SetRecording(_)
             | Command::SetRecordingFolder(_)
             | Command::StartRecording
@@ -529,7 +549,7 @@ impl<B: Backend> Controller<B> {
                 if self.known(vfo) {
                     self.defaults.muted = muted;
                     if let Some(running) = &self.running {
-                        running.sound.set_muted(muted);
+                        running.sound.set_muted(muted || self.scan_silenced);
                     }
                     self.send_state();
                 }
@@ -900,6 +920,12 @@ impl<B: Backend> Controller<B> {
 
     /// Apply a new tuning, live if receiving. If the radio refuses, the old one stands.
     fn retune(&mut self, new: Tuning) {
+        self.apply_tuning(new);
+        self.send_state();
+    }
+
+    /// As [`Self::retune`], without answering with a state. Returns whether it worked.
+    fn apply_tuning(&mut self, new: Tuning) -> bool {
         if let Some(running) = &mut self.running
             && let Err(error) = running.session.retune(new.center, new.station)
         {
@@ -908,11 +934,12 @@ impl<B: Backend> Controller<B> {
                 "The radio would not tune to {:.3} MHz.",
                 new.station.hz() as f64 / 1e6
             ));
+            false
         } else {
             self.defaults.listen.center = Some(new.center);
             self.defaults.listen.frequency = new.station;
+            true
         }
-        self.send_state();
     }
 
     fn send(&self, event: Event) {
@@ -1043,6 +1070,7 @@ impl<B: Backend> Controller<B> {
     fn stop(&mut self) -> bool {
         // Start applies the newest gain.
         self.gain_waiting = false;
+        self.end_scan(ScanEnd::ReceiverStopped);
         let Some(mut running) = self.running.take() else {
             return false;
         };
@@ -1300,6 +1328,7 @@ fn device_message(error: &DeviceError) -> String {
 }
 
 mod recording;
+mod scanner;
 
 #[cfg(test)]
 mod tests;

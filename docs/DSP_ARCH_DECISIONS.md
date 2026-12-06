@@ -1316,3 +1316,30 @@ only while the format is FLAC. Built without questions; the choices:
   37.0 kB at 7 and 8; real speech will differ. CPU use per level has not been measured, nor on the
   Pi or the 2010 laptop.
 - Disabled while recording, like the other format settings.
+
+## Scanner decisions (2026-12-06)
+
+Asked for by the user: a scanner that controls the receiver's VFO, with its options in a new window
+(too many for the side panel) and two modes: a frequency range (watch the spectrum between two
+frequencies, follow the step size, go to a frequency strong enough to open the squelch) and a
+channel list. The plan is [SCANNER_PLAN.md](SCANNER_PLAN.md); it was made from a look at SDR++, SDR#,
+SDRangel, gqrx tools, hardware scanners and `rtl_power`, and at the code.
+
+| | Question | Answer |
+|---|---|---|
+| DW | How is a signal found? | In two stages. The user sets a threshold on the spectrum (like SDR++) and peaks above it are candidates. The VFO then moves to a candidate; if the squelch does not open, the scanner moves on. |
+| DX | A range wider than the radio's view? | The scanner hops the centre frequency by itself. |
+| DY | Holding and resuming? | Hold while the squelch is open; after it closes wait a delay the user sets, then go on. |
+| DZ | Where does the channel list live? | In the scanner window, in a file of its own. CSV import and export are in the first version; lockout, direction, a Hold button and per-channel mode are not. |
+| EA | Where does the step come from? | The main window's step when the scan starts. |
+| EB | Tuning by hand while scanning? | It stops the scan, and the VFO stays where it is. |
+| EC | Recording while scanning? | Unchanged: one file. |
+| ED | Ignored zones near the centre spike and band edges? | None. A false trigger is dropped when the squelch does not open. |
+| EE | How long does it go on? | Until stopped. |
+| EF | Very many steps? | No cap; the scanner window shows the number of steps in a pass. |
+| EG | The main window while scanning? | A "Scanning" note, and the tuning boxes locked. |
+| EH | The VFO between hits? | It does nothing, so it is never tuned to an empty frequency. It moves only briefly to confirm a candidate (the squelch cannot be asked any other way), and stays on a hit. Stopping leaves it on the last frequency. |
+| EI | Defaults? | Reasonable values the user can change: threshold -60 dB (a guess, to be checked on a real noise floor), 10 ms settle, 2 s resume delay, no maximum hold. |
+
+Known limit, accepted for the first version: the spectrum transforms only about a quarter of the
+samples (at most 8 FFTs a frame), so a short burst can fall between frames and be missed.

@@ -58,6 +58,8 @@ pub(crate) struct ViewModel {
     pending_recording: Option<RecordingSettings>,
     /// How the last or present recording is going.
     report: Option<RecordingReport>,
+    /// What the scanner is doing.
+    scan: messages::ScanPhase,
     /// Scrolling not yet amounting to a notch, and over which box.
     scrolled: Option<(Target, f32)>,
 }
@@ -95,6 +97,7 @@ impl ViewModel {
                 self.stereo = stereo;
             },
             Event::Recording(report) => self.report = Some(report),
+            Event::Scan(report) => self.scan = report.phase,
             Event::Error(message) => self.error = Some(message),
             Event::TunerFilters(filters) => self.filters = filters,
             Event::Losing(losing) => self.losing = losing,

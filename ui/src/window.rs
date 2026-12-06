@@ -846,7 +846,6 @@ impl Link {
             window.set_filter_index(model.filter_index());
         }
 
-        window.set_narrow(model.narrow());
         window.set_fm(model.fm());
         window.set_am(model.am());
         window.set_ssb(model.ssb());
@@ -1479,7 +1478,7 @@ mod tests {
 
     /// Enable every control and record its use.
     fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
-        window.set_narrow(true);
+        window.set_fm(true);
         window.set_am(true);
         window.set_ssb(true);
         window.set_speed_index(0);

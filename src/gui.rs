@@ -166,6 +166,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         .unwrap_or(DemodMode::FmWide);
     let mut widths = Widths::default();
     for (mode, key, saved) in [
+        (DemodMode::FmWide, "wide_width_hz", session.wide_width_hz),
         (
             DemodMode::FmNarrow,
             "narrow_width_hz",
@@ -409,6 +410,7 @@ mod tests {
             frequency_hz: Some(101_500_000),
             center_hz: Some(101_300_000),
             mode: Some("fm_n".into()),
+            wide_width_hz: None,
             narrow_width_hz: Some(25_000),
             am_width_hz: Some(8_000),
             am_detector: Some("sync_upper".into()),

@@ -771,7 +771,7 @@ fn gain_waits_for_the_radios_steps_and_is_then_set_live() {
 }
 
 #[test]
-fn mode_and_width_change_live_and_the_narrow_width_is_remembered() {
+fn mode_and_width_change_live_and_each_width_is_remembered() {
     let plan = Plan {
         radios: 1,
         ..Plan::default()
@@ -790,10 +790,10 @@ fn mode_and_width_change_live_and_the_narrow_width_is_remembered() {
     };
     let mode = |mode| Command::SetMode { vfo: V0, mode };
 
-    harness.send(narrow(25_000));
+    harness.send(narrow(150_000));
     let (state, error) = harness.next_state();
-    assert!(error.expect("a message").contains("fixed width"));
-    assert_eq!(width(&state), 200_000);
+    assert_eq!(error, None);
+    assert_eq!(width(&state), 150_000);
 
     harness.send(mode(DemodMode::FmNarrow));
     let (state, error) = harness.next_state();
@@ -811,7 +811,7 @@ fn mode_and_width_change_live_and_the_narrow_width_is_remembered() {
     harness.send(mode(DemodMode::FmWide));
     let (state, error) = harness.next_state();
     assert_eq!(error, None);
-    assert_eq!(width(&state), 200_000);
+    assert_eq!(width(&state), 150_000);
     assert_eq!(tuned(&state), (100_372_000, 100_244_000));
     assert_eq!(radio_center.load(Ordering::SeqCst), 100_244_000);
 

@@ -363,6 +363,7 @@ folded_sections = []     # any of "radio", "receiver", "audio", "display", "diag
 # frequency_hz = 101500000
 # center_hz = 101244000
 # mode = "fm_w"            # fm_w | fm_n | am | usb | lsb
+# wide_width_hz = 200000
 # narrow_width_hz = 12500
 # am_width_hz = 10000
 # am_detector = "envelope"   # envelope | sync | sync_upper | sync_lower

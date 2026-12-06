@@ -109,7 +109,6 @@ export component MainWindow inherits Window {
     in property <[string]> steps;
     in-out property <int> step-index;
 
-    in property <bool> narrow;
     in-out property <int> mode-index;
     in-out property <int> de-emphasis-index;
     in-out property <int> width-index;
@@ -488,10 +487,9 @@ export component MainWindow inherits Window {
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                         }
-                        Row {
+                        if root.fm: Row {
                             RowName { text: "De-emphasis"; }
                             ComboBox {
-                                enabled: root.fm;
                                 horizontal-stretch: 1;
                                 model: ["Off", "50 µs", "75 µs"];
                                 current-index <=> root.de-emphasis-index;
@@ -528,7 +526,6 @@ export component MainWindow inherits Window {
                             RowName { text: "Width kHz"; }
                             ComboBox {
                                 width: 90px;
-                                enabled: root.narrow;
                                 model: root.widths;
                                 current-index <=> root.width-index;
                                 selected => { root.choose-width(self.current-index); }
@@ -537,7 +534,6 @@ export component MainWindow inherits Window {
                             LineEdit {
                                 horizontal-stretch: 1;
                                 min-width: 50px;
-                                enabled: root.narrow;
                                 text <=> root.width-text;
                                 accepted(value) => { root.submit-width(value); }
                                 changed has-focus => {

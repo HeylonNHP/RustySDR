@@ -969,13 +969,19 @@ Choices made without asking:
 - The channel filter falls off over 15% of the width, as in FM.
 - No filter handles more than 30 ms at once (this also affects very narrow typed FM widths).
 - Default step 25 kHz (there is no 8.33 kHz step). Typed widths from 3 kHz.
-- De-emphasis does not apply to AM and is greyed out.
+- De-emphasis does not apply to AM and is not shown.
 - No noise blanker, notch filter or frequency correction.
 - If the typed centre equals the station, the capture's DC spike removal takes the carrier away.
 - `--listen --mode am` was added; the synthetic station is FM only.
 
 Changed after the user tried it (2026-12-06): "AM detector" and "SSB levelling" are shown only
 in the modes they belong to, not greyed out in the others.
+
+The user then asked the same for "De-emphasis" (now shown in the FM modes only), and for wide FM's
+width to be changeable (replacing the fixed width of answer BN): 100, 120, 150, 180, 200 (default)
+and 250 kHz, or typed from 80 to 500 kHz, remembered as `[session] wide_width_hz`. The deviation
+and audio filter stay as before, so only what the channel filter lets through changes. The list
+and the limits were chosen without asking.
 
 ## Tone control as built (2026-12-06)
 

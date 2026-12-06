@@ -91,9 +91,10 @@ impl Tones {
     }
 }
 
-/// The width each mode was last used with. Wide FM's is fixed.
+/// The width each mode was last used with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Widths {
+    pub wide_fm: ChannelWidth,
     pub narrow_fm: ChannelWidth,
     pub am: ChannelWidth,
     /// Upper and lower sideband share one.
@@ -103,6 +104,7 @@ pub struct Widths {
 impl Default for Widths {
     fn default() -> Self {
         Self {
+            wide_fm: ChannelWidth::WIDE_200_KHZ,
             narrow_fm: ChannelWidth::NARROW_12_5_KHZ,
             am: ChannelWidth::AM_10_KHZ,
             ssb: ChannelWidth::SSB_2_7_KHZ,
@@ -113,7 +115,7 @@ impl Default for Widths {
 impl Widths {
     pub fn of(self, mode: DemodMode) -> ChannelWidth {
         match mode {
-            DemodMode::FmWide => ChannelWidth::WIDE_200_KHZ,
+            DemodMode::FmWide => self.wide_fm,
             DemodMode::FmNarrow => self.narrow_fm,
             DemodMode::Am => self.am,
             DemodMode::SsbUpper | DemodMode::SsbLower => self.ssb,
@@ -122,7 +124,7 @@ impl Widths {
 
     pub fn remember(&mut self, mode: DemodMode, width: ChannelWidth) {
         match mode {
-            DemodMode::FmWide => {},
+            DemodMode::FmWide => self.wide_fm = width,
             DemodMode::FmNarrow => self.narrow_fm = width,
             DemodMode::Am => self.am = width,
             DemodMode::SsbUpper | DemodMode::SsbLower => self.ssb = width,
@@ -393,13 +395,7 @@ impl<B: Backend> Controller<B> {
             },
             Command::SetChannelWidth { vfo, width } => {
                 if self.known(vfo) {
-                    let mode = self.defaults.listen.mode;
-                    if mode != DemodMode::FmWide {
-                        self.set_channel(mode, width);
-                    } else {
-                        self.report("Wide FM has a fixed width.".to_owned());
-                        self.send_state();
-                    }
+                    self.set_channel(self.defaults.listen.mode, width);
                 }
             },
             Command::SetAmDetector { vfo, detector } => {

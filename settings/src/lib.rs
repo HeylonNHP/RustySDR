@@ -131,6 +131,8 @@ pub struct SessionConfig {
     #[serde(deserialize_with = "lenient")]
     pub mode: Option<String>,
     #[serde(deserialize_with = "lenient")]
+    pub wide_width_hz: Option<u32>,
+    #[serde(deserialize_with = "lenient")]
     pub narrow_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]
     pub am_width_hz: Option<u32>,

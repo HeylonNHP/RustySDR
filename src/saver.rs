@@ -95,6 +95,7 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
         Some(old) => {
             // What the newer one does not know is not forgotten.
             if let (Setting::Session(old), Setting::Session(new)) = (&*old, &mut new) {
+                new.wide_width_hz = new.wide_width_hz.or(old.wide_width_hz);
                 new.narrow_width_hz = new.narrow_width_hz.or(old.narrow_width_hz);
                 new.am_width_hz = new.am_width_hz.or(old.am_width_hz);
                 new.tone_fm_w = new.tone_fm_w.or(old.tone_fm_w);
@@ -153,6 +154,7 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         frequency_hz: Some(vfo.frequency.hz()),
         center_hz: Some(device.center.hz()),
         mode: Some(mode_name(vfo.mode).to_owned()),
+        wide_width_hz: (vfo.mode == DemodMode::FmWide).then(|| vfo.channel_width.hz()),
         narrow_width_hz: (vfo.mode == DemodMode::FmNarrow).then(|| vfo.channel_width.hz()),
         am_width_hz: (vfo.mode == DemodMode::Am).then(|| vfo.channel_width.hz()),
         am_detector: Some(am_detector_name(vfo.am_detector).to_owned()),
@@ -214,6 +216,7 @@ mod tests {
     #[test]
     fn what_a_newer_state_does_not_know_is_not_forgotten() {
         let narrow = SessionConfig {
+            wide_width_hz: Some(150_000),
             narrow_width_hz: Some(25_000),
             am_width_hz: Some(8_000),
             am_detector: Some("sync_upper".into()),
@@ -234,6 +237,7 @@ mod tests {
         let mut waiting = vec![Setting::Session(Box::new(narrow))];
         keep(&mut waiting, Setting::Session(Box::new(wide)));
         let expected = SessionConfig {
+            wide_width_hz: Some(150_000),
             narrow_width_hz: Some(25_000),
             am_width_hz: Some(8_000),
             am_detector: Some("sync_upper".into()),

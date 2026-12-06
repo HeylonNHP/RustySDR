@@ -29,7 +29,8 @@ const DE_EMPHASES: [DeEmphasis; 3] = [DeEmphasis::Off, DeEmphasis::Us50, DeEmpha
 /// The widths offered in each mode, in hertz; others are typed.
 fn offered_widths(mode: DemodMode) -> Vec<ChannelWidth> {
     let hz: &[u32] = match mode {
-        DemodMode::FmWide | DemodMode::FmNarrow => &[12_500, 25_000],
+        DemodMode::FmWide => &[100_000, 120_000, 150_000, 180_000, 200_000, 250_000],
+        DemodMode::FmNarrow => &[12_500, 25_000],
         DemodMode::Am => &[6_000, 8_000, 10_000, 12_000, 16_000, 20_000],
         DemodMode::SsbUpper | DemodMode::SsbLower => &[1_800, 2_400, 2_700, 3_300, 4_000],
     };
@@ -43,6 +44,8 @@ const FRAME_RATES: std::ops::RangeInclusive<u32> = 5..=60;
 /// The narrowest width that may be typed. Below it the filter hands over audio in bursts longer
 /// than the sound output holds in reserve, so the sound breaks up.
 const NARROWEST_HZ: u32 = 3_000;
+/// Much narrower than this, a broadcast station is badly distorted.
+const NARROWEST_WIDE_HZ: u32 = 80_000;
 /// SSB's width is that of its audio, and its filter's bursts do not grow as it narrows.
 const NARROWEST_SSB_HZ: u32 = 1_000;
 /// Beyond this it is no longer a single sideband, and its sharp filter grows costly.
@@ -126,11 +129,6 @@ impl ViewModel {
         self.for_vfo(|vfo| Command::SetDeEmphasis { vfo, de_emphasis })
     }
 
-    /// Whether the width can be changed.
-    pub(crate) fn narrow(&self) -> bool {
-        self.mode().is_some_and(|mode| mode != DemodMode::FmWide)
-    }
-
     pub(crate) fn width_names(&self) -> Vec<String> {
         offered_widths(self.mode().unwrap_or(DemodMode::FmWide))
             .iter()
@@ -158,15 +156,10 @@ impl ViewModel {
 
     /// A width in kilohertz was typed and Enter pressed.
     pub(crate) fn submit_width(&mut self, text: &str) -> Option<Command> {
-        let narrowest = if self.ssb() {
-            NARROWEST_SSB_HZ
-        } else {
-            NARROWEST_HZ
-        };
-        let widest = if self.ssb() {
-            WIDEST_SSB_HZ
-        } else {
-            ChannelWidth::MAX_HZ
+        let (narrowest, widest) = match self.mode()? {
+            DemodMode::FmWide => (NARROWEST_WIDE_HZ, ChannelWidth::MAX_HZ),
+            DemodMode::FmNarrow | DemodMode::Am => (NARROWEST_HZ, ChannelWidth::MAX_HZ),
+            DemodMode::SsbUpper | DemodMode::SsbLower => (NARROWEST_SSB_HZ, WIDEST_SSB_HZ),
         };
         let width = text
             .trim()
@@ -403,8 +396,13 @@ mod tests {
     fn mode_width_and_de_emphasis_are_shown_and_chosen() {
         let mut wide = model(|_| {});
         assert_eq!((wide.mode_index(), wide.de_emphasis_index()), (0, 1));
-        assert!(!wide.narrow());
-        assert_eq!(wide.width_text(), "200");
+        assert_eq!((wide.width_index(), wide.width_text().as_str()), (4, "200"));
+        assert_eq!(
+            wide.width_names(),
+            ["100", "120", "150", "180", "200", "250"]
+        );
+        assert!(wide.submit_width("90").is_some());
+        assert!(wide.submit_width("50").is_none());
         assert_eq!(
             wide.choose_mode(1),
             Some(Command::SetMode {
@@ -425,7 +423,6 @@ mod tests {
             state.vfos[0].settings.mode = DemodMode::FmNarrow;
             state.vfos[0].settings.channel_width = ChannelWidth::NARROW_12_5_KHZ;
         });
-        assert!(narrow.narrow());
         assert_eq!(
             (narrow.width_index(), narrow.width_text().as_str()),
             (0, "12.5")
@@ -516,7 +513,7 @@ mod tests {
             state.vfos[0].settings.mode = DemodMode::Am;
             state.vfos[0].settings.channel_width = ChannelWidth::AM_10_KHZ;
         });
-        assert!(am.am() && am.narrow() && !am.fm());
+        assert!(am.am() && !am.fm());
         assert_eq!(ViewModel::mode_names()[2], "AM");
         assert_eq!(am.mode_index(), 2);
         assert_eq!(am.width_names(), ["6", "8", "10", "12", "16", "20"]);
@@ -544,7 +541,7 @@ mod tests {
             state.vfos[0].settings.mode = DemodMode::SsbUpper;
             state.vfos[0].settings.channel_width = ChannelWidth::SSB_2_7_KHZ;
         });
-        assert!(usb.ssb() && usb.narrow() && !usb.am() && !usb.fm());
+        assert!(usb.ssb() && !usb.am() && !usb.fm());
         assert_eq!(ViewModel::mode_names()[3..], ["USB", "LSB"]);
         assert_eq!(usb.width_names(), ["1.8", "2.4", "2.7", "3.3", "4"]);
         assert_eq!((usb.width_index(), usb.speed_index()), (2, 1));

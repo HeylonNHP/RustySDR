@@ -205,6 +205,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         frequency_hz: Some(101_500_000),
         center_hz: Some(101_244_000),
         mode: Some("fm_n".into()),
+        wide_width_hz: Some(150_000),
         narrow_width_hz: Some(25_000),
         am_width_hz: Some(8_000),
         am_detector: Some("sync_upper".into()),
@@ -273,6 +274,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
     };
     save_settings(&dir, &[Setting::Session(Box::new(partial))]).expect("save");
     let loaded = config::load_config(&dir).expect("load");
+    assert_eq!(loaded.session.wide_width_hz, Some(150_000));
     assert_eq!(loaded.session.narrow_width_hz, Some(25_000));
     assert_eq!(loaded.session.am_width_hz, Some(8_000));
     assert_eq!(loaded.session.ssb_width_hz, Some(2_400));

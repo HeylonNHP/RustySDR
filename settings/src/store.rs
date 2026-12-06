@@ -127,10 +127,11 @@ fn tone(tone: SavedTone) -> Value {
 
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 22] = [
+    let values: [(&str, Option<Value>); 23] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
+        ("wide_width_hz", session.wide_width_hz.map(|w| hz(w.into()))),
         (
             "narrow_width_hz",
             session.narrow_width_hz.map(|w| hz(w.into())),

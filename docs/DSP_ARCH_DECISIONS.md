@@ -1263,9 +1263,11 @@ active. The settings are saved in `[recording]` of `config.toml` (`format`, `sam
 
 Choices made without asking:
 
-- The default folder is `recordings` inside the config directory (not "Recordings"). A typed
-  relative folder is relative to the program's working directory; a relative folder in the config
-  file is relative to the config directory. The folder is made if missing, when recording starts.
+- The default folder is `recordings` inside the config directory (not "Recordings"). A relative
+  folder typed in the panel is made absolute (from the directory the program was started in) before
+  it is used and saved, so the next start uses the same place; a relative folder written by hand in
+  the config file is relative to the config directory. The folder is made if missing, when
+  recording starts.
 - One file for each Record press. The Record button works only while the receiver is running.
   Stopping the receiver, or changing the sample rate or the capture delay (which restart it), ends
   the recording and closes the file; a mode or channel change does not.

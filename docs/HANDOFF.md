@@ -151,6 +151,10 @@ including a fringe one; so do the audio cuts and the zero tail.
 A zero-tail squelch ("No squelch tail", answers DE to DH) was added on 2026-12-06 and waits to
 be tried on a real radio.
 
+The audio recorder (answers DS to DV, 2026-12-06; the Recording section of the side panel) waits
+to be tried by ear on a real station: Record, skip silence with the squelch set, and a FLAC and a
+WAV file opened in a player. CPU use of the recorder on the Pi and the 2010 laptop is not measured.
+
 ## Also outstanding
 
 **Config fixes** ([CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30),

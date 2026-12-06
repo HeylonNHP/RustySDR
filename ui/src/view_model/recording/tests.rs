@@ -114,3 +114,19 @@ fn the_folder_is_sent_as_typed_and_never_empty() {
     assert_eq!(model.submit_recording_folder("  "), None);
     assert!(model.error().contains("folder"));
 }
+
+#[test]
+fn a_relative_folder_is_made_absolute_so_the_saved_one_is_the_one_used() {
+    let mut model = model(1, state(true, Some("a")));
+    let Some(Command::SetRecordingFolder(folder)) = model.submit_recording_folder(" myrecs ")
+    else {
+        panic!("a folder command");
+    };
+    assert!(folder.is_absolute());
+    assert!(folder.ends_with("myrecs"));
+    let Some(Command::SetRecordingFolder(same)) = model.submit_recording_folder("/srv/radio")
+    else {
+        panic!("a folder command");
+    };
+    assert_eq!(same, std::path::Path::new("/srv/radio"));
+}

@@ -314,6 +314,16 @@ audio_output = "default"
 # Where recordings go (absolute or relative to config dir). NOT config dir.
 folder = "recordings"
 
+# Audio format ("flac" or "wav"), sample rate (8000, 16000, 22050, 44100 or 48000), stereo, and
+# whether to pause while the squelch is shut. All four are set from the Recording panel.
+format = "flac"
+sample_rate = 48000
+stereo = true
+skip_silence = false
+
+# UNUSED (built differently, answers DS to DV): files are named
+# YYYY-MM-DD_HH-MM-SS_<frequency>MHz.<ext>. `template`, `min_duration` and `seq_width` are read
+# but ignored.
 # Filename template. Tokens: {date}, {time}, {freq}, {mode}, {seq}
 # Example output: 2026-12-01_14-30-00_109000000_fm_w_001.wav
 template = "{date}_{time}_{freq}_{mode}_{seq}"

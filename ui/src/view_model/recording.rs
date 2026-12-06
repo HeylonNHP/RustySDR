@@ -101,7 +101,10 @@ impl ViewModel {
             return None;
         }
         self.error = None;
-        Some(Command::SetRecordingFolder(PathBuf::from(text)))
+        // Made absolute here, so the folder saved is the one used, whatever the directory
+        // the program is started from next time.
+        let folder = std::path::absolute(text).unwrap_or_else(|_| PathBuf::from(text));
+        Some(Command::SetRecordingFolder(folder))
     }
 
     /// The Record or Stop button.

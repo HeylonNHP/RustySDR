@@ -251,3 +251,17 @@ fn the_zero_tail_is_switched_and_its_hold_chosen_or_typed() {
         assert!(model.error().contains(refused));
     }
 }
+
+#[test]
+fn the_answer_to_a_zero_tail_change_is_seen_as_a_change_to_save() {
+    let mut model = model(|_| {});
+    let before = model.tuned();
+    assert!(model.set_tail_on(true).is_some());
+    assert!(model.tail_on(), "shown as asked");
+    assert_eq!(model.tuned(), before, "but not yet reported");
+    let mut answer = state(false, None);
+    answer.vfos[0].settings.zero_tail = ZeroTail::new(true, 250).expect("tail");
+    model.apply(Event::State(answer));
+    assert!(model.tail_on());
+    assert_ne!(model.tuned(), before);
+}

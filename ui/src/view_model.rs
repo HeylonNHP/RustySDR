@@ -3,7 +3,7 @@
 
 use messages::{
     CarrierLock, Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, StateSnapshot,
-    TunerBandwidth,
+    TunerBandwidth, ZeroTail,
 };
 
 mod controls;
@@ -48,6 +48,9 @@ pub(crate) struct ViewModel {
     level: Option<(f32, bool)>,
     /// The synchronous AM detector's carrier, while there is one.
     carrier: Option<CarrierLock>,
+    /// A zero-tail setting sent and not yet answered, so that a second change builds on it.
+    /// The state is left as the engine reported it: what is saved is told from its changes.
+    pending_tail: Option<ZeroTail>,
     /// Scrolling not yet amounting to a notch, and over which box.
     scrolled: Option<(Target, f32)>,
 }
@@ -65,6 +68,7 @@ impl ViewModel {
                 }
                 self.frame_rate = Some(state.frame_rate.per_second());
                 self.state = Some(state);
+                self.pending_tail = None;
             },
             Event::GainSteps(steps) => self.gain_steps = steps,
             Event::Level {

@@ -331,7 +331,7 @@ impl ViewModel {
     }
 
     pub(crate) fn tail_on(&self) -> bool {
-        self.vfo().is_some_and(|vfo| vfo.zero_tail.on)
+        self.zero_tail().is_some_and(|tail| tail.on)
     }
 
     pub(crate) fn hold_names() -> Vec<String> {
@@ -340,30 +340,30 @@ impl ViewModel {
 
     /// Which offered hold time is in use, or -1 for another.
     pub(crate) fn hold_index(&self) -> i32 {
-        index_of(&HOLDS_MS, self.vfo().map(|vfo| vfo.zero_tail.hold_ms()))
+        index_of(&HOLDS_MS, self.zero_tail().map(ZeroTail::hold_ms))
     }
 
     /// The hold time in seconds, as shown in its box.
     pub(crate) fn hold_text(&self) -> String {
-        self.vfo()
-            .map(|vfo| seconds(vfo.zero_tail.hold_ms()))
+        self.zero_tail()
+            .map(|tail| seconds(tail.hold_ms()))
             .unwrap_or_default()
     }
 
     pub(crate) fn set_tail_on(&mut self, on: bool) -> Option<Command> {
-        let hold_ms = self.vfo()?.zero_tail.hold_ms();
+        let hold_ms = self.zero_tail()?.hold_ms();
         self.set_zero_tail(ZeroTail::new(on, hold_ms)?)
     }
 
     pub(crate) fn choose_hold(&mut self, index: i32) -> Option<Command> {
         let hold_ms = *HOLDS_MS.get(usize::try_from(index).ok()?)?;
-        let on = self.vfo()?.zero_tail.on;
+        let on = self.zero_tail()?.on;
         self.set_zero_tail(ZeroTail::new(on, hold_ms)?)
     }
 
     /// A hold time in seconds was typed and Enter pressed.
     pub(crate) fn submit_hold(&mut self, text: &str) -> Option<Command> {
-        let on = self.vfo()?.zero_tail.on;
+        let on = self.zero_tail()?.on;
         let zero_tail = text
             .trim()
             .replace(',', ".")
@@ -384,18 +384,16 @@ impl ViewModel {
         self.set_zero_tail(zero_tail)
     }
 
-    /// Send a zero-tail setting, and take it as set at once, so that a second change made
-    /// before the answer builds on this one.
+    /// The zero-tail setting as last asked for, or else as the engine reports it.
+    fn zero_tail(&self) -> Option<ZeroTail> {
+        self.pending_tail
+            .or_else(|| self.vfo().map(|vfo| vfo.zero_tail))
+    }
+
     fn set_zero_tail(&mut self, zero_tail: ZeroTail) -> Option<Command> {
-        let state = self.state.as_mut()?;
-        let active = state.active_vfo;
-        state
-            .vfos
-            .iter_mut()
-            .find(|vfo| vfo.id == active)?
-            .settings
-            .zero_tail = zero_tail;
-        self.for_vfo(|vfo| Command::SetZeroTail { vfo, zero_tail })
+        let command = self.for_vfo(|vfo| Command::SetZeroTail { vfo, zero_tail })?;
+        self.pending_tail = Some(zero_tail);
+        Some(command)
     }
 
     pub(crate) fn squelch_on(&self) -> bool {

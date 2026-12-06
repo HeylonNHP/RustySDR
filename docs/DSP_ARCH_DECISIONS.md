@@ -1176,7 +1176,8 @@ SDR++, GNU Radio and SDRangel; no code copied).
      channels are exactly the same.
 - **Click suppressor** (`engine/src/demod/fm.rs`): a multiplex sample beyond 1.7 times the
   75 kHz swing (a station can send about 1.33) is replaced by the last good one, with two more after
-  it. Anything within the station's own swing is untouched. Wide FM only, in mono too; on to begin with, with a checkbox (answer DQ).
+  it. Anything within the station's own swing is untouched. Wide FM only, in mono too; on to
+  begin with, with a checkbox (answer DQ). Narrow FM was tried and left out, see answer DR.
 - The lock decision and blend target are made once for each block of audio, not for each sample,
   so the block size changes the output by a little (about 0.003 on a signal of 0.5, -45 dB, in a
   test), and never by a step. Doing it for each sample is left until it matters.
@@ -1184,20 +1185,26 @@ SDR++, GNU Radio and SDRangel; no code copied).
 - The window shows "stereo", "mono" or "stereo NN%" after the signal level.
 - Saved as `[session] stereo` and `stereo_threshold_db`, once for all, not for each mode.
 
-### Click suppressor checkbox (2026-12-06)
+### Click suppressor checkbox, and narrow FM (2026-12-06)
 
-Asked for after the above: a checkbox, shown only in wide FM, to turn the click suppressor on or off
-(answer DQ). It is on to begin with, as it was. It acts at once, with no gap, and is saved as
-`[session] click_suppressor`, once for all.
+| | Question | Answer |
+|---|---|---|
+| DQ | A checkbox to turn the click suppressor on or off? | Yes, shown only in wide FM. It is on to begin with, as it was. It acts at once, with no gap. |
+| DR | Use the suppressor in narrow FM too, with its own threshold? | Yes. (A weak narrow FM signal makes the same clicks. AM and SSB have no discriminator, so no such clicks; their impulse noise would need a noise blanker, which was offered and not asked for.) |
 
-Choices made without asking:
+As built: the checkbox is shown in wide FM only, one setting saved as `[session] click_suppressor`.
 
-- **Auto is the default**, so existing users of wide FM get stereo when the station sends it.
-- A channel narrower than 140 kHz is decoded as mono, as the difference signal would be cut.
-- The slider runs from 12 to 35 dB. Changing the stereo list rebuilds the demodulator, with a short
-  gap; the slider acts at once.
-- The decoder adds about 1 ms (116 samples at 128 kHz) to the audio in stereo, which the squelch and zero tail allow for.
-- The first second or so after tuning is mono while the loop locks, and stereo returns over half a
-  second more.
-- Only the made-up stations have been tried: nothing on a real radio, and no figures for the
-  processor load yet.
+**DR was tried and not kept.** Narrow FM got the suppressor with a threshold at the channel edge
+(2.5 times the nominal deviation), and `engine/tests/fm.rs`, "a stronger station one channel away
+does not drown the wanted one", failed: the wanted tone fell to 0.82 of its level. Raising the
+threshold to 4 and 6 did not cure it (0.79 and 0.86); only 10 and above passed. The reason is the
+detector's range. The discriminator's output cannot exceed half the intermediate rate over the
+deviation: about 6 at 25 kHz channels and about 10 at 12.5 kHz. A click uses all of that range, and
+so do the spikes that a strong neighbouring station leaves in the output. In wide FM the range
+is far larger than the 1.7 threshold (the most it can output is about 3.4 at 512 kHz, a station never goes beyond
+1.33), but in narrow FM no threshold separates the two. A threshold that passes the neighbour
+test (10 or more) would catch no clicks at 25 kHz at all. Narrow FM would need a different method
+that looks at the shape of the click, not its size; that has not been designed.
+
+AM and SSB have no discriminator, so no such clicks; their impulse noise would need a noise
+blanker, which was offered and not asked for.

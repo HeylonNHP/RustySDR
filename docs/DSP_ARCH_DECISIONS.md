@@ -1100,7 +1100,7 @@ Asked for by the user: the safety margin as a setting, shown, like the hold time
 
 - 0, 1, 3, 5, 10 or 20 ms, or typed in whole milliseconds up to 100. Kept for each mode, saved
   as `margin_ms`. It starts at 3 ms, and 10 ms in USB and LSB, as the fixed values were.
-- A longer margin cuts that much more and makes the audio that much later. Transmissions
-  shorter than it are not heard.
+- A longer margin cuts that much more and makes the audio that much later. A transmission
+  shorter than about a level window and the margin together may not be heard.
 - Measured on made-up signals with no margin, over 14 stop times: nothing got through in wide
   FM; sound ran past the stop by up to 0.7 ms in narrow FM, 1.1 ms in AM and 8.5 ms in SSB.

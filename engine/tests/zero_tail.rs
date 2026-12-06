@@ -227,11 +227,13 @@ fn measure_the_margin() {
 fn the_usual_margins_are_enough_wherever_the_signal_stops() {
     // Where the stop falls among the level windows, and the filters' smearing, both matter:
     // with no margin at all, noise is heard after some of these in narrow FM, AM and SSB.
-    for (mode, width) in MODES {
+    // At the low thresholds, which are where the filters' smearing counts for most.
+    for ((mode, width), threshold) in MODES.into_iter().zip([-28.0, -40.0, -41.0, -47.0, -47.0]) {
         for step in 0..8 {
             let stop = 0.4 + f64::from(step) * 0.001_37;
             let samples = signal(mode, &[(0.1, stop)], 0.8);
             let mut demod = demodulator(mode, width, true);
+            demod.set_squelch(Squelch::from_db(threshold));
             let delay = demod.zero_tail_delay();
             let audio = run(&mut demod, &samples);
             let after = &audio[at(stop) + delay..];

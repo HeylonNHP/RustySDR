@@ -68,10 +68,16 @@ fn a_level_within_the_hysteresis_band_does_not_close_it() {
 fn opening_and_closing_fade_over_a_few_milliseconds_not_a_step() {
     let mut gate = gate(-50.0);
     run(&mut gate, -80.0, 9_600);
-    let audio = run(&mut gate, -30.0, 480);
+    let audio = run(&mut gate, -30.0, 1_440);
     assert!(gate.is_open());
     assert!(audio[0] < 0.1, "starts near silence: {}", audio[0]);
-    assert!(audio[241] > 0.99, "fully open after 5 ms: {}", audio[241]);
+    // Silent for the first 20 ms, which hold the click of the carrier arriving, then 5 ms in.
+    assert!(audio[..960].iter().all(|s| *s == 0.0));
+    assert!(
+        audio[960 + 241] > 0.99,
+        "fully open 5 ms later: {}",
+        audio[1_201]
+    );
     // Smooth: no step larger than the fade slope.
     let biggest = audio
         .windows(2)

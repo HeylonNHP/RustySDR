@@ -16,6 +16,10 @@ const HYSTERESIS_DB: f32 = 2.0;
 const HOLD_S: f32 = 0.05;
 /// How long the audio takes to fade in or out, in seconds.
 const FADE_S: f32 = 0.005;
+/// How long the audio stays muted after the gate opens from fully shut. When a carrier appears
+/// the demodulator and the filters after it give a loud click for a few milliseconds, which dies
+/// away within about 25 ms; the fade-in that follows is the one above.
+const ONSET_MUTE_S: f32 = 0.020;
 
 #[derive(Debug, Clone)]
 pub struct SquelchGate {
@@ -28,6 +32,8 @@ pub struct SquelchGate {
     below_for: f32,
     /// The gain applied now: 0.0 muted, 1.0 passing.
     gain: f32,
+    /// Samples still to be muted after opening.
+    muted_for: f32,
 }
 
 impl SquelchGate {
@@ -39,6 +45,7 @@ impl SquelchGate {
             level_db: None,
             below_for: 0.0,
             gain: 1.0,
+            muted_for: 0.0,
         }
     }
 
@@ -77,6 +84,9 @@ impl SquelchGate {
         };
         if let Some(level_db) = measured {
             if level_db >= threshold_db {
+                if !self.open && self.gain <= 0.0 {
+                    self.muted_for = ONSET_MUTE_S * self.audio_rate_hz;
+                }
                 self.open = true;
                 self.below_for = 0.0;
             } else if level_db < threshold_db - HYSTERESIS_DB {
@@ -89,6 +99,11 @@ impl SquelchGate {
         let target = if self.open { 1.0 } else { 0.0 };
         let step = 1.0 / (FADE_S * self.audio_rate_hz);
         for sample in audio {
+            if self.muted_for > 0.0 {
+                self.muted_for -= 1.0;
+                *sample = 0.0;
+                continue;
+            }
             if self.gain < target {
                 self.gain = (self.gain + step).min(target);
             } else if self.gain > target {

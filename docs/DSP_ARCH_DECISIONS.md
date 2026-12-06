@@ -1281,3 +1281,19 @@ Choices made without asking:
 
 Tested with made-up audio only: not yet by ear on a real radio, and CPU use on the Pi or the 2010
 laptop is not measured.
+
+### The click at the start of a transmission (2026-12-06)
+
+The user's recording of narrow FM at 469.65 MHz (zero tail on, squelch -26 dB) had a loud click at
+the start of every transmission. Looked at in the file: silence (exact zeros), then a burst peaking
+at 3 to 6 ms after the audio begins, reaching or near full scale (about ten times the speech that
+follows), dying away to the normal level in about 25 ms. It was in the audio the receiver made, not
+made by the recorder: the demodulator and the filters after it respond to the carrier appearing,
+and both squelches passed it (the zero tail's fade was 2 ms, the ordinary squelch's 5 ms).
+
+Fix, for both squelches: the first 20 ms of a transmission are silent, and the audio then fades
+in over 8 ms (zero tail) or 5 ms (ordinary squelch). The ordinary squelch does it only when it
+opens from fully shut, so a dip inside a transmission does not cut speech. The cost is the first
+20 ms or so of the first syllable. The 20 ms was read from one recording at 8 kHz: it has not been
+heard on the receiver, and may need to be shorter or longer. The same click is in what is heard
+live, not only what is recorded.

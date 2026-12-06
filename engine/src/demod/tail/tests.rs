@@ -55,6 +55,9 @@ fn delay_seconds() -> f64 {
     ZeroTailGate::new(f64::from(RATE), RATE, HOLD, WINDOW, MARGIN).delay as f64 / f64::from(RATE)
 }
 
+/// How long the start of a transmission is left silent.
+const ONSET: f64 = 0.020;
+
 fn close_to(a: f64, b: f64) -> bool {
     (a - b).abs() < 0.0005
 }
@@ -65,11 +68,11 @@ fn the_audio_is_late_by_the_hold_and_a_little() {
 }
 
 #[test]
-fn it_is_cut_just_before_the_signal_was_lost_and_starts_with_it() {
+fn it_is_cut_just_before_the_signal_was_lost_and_starts_after_the_onset_click() {
     let found = heard(&run(&[(0.5, 1.0)], 2.0, 128));
     assert_eq!(found.len(), 1, "{found:?}");
     let (from, to) = found[0];
-    assert!(close_to(from, 0.5), "{from}");
+    assert!(close_to(from, 0.5 + ONSET), "{from}");
     // The window it was last in and the margin.
     assert!(close_to(to, 1.0 - WINDOW - MARGIN), "{to}");
 }
@@ -79,7 +82,7 @@ fn a_dropout_shorter_than_the_hold_is_played_through() {
     let found = heard(&run(&[(0.5, 1.0), (1.2, 1.5)], 2.5, 128));
     assert_eq!(found.len(), 1, "{found:?}");
     assert!(
-        close_to(found[0].0, 0.5) && close_to(found[0].1, 1.493),
+        close_to(found[0].0, 0.5 + ONSET) && close_to(found[0].1, 1.493),
         "{found:?}"
     );
     // Right up to the hold time itself.
@@ -92,7 +95,7 @@ fn a_longer_dropout_closes_where_the_signal_was_lost() {
     let found = heard(&run(&[(0.5, 1.0), (1.3, 1.5)], 2.5, 128));
     assert_eq!(found.len(), 2, "{found:?}");
     assert!(close_to(found[0].1, 0.993), "{found:?}");
-    assert!(close_to(found[1].0, 1.3), "{found:?}");
+    assert!(close_to(found[1].0, 1.3 + ONSET), "{found:?}");
 }
 
 #[test]
@@ -132,4 +135,15 @@ fn off_passes_the_audio_at_once_and_on_again_starts_closed() {
     gate.process(&weak, &mut audio);
     assert!(audio.iter().all(|&s| s.abs() <= 0.0));
     assert!(!gate.is_open());
+}
+
+#[test]
+fn the_first_milliseconds_of_a_transmission_are_silent_and_it_then_fades_in() {
+    let out = run(&[(0.5, 1.0)], 2.0, 128);
+    let at = |seconds: f64| out[((seconds + delay_seconds()) * f64::from(RATE)) as usize].abs();
+    assert_eq!(at(0.505), 0.0);
+    assert_eq!(at(0.519), 0.0);
+    // Fading in over 8 ms, and then passing it all.
+    assert!(at(0.524) > 0.2 && at(0.524) < 0.9, "{}", at(0.524));
+    assert!(at(0.535) > 0.99);
 }

@@ -17,6 +17,11 @@ use num_complex::Complex32;
 
 /// How long the audio takes to fade in or out.
 const FADE_SECONDS: f64 = 0.002;
+/// How long the start of a transmission is left silent, and then how long it takes to fade in.
+/// When a carrier appears, the demodulator and the filters after it give a loud click for a few
+/// milliseconds, which dies away within about 25 ms.
+const ONSET_MUTE_SECONDS: f64 = 0.020;
+const ONSET_FADE_SECONDS: f64 = 0.008;
 /// Transmissions that can be waiting in the delay at once. They are at least the shortest hold
 /// time apart, so far fewer ever do.
 const MOST_SEGMENTS: usize = 8;
@@ -47,6 +52,8 @@ pub(super) struct ZeroTailGate {
     hold: u64,
     margin: u64,
     fade: u64,
+    onset_mute: u64,
+    onset_fade: u64,
     /// The audio waiting: always `delay` samples between calls.
     line: VecDeque<f32>,
     delay: usize,
@@ -74,6 +81,8 @@ impl ZeroTailGate {
         let hold = audio(hold_seconds);
         let margin = audio(margin_seconds);
         let fade = audio(FADE_SECONDS).max(1);
+        let onset_mute = audio(ONSET_MUTE_SECONDS);
+        let onset_fade = audio(ONSET_FADE_SECONDS).max(1);
         // Long enough that a signal that comes back in time is known of before the cut it
         // undoes is reached.
         let delay = (hold + margin + fade + 2 * window_audio) as usize;
@@ -90,6 +99,8 @@ impl ZeroTailGate {
             hold,
             margin,
             fade,
+            onset_mute,
+            onset_fade,
             line,
             delay,
             segments: VecDeque::with_capacity(MOST_SEGMENTS),
@@ -195,11 +206,13 @@ impl ZeroTailGate {
             return 0.0;
         };
         let end = cut(segment);
-        if place < segment.from || place >= end {
+        let start = segment.from + self.onset_mute;
+        if place < start || place >= end {
             return 0.0;
         }
-        let nearest_edge = (place - segment.from + 1).min(end - place);
-        (nearest_edge as f32 / self.fade as f32).min(1.0)
+        let coming_in = (place - start + 1) as f32 / self.onset_fade as f32;
+        let going_out = (end - place) as f32 / self.fade as f32;
+        coming_in.min(going_out).min(1.0)
     }
 }
 

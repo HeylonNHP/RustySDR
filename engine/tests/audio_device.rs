@@ -20,7 +20,7 @@ fn a_tone_plays_on_the_default_device_without_underruns() {
         device.name(),
         device.channels()
     );
-    let (mut producer, consumer) = audio_ring(rate as usize / 2).expect("ring");
+    let (mut producer, consumer) = audio_ring(rate as usize).expect("ring");
     let output = device
         .start(consumer, Volume::new(0.3).expect("volume"), false)
         .expect("start");
@@ -34,11 +34,12 @@ fn a_tone_plays_on_the_default_device_without_underruns() {
         // Stay about a quarter of a second ahead of the device.
         let ahead =
             written.saturating_sub((started.elapsed().as_secs_f64() * f64::from(rate)) as usize);
-        if ahead < rate as usize / 4 && producer.vacant_len() > 480 {
+        if ahead < rate as usize / 4 && producer.vacant_len() > 960 {
             let chunk: Vec<f32> = (written..written + 480)
                 .map(|n| (TAU * 440.0 * n as f32 / rate as f32).sin())
                 .collect();
-            written += producer.push_slice(&chunk);
+            let frames: Vec<f32> = chunk.iter().flat_map(|&s| [s, s]).collect();
+            written += producer.push_slice(&frames) / 2;
         } else {
             std::thread::sleep(Duration::from_millis(2));
         }

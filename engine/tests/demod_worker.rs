@@ -107,7 +107,8 @@ fn collect(audio: &mut HeapCons<f32>, out: &mut Vec<f32>, duration: Duration) {
     let mut chunk = [0.0_f32; 4_096];
     while Instant::now() < end {
         let n = audio.pop_slice(&mut chunk);
-        out.extend_from_slice(&chunk[..n]);
+        // The left channel.
+        out.extend(chunk[..n].iter().step_by(2));
         std::thread::sleep(Duration::from_millis(5));
     }
 }
@@ -129,7 +130,7 @@ fn seconds(audio: usize) -> f64 {
 #[test]
 fn the_worker_turns_a_live_stream_into_the_tone_without_losing_anything() {
     let (capture, consumer) = start_capture(1_000.0);
-    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, mut audio_out) = audio_ring(48_000).expect("ring");
     let worker = DemodWorker::spawn(consumer, settings(), producer).expect("worker");
 
     let mut audio = Vec::new();
@@ -163,7 +164,7 @@ fn the_worker_turns_a_live_stream_into_the_tone_without_losing_anything() {
 fn de_emphasis_changes_while_running_with_no_rebuild() {
     // A tone of 6 kHz is cut by 75 microsecond de-emphasis: 1 / sqrt(1 + (2 pi f tau)^2).
     let (capture, consumer) = start_capture(6_000.0);
-    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, mut audio_out) = audio_ring(48_000).expect("ring");
     let mut worker = DemodWorker::spawn(consumer, settings(), producer).expect("worker");
 
     let mut before = Vec::new();
@@ -194,7 +195,7 @@ fn de_emphasis_changes_while_running_with_no_rebuild() {
 fn a_full_audio_ring_drops_audio_and_counts_it_and_the_worker_still_stops() {
     let (capture, consumer) = start_capture(1_000.0);
     // A ring far smaller than a block of audio, and nothing reading it.
-    let (producer, _audio_out) = audio_ring(500).expect("ring");
+    let (producer, _audio_out) = audio_ring(1_000).expect("ring");
     let worker = DemodWorker::spawn(consumer, settings(), producer).expect("worker");
     std::thread::sleep(Duration::from_millis(1_500));
     capture.stop();
@@ -211,7 +212,7 @@ fn a_full_audio_ring_drops_audio_and_counts_it_and_the_worker_still_stops() {
 #[test]
 fn settings_that_cannot_work_are_refused_up_front() {
     let (capture, consumer) = start_capture(1_000.0);
-    let (producer, _audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, _audio_out) = audio_ring(48_000).expect("ring");
     let outside = DemodSettings {
         offset_hz: 1_000_000,
         ..settings()
@@ -224,7 +225,7 @@ fn settings_that_cannot_work_are_refused_up_front() {
 #[test]
 fn offset_and_reconfigure_are_checked_and_a_bad_change_leaves_the_worker_as_it_was() {
     let (capture, consumer) = start_capture(1_000.0);
-    let (producer, _audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, _audio_out) = audio_ring(48_000).expect("ring");
     let mut worker = DemodWorker::spawn(consumer, settings(), producer).expect("worker");
 
     assert!(worker.set_offset(1_000_000).is_err());
@@ -252,7 +253,7 @@ fn offset_and_reconfigure_are_checked_and_a_bad_change_leaves_the_worker_as_it_w
 #[test]
 fn dropping_a_worker_stops_its_thread() {
     let (capture, consumer) = start_capture(1_000.0);
-    let (producer, _audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, _audio_out) = audio_ring(48_000).expect("ring");
     let worker = DemodWorker::spawn(consumer, settings(), producer).expect("worker");
     let started = Instant::now();
     drop(worker);

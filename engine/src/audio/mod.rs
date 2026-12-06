@@ -1,7 +1,8 @@
 //! Audio output: plays the demodulator's audio on the sound device.
 //!
 //! [`Playback`] is what the sound device's callback runs. It only pops samples from the ring the
-//! demodulation worker fills, applies the volume and copies them out. It never allocates, locks,
+//! demodulation worker fills, applies the volume and copies them out. The ring holds frames of two
+//! samples, left then right; mono audio has the same sample in both. It never allocates, locks,
 //! logs or waits, and it never panics: if the ring is empty it plays silence and counts an
 //! underrun, which another thread reads through [`AudioControl`] and reports. See
 //! `docs/AUDIO_PLAN.md` section 8.3.
@@ -75,7 +76,7 @@ pub struct Playback {
     smoothing: f32,
     /// Whether any audio has been played yet.
     started: bool,
-    /// Queued samples needed before playing.
+    /// Queued ring entries (two to a frame) needed before playing.
     prebuffer: usize,
     /// Waiting for `prebuffer` samples: silence is played and not counted as an underrun.
     buffering: bool,
@@ -91,8 +92,8 @@ impl std::fmt::Debug for Playback {
 }
 
 impl Playback {
-    /// `rate_hz` is the rate of the ring and of the sound device. Playing waits until `prebuffer`
-    /// samples are queued (see [`PREBUFFER_S`]).
+    /// `rate_hz` is the rate of the ring's frames and of the sound device. Playing waits until
+    /// `prebuffer` ring entries, two to a frame, are queued (see [`PREBUFFER_S`]).
     pub fn new(
         ring: HeapCons<f32>,
         rate_hz: u32,
@@ -118,9 +119,9 @@ impl Playback {
         (playback, control)
     }
 
-    /// Produce `frames` mono samples, calling `emit` once for each, in order. The device's
-    /// callback copies each into every channel of a frame.
-    pub fn fill_frames(&mut self, frames: usize, mut emit: impl FnMut(f32)) {
+    /// Produce `frames` frames, calling `emit` with the left and right samples of each, in
+    /// order.
+    pub fn fill_frames(&mut self, frames: usize, mut emit: impl FnMut(f32, f32)) {
         let target = target_gain(
             f32::from_bits(self.shared.volume_bits.load(Ordering::Relaxed)),
             self.shared.muted.load(Ordering::Relaxed),
@@ -133,28 +134,33 @@ impl Playback {
             let popped = if self.buffering {
                 None
             } else {
-                self.ring.try_pop()
+                // Whole frames only: the worker never writes half of one.
+                self.ring
+                    .try_pop()
+                    .and_then(|left| self.ring.try_pop().map(|right| (left, right)))
             };
-            let sample = match popped {
-                Some(sample) => {
+            let (left, right) = match popped {
+                Some(frame) => {
                     self.started = true;
-                    sample
+                    frame
                 },
                 None => {
                     starved = !self.buffering;
-                    0.0
+                    (0.0, 0.0)
                 },
             };
             self.gain += (target - self.gain) * self.smoothing;
             // A bad sample must not reach the speakers: NaN or a spike would be a loud pop.
             // Limited after the volume, so audio above full scale (boosted treble) is clean
             // unless it is still too big at this volume.
-            let sample = if sample.is_finite() {
-                (sample * self.gain).clamp(-1.0, 1.0)
-            } else {
-                0.0
+            let limit = |sample: f32| {
+                if sample.is_finite() {
+                    (sample * self.gain).clamp(-1.0, 1.0)
+                } else {
+                    0.0
+                }
             };
-            emit(sample);
+            emit(limit(left), limit(right));
         }
         self.shared
             .frames_played

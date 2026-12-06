@@ -957,7 +957,7 @@ impl<B: Backend> Controller<B> {
             output_rate_hz: sink.rate_hz(),
             ..self.defaults.listen
         };
-        let (producer, consumer) = audio_ring(sink.rate_hz() as usize / 2)
+        let (producer, consumer) = audio_ring(sink.rate_hz() as usize)
             .map_err(|error| format!("Could not set up the audio: {error}."))?;
         let session =
             Session::start_with_frames(open, settings, producer, self.defaults.frames.clone())

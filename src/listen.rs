@@ -383,7 +383,7 @@ pub(crate) fn run(args: &ListenArgs, config: &Config) -> Result<()> {
     let audio = AudioDevice::default_output().context("opening the sound output")?;
     let settings = listen_settings(args, config, frequency, audio.rate_hz())?;
     let open = open_source(args, settings)?;
-    let (producer, consumer) = audio_ring(audio.rate_hz() as usize / 2)?;
+    let (producer, consumer) = audio_ring(audio.rate_hz() as usize)?;
     let session = Session::start(open, settings, producer).context("starting the receiver")?;
     // The sound output belongs to this thread; dropping it stops the sound.
     let output = audio

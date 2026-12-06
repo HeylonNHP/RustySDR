@@ -58,7 +58,12 @@ impl AudioDevice {
             .map_err(AudioError::Query)?;
         let wanted = ranges
             .filter(|range| range.contains_rate(AUDIO_RATE_HZ))
-            .min_by_key(|range| (format_rank(range.sample_format()), range.channels()))
+            .min_by_key(|range| {
+                (
+                    format_rank(range.sample_format()),
+                    channel_rank(range.channels()),
+                )
+            })
             .and_then(|range| range.try_with_sample_rate(AUDIO_RATE_HZ));
         let config = match wanted {
             Some(config) => config,
@@ -100,7 +105,8 @@ impl AudioDevice {
         volume: Volume,
         muted: bool,
     ) -> Result<AudioOutput, AudioError> {
-        let prebuffer = (self.rate_hz() as f32 * PREBUFFER_S) as usize;
+        // Two ring entries to a frame.
+        let prebuffer = (self.rate_hz() as f32 * PREBUFFER_S) as usize * 2;
         let (playback, control) = Playback::new(ring, self.rate_hz(), volume, muted, prebuffer);
         let stream_errors = Arc::new(AtomicU64::new(0));
         let config = self.config.config();
@@ -132,6 +138,16 @@ impl AudioDevice {
     }
 }
 
+/// How much to prefer a channel count: lower is better. Stereo, then more, and mono last, since
+/// a mono device plays the two channels mixed.
+fn channel_rank(channels: u16) -> u16 {
+    match channels {
+        2 => 0,
+        0 | 1 => u16::MAX,
+        more => more,
+    }
+}
+
 /// How much to prefer a sample format: lower is better.
 fn format_rank(format: SampleFormat) -> u8 {
     match format {
@@ -159,11 +175,20 @@ where
             move |data: &mut [T], _| {
                 let count = data.len() / channels;
                 let mut frames = data.chunks_mut(channels);
-                playback.fill_frames(count, |sample| {
+                playback.fill_frames(count, |left, right| {
                     if let Some(frame) = frames.next() {
-                        let value = T::from_sample(sample);
-                        for slot in frame {
-                            *slot = value;
+                        match frame {
+                            // A mono device gets both channels mixed.
+                            [only] => *only = T::from_sample(f32::midpoint(left, right)),
+                            [first, second, rest @ ..] => {
+                                *first = T::from_sample(left);
+                                *second = T::from_sample(right);
+                                // Other channels are not used, and silent.
+                                for slot in rest {
+                                    *slot = T::from_sample(0.0);
+                                }
+                            },
+                            [] => {},
                         }
                     }
                 });

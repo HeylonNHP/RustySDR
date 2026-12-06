@@ -113,7 +113,7 @@ fn a_slow_spectrum_loses_only_its_own_samples_and_the_audio_loses_nothing() {
     let capture = Capture::start();
     let demod_consumer = capture.control.add_consumer().expect("consumer");
     let spectrum_consumer = capture.control.add_consumer().expect("consumer");
-    let (producer, mut audio) = audio_ring(24_000).expect("ring");
+    let (producer, mut audio) = audio_ring(48_000).expect("ring");
     let demod = DemodWorker::spawn(
         demod_consumer,
         DemodSettings {

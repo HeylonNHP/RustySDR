@@ -15,7 +15,7 @@ use messages::{
     Squelch, Tone, ZeroTail,
 };
 use num_complex::Complex32;
-use ringbuf::traits::{Producer as _, Split};
+use ringbuf::traits::{Observer as _, Producer as _, Split};
 use ringbuf::{CreateError, HeapCons, HeapProd, HeapRb};
 use thiserror::Error;
 
@@ -129,6 +129,7 @@ enum Control {
 }
 
 /// The audio ring: the producer end goes to the worker and the consumer end to the audio output.
+/// It holds frames of two samples, left then right, so `capacity` is twice the frames it holds.
 ///
 /// # Errors
 ///
@@ -317,6 +318,8 @@ fn run(
     );
     let mut input = vec![Complex32::default(); BLOCK_SAMPLES];
     let mut output: Vec<f32> = Vec::with_capacity(BLOCK_SAMPLES);
+    // The same, as frames of left and right.
+    let mut frames: Vec<f32> = Vec::with_capacity(2 * BLOCK_SAMPLES);
     let mut dropping = false;
     let mut dropped_blocks = 0_u64;
     while !stop.load(Ordering::Relaxed) {
@@ -360,11 +363,15 @@ fn run(
         stats
             .carrier_locked
             .store(carrier.is_some_and(|c| c.locked), Ordering::Relaxed);
-        let written = audio.push_slice(&output);
+        // Whole frames only, left then right: half of one would swap the channels for good.
+        let fit = (audio.vacant_len() / 2).min(output.len());
+        frames.clear();
+        frames.extend(output[..fit].iter().flat_map(|&sample| [sample, sample]));
+        audio.push_slice(&frames);
         stats
             .audio_out
             .fetch_add(output.len() as u64, Ordering::Relaxed);
-        let lost = output.len() - written;
+        let lost = output.len() - fit;
         if lost > 0 {
             stats
                 .audio_dropped

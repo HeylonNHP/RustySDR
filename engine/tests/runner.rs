@@ -50,7 +50,7 @@ fn start(output_rate_hz: u32) -> (Session, HeapCons<f32>) {
     };
     let (center, _) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
     let open = synthetic::open(station, center, settings.sample_rate, true);
-    let (producer, consumer) = audio_ring(output_rate_hz as usize / 2).expect("ring");
+    let (producer, consumer) = audio_ring(output_rate_hz as usize).expect("ring");
     (
         Session::start(open, settings, producer).expect("session"),
         consumer,
@@ -63,7 +63,8 @@ fn collect(audio: &mut HeapCons<f32>, duration: Duration) -> Vec<f32> {
     let mut chunk = [0.0_f32; 2_048];
     while Instant::now() < end {
         let n = audio.pop_slice(&mut chunk);
-        out.extend_from_slice(&chunk[..n]);
+        // The left channel.
+        out.extend(chunk[..n].iter().step_by(2));
         std::thread::sleep(Duration::from_millis(5));
     }
     out
@@ -167,7 +168,7 @@ fn a_station_the_radio_cannot_reach_is_refused_before_anything_starts() {
         settings.sample_rate,
         true,
     );
-    let (producer, _consumer) = audio_ring(1_000).expect("ring");
+    let (producer, _consumer) = audio_ring(2_000).expect("ring");
     assert!(Session::start(open, settings, producer).is_err());
 }
 
@@ -187,7 +188,7 @@ fn a_session_with_a_spectrum_shows_the_station_and_reports_its_level() {
     };
     let (center, offset) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
     let open = synthetic::open(station, center, settings.sample_rate, true);
-    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, mut audio_out) = audio_ring(48_000).expect("ring");
     let session = Session::start(open, settings, producer).expect("session");
     collect(&mut audio_out, Duration::from_millis(800));
 
@@ -226,7 +227,7 @@ fn the_latest_spectrum_is_the_newest_even_after_nobody_collected_for_a_while() {
     };
     let (center, offset) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
     let open = synthetic::open(station, center, settings.sample_rate, true);
-    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, mut audio_out) = audio_ring(48_000).expect("ring");
     let mut session = Session::start(open, settings, producer).expect("session");
     collect(&mut audio_out, Duration::from_millis(300));
     let _ = session.latest_spectrum();
@@ -308,7 +309,7 @@ fn the_lowest_and_highest_rates_give_audio_for_wide_fm() {
         };
         let (center, _) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
         let open = synthetic::open(station, center, settings.sample_rate, true);
-        let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+        let (producer, mut audio_out) = audio_ring(48_000).expect("ring");
         let session = Session::start(open, settings, producer).expect("session");
         let audio = collect_over_a_second_of_audio(&mut audio_out, 48_000);
         assert!(audio.len() > 48_000, "{rate_hz}: {} samples", audio.len());
@@ -341,7 +342,7 @@ fn a_delayed_station_is_heard_late_and_a_new_centre_empties_the_delay() {
     };
     let (center, _) = tuning(settings.frequency, settings.sample_rate).expect("tuning");
     let open = synthetic::open(station, center, settings.sample_rate, true);
-    let (producer, mut audio_out) = audio_ring(24_000).expect("ring");
+    let (producer, mut audio_out) = audio_ring(48_000).expect("ring");
     let mut session = Session::start(open, settings, producer).expect("session");
 
     assert_eq!(collect(&mut audio_out, Duration::from_millis(700)).len(), 0);

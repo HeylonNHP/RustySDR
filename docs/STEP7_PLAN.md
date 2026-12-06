@@ -73,8 +73,9 @@ Things to keep when adding controls:
 - The window's tests draw off-screen with `MinimalSoftwareWindow` and send simulated keys and
   scrolling. The platform can be set only once per test process, so there is **one** such test;
   extend it. `engine/tests/controller.rs` has a fake radio and sound card.
-- To see the layout without a display, temporarily add an ignored test that renders the window
-  into a pixel buffer and writes an image file, then remove it.
+- To see the layout without a display, temporarily add an ignored test to
+  `ui/src/window/tests.rs` that renders the window into a pixel buffer and writes an image file,
+  then remove it. It needs a run of its own, because of the platform.
 
 ## 7c: mode, de-emphasis, gain, AGC, volume, mute, squelch
 

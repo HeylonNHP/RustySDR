@@ -33,7 +33,8 @@ fn inline_test_modules(text: &str) -> Vec<usize> {
         let line = line.trim();
         if line.starts_with("#[cfg(") && line.contains("test") {
             for_tests = true;
-        } else if for_tests && !line.starts_with('#') && !line.starts_with("//") {
+        } else if for_tests && !line.is_empty() && !line.starts_with('#') && !line.starts_with("//")
+        {
             let item = line.trim_start_matches("pub(crate) ");
             let item = item.trim_start_matches("pub ");
             if item.starts_with("mod ") && item.ends_with('{') {
@@ -72,6 +73,8 @@ fn unit_tests_are_in_their_own_files() {
 fn the_check_sees_an_inline_module() {
     let inline = "fn a() {}\n#[cfg(test)]\n#[allow(unused)]\npub(crate) mod tests {\n}\n";
     assert_eq!(inline_test_modules(inline), [4]);
+    let spaced = "#[cfg(test)]\n\n// Why.\nmod tests {\n}\n";
+    assert_eq!(inline_test_modules(spaced), [4]);
     let apart = "#[cfg(test)]\nmod tests;\n#[cfg(test)]\nfn helper() {\n}\nmod other {\n}\n";
     assert_eq!(inline_test_modules(apart), [0_usize; 0]);
 }

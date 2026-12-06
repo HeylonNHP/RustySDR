@@ -48,6 +48,8 @@ pub(crate) struct ViewModel {
     level: Option<(f32, bool)>,
     /// The synchronous AM detector's carrier, while there is one.
     carrier: Option<CarrierLock>,
+    /// How much stereo is being decoded, 0 to 1, while receiving wide FM.
+    stereo: Option<f32>,
     /// A zero-tail setting sent and not yet answered, so that a second change builds on it.
     /// The state is left as the engine reported it: what is saved is told from its changes.
     pending_tail: Option<ZeroTail>,
@@ -64,6 +66,7 @@ impl ViewModel {
                 if !state.running {
                     self.level = None;
                     self.carrier = None;
+                    self.stereo = None;
                     self.losing = false;
                 }
                 self.frame_rate = Some(state.frame_rate.per_second());
@@ -75,9 +78,11 @@ impl ViewModel {
                 db,
                 squelch_open,
                 carrier,
+                stereo,
             } => {
                 self.level = Some((db, squelch_open));
                 self.carrier = carrier;
+                self.stereo = stereo;
             },
             Event::Error(message) => self.error = Some(message),
             Event::TunerFilters(filters) => self.filters = filters,

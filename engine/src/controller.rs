@@ -11,7 +11,8 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
     DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch,
-    StateSnapshot, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
+    StateSnapshot, StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState,
+    Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 
@@ -470,6 +471,16 @@ impl<B: Backend> Controller<B> {
             },
             Command::SetTone { vfo, tone } => self.set_tone(vfo, tone),
             Command::SetCut { vfo, cut } => self.set_cut(vfo, cut),
+            Command::SetStereo { vfo, stereo } => {
+                if self.known(vfo) {
+                    self.set_stereo(stereo);
+                }
+            },
+            Command::SetStereoThreshold { vfo, threshold } => {
+                if self.known(vfo) {
+                    self.set_stereo_threshold(threshold);
+                }
+            },
             Command::SetZeroTail { vfo, zero_tail } => {
                 if self.known(vfo) {
                     let mode = self.defaults.listen.mode;
@@ -783,6 +794,26 @@ impl<B: Backend> Controller<B> {
         self.send_state();
     }
 
+    fn set_stereo_threshold(&mut self, threshold: StereoThreshold) {
+        self.defaults.listen.stereo_threshold = threshold;
+        if let Some(running) = &mut self.running {
+            running.session.set_stereo_threshold(threshold);
+        }
+        self.send_state();
+    }
+
+    fn set_stereo(&mut self, stereo: StereoMode) {
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.set_stereo(stereo)
+        {
+            tracing::warn!(event = "stereo_failed", %error);
+            self.report("The receiver could not change the stereo setting.".to_owned());
+        } else {
+            self.defaults.listen.stereo = stereo;
+        }
+        self.send_state();
+    }
+
     fn set_am_detector(&mut self, detector: AmDetector) {
         if let Some(running) = &mut self.running
             && let Err(error) = running.session.set_am_detector(detector)
@@ -1031,6 +1062,7 @@ impl<B: Backend> Controller<B> {
                 db,
                 squelch_open: status.squelch_open,
                 carrier: status.carrier,
+                stereo: status.stereo,
             });
         }
         let underruns = running.sound.underruns();
@@ -1139,6 +1171,8 @@ impl<B: Backend> Controller<B> {
                     de_emphasis: listen.de_emphasis,
                     tone: listen.tone,
                     cut: listen.cut,
+                    stereo: listen.stereo,
+                    stereo_threshold: listen.stereo_threshold,
                     zero_tail: listen.zero_tail,
                     squelch: listen.squelch,
                     squelch_threshold: self.defaults.squelch_threshold,

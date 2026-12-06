@@ -27,3 +27,44 @@ impl Discriminator {
         }
     }
 }
+
+/// How big a sample of the multiplex may be before it is taken for a click: 1.0 is the broadcast
+/// peak of 75 kHz, and the most a station is allowed is about 1.33.
+const CLICK_LEVEL: f32 = 1.7;
+/// How many samples after a click are patched too: it rings in the detector's last step.
+const CLICK_AFTER: u32 = 2;
+
+/// Patches the sharp clicks that a weak FM signal makes, where the phase slips a whole turn. A
+/// click is a few samples far beyond anything the station could send, so each is replaced by the
+/// last good sample. Anything within the station's own swing is left exactly as it was.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct ClickSuppressor {
+    last_good: f32,
+    patching: u32,
+}
+
+impl ClickSuppressor {
+    pub(super) fn new() -> Self {
+        Self {
+            last_good: 0.0,
+            patching: 0,
+        }
+    }
+
+    pub(super) fn process(&mut self, baseband: &mut [f32]) {
+        for sample in baseband {
+            if sample.abs() > CLICK_LEVEL {
+                self.patching = CLICK_AFTER;
+                *sample = self.last_good;
+            } else if self.patching > 0 {
+                self.patching -= 1;
+                *sample = self.last_good;
+            } else {
+                self.last_good = *sample;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

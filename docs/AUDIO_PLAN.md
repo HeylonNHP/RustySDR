@@ -534,6 +534,7 @@ GQRX also has UDP audio streaming since v2.3: 48 kHz, 16-bit S16LE, mono [gqrx s
 ### 7.5 Stereo / channel handling
 
 - Most SDR demodulators produce mono audio. cpal handles mono streams fine.
+- **As built (2026-12-06):** the audio ring carries frames of two samples, left then right; a mono mode puts the same sample in both. The sound device prefers a two-channel configuration and a one-channel one is played with the channels mixed. The worker pushes only whole frames, so a full ring can never swap the channels. Wide FM can decode stereo (`engine/src/demod/stereo.rs`).
 - If a demodulator produces stereo (e.g. stereo FM with SCA, or dual-channel IQ demodulation), cpal supports multi-channel streams. The ring buffer would be `HeapRb<f32>` with interleaved channels, or separate ring buffers per channel.
 - **RtAudio limitation to note:** "a one-channel stream is not automatically expanded to stereo" — the application must handle this itself [hysenlabs thestk-rtaudio](https://hysenlabs.com/projects/thestk-rtaudio). cpal likely has the same behavior. If we want to output mono to a stereo device, we need to duplicate the mono channel to both stereo channels (or let cpal handle it if it does). Test and document.
 

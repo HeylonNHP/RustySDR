@@ -8,8 +8,10 @@ use crate::dsp::DspError;
 mod am;
 pub mod chain;
 mod fm;
+mod post;
 pub mod squelch;
 mod ssb;
+mod stereo;
 mod tail;
 pub mod worker;
 

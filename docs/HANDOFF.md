@@ -145,6 +145,9 @@ request (answers CY to DD) and wait to be tried; they are tested on made-up sign
 the Blog V4 dongle is deferred; what was found about it is at the end of
 [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md).
 
+Stereo FM decoding (answers DM to DP, 2026-12-06) waits to be tried on a real station,
+including a fringe one; so do the audio cuts and the zero tail.
+
 A zero-tail squelch ("No squelch tail", answers DE to DH) was added on 2026-12-06 and waits to
 be tried on a real radio.
 

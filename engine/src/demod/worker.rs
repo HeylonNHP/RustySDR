@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate,
-    Squelch, Tone, ZeroTail,
+    Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::traits::{Observer as _, Producer as _, Split};
@@ -44,6 +44,9 @@ pub struct DemodSettings {
     pub am_detector: AmDetector,
     pub tone: Tone,
     pub cut: AudioCut,
+    /// Used while the mode is wide FM.
+    pub stereo: StereoMode,
+    pub stereo_threshold: StereoThreshold,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
     pub zero_tail: ZeroTail,
@@ -69,6 +72,7 @@ impl DemodSettings {
         demod.set_agc_speed(self.agc_speed);
         demod.set_tone(self.tone);
         demod.set_cut(self.cut);
+        demod.set_stereo(self.stereo, self.stereo_threshold);
         demod.set_zero_tail(self.zero_tail);
         demod.set_squelch(self.squelch);
         Ok(demod)
@@ -115,6 +119,8 @@ struct SharedStats {
     /// The synchronous detector's carrier offset as `f32` bits, or NaN without one.
     carrier_bits: AtomicU32,
     carrier_locked: AtomicBool,
+    /// How much stereo is decoded, as `f32` bits, or NaN outside wide FM.
+    stereo_bits: AtomicU32,
 }
 
 /// A change for the worker to apply between blocks.
@@ -123,6 +129,7 @@ enum Control {
     DeEmphasis(DeEmphasis),
     Tone(Tone),
     Cut(AudioCut),
+    StereoThreshold(StereoThreshold),
     Squelch(Option<Squelch>),
     /// A demodulator built elsewhere, so the worker thread never plans filters.
     Replace(Box<Demodulator>),
@@ -166,6 +173,7 @@ impl DemodWorker {
         let stats = Arc::new(SharedStats {
             level_bits: AtomicU32::new(f32::NAN.to_bits()),
             carrier_bits: AtomicU32::new(f32::NAN.to_bits()),
+            stereo_bits: AtomicU32::new(f32::NAN.to_bits()),
             ..SharedStats::default()
         });
         let thread = std::thread::Builder::new()
@@ -209,6 +217,18 @@ impl DemodWorker {
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
         self.settings.de_emphasis = de_emphasis;
         self.send(Control::DeEmphasis(de_emphasis));
+    }
+
+    /// Move the point where automatic stereo is complete, without a gap.
+    pub fn set_stereo_threshold(&mut self, threshold: StereoThreshold) {
+        self.settings.stereo_threshold = threshold;
+        self.send(Control::StereoThreshold(threshold));
+    }
+
+    /// How much stereo is being decoded: 0 is mono and 1 full stereo. `None` outside wide FM.
+    pub fn stereo_blend(&self) -> Option<f32> {
+        let blend = f32::from_bits(self.stats.stereo_bits.load(Ordering::Relaxed));
+        (!blend.is_nan()).then_some(blend)
     }
 
     /// Change the audio cuts, without a gap.
@@ -334,6 +354,7 @@ fn run(
                 Control::DeEmphasis(de_emphasis) => demod.set_de_emphasis(de_emphasis),
                 Control::Tone(tone) => demod.set_tone(tone),
                 Control::Cut(cut) => demod.set_cut(cut),
+                Control::StereoThreshold(threshold) => demod.set_stereo_threshold(threshold),
                 Control::Squelch(squelch) => demod.set_squelch(squelch),
                 Control::Replace(new) => demod = *new,
             }
@@ -355,6 +376,10 @@ fn run(
         stats
             .squelch_closed
             .store(!demod.squelch_open(), Ordering::Relaxed);
+        stats.stereo_bits.store(
+            demod.stereo_blend().unwrap_or(f32::NAN).to_bits(),
+            Ordering::Relaxed,
+        );
         let carrier = demod.carrier_lock();
         stats.carrier_bits.store(
             carrier.map_or(f32::NAN, |c| c.offset_hz).to_bits(),
@@ -366,7 +391,19 @@ fn run(
         // Whole frames only, left then right: half of one would swap the channels for good.
         let fit = (audio.vacant_len() / 2).min(output.len());
         frames.clear();
-        frames.extend(output[..fit].iter().flat_map(|&sample| [sample, sample]));
+        // The right channel when there is one; otherwise the left again.
+        let right = demod.right();
+        let right = if right.len() == output.len() {
+            right
+        } else {
+            &[]
+        };
+        frames.extend(
+            output[..fit]
+                .iter()
+                .enumerate()
+                .flat_map(|(n, &left)| [left, right.get(n).copied().unwrap_or(left)]),
+        );
         audio.push_slice(&frames);
         stats
             .audio_out

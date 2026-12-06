@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..80 {
+    for _ in 0..82 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -549,6 +549,8 @@ const EVERY_CONTROL: &[&str] = &[
     "squelch level",
     "squelch on",
     "ssb levelling",
+    "stereo",
+    "stereo threshold",
     "tail on",
     "tone level",
     "tone on",
@@ -590,6 +592,16 @@ fn watch_squelch(window: &MainWindow, used: &Rc<Used>) {
     });
     let note = used.note("squelch level");
     window.on_squelch_moved(move |_| note());
+}
+
+/// The stereo list and threshold slider, which exist for wide FM in Auto.
+fn watch_stereo(window: &MainWindow, used: &Rc<Used>) {
+    window.set_wide_fm(true);
+    window.set_stereo_auto(true);
+    let note = used.note("stereo");
+    window.on_choose_stereo(move |_| note());
+    let note = used.note("stereo threshold");
+    window.on_stereo_threshold_moved(move |_| note());
 }
 
 /// The audio cuts' two boxes.
@@ -664,6 +676,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
     window.set_squelch_on(true);
     watch_zero_tail(window, used);
     watch_cuts(window, used);
+    watch_stereo(window, used);
     window.set_mode_index(0);
     window.set_de_emphasis_index(0);
     window.set_width_index(0);

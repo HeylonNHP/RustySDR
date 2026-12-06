@@ -373,6 +373,10 @@ folded_sections = []     # any of "radio", "receiver", "audio", "display", "diag
 # tone_fm_w = { on = false, db = 0 }
 # tone_usb = { on = false, db = 0 }
 # tone_lsb = { on = false, db = 0 }
+# Wide FM's stereo: "mono", "stereo" or "auto", and the signal quality in dB (12 to 35) at which
+# automatic stereo is complete.
+# stereo = "auto"
+# stereo_threshold_db = 22
 # The audio cuts, one for each mode: a high-pass at 300 Hz and a low-pass at 3 kHz.
 # cut_fm_n = { high_pass = true, low_pass = false }   # also cut_fm_w, cut_am, cut_usb, cut_lsb
 # The zero-tail squelch, one for each mode; hold_ms is 50 to 5000, margin_ms 0 to 100.

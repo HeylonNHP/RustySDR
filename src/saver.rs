@@ -15,7 +15,7 @@ use settings::store::{Setting, save_settings};
 use settings::{SavedCut, SavedTail, SavedTone};
 use ui::Saved;
 
-use crate::listen::{agc_speed_name, am_detector_name, de_emphasis_name, mode_name};
+use crate::listen::{agc_speed_name, am_detector_name, de_emphasis_name, mode_name, stereo_name};
 
 /// How long without a change before writing.
 const QUIET: Duration = Duration::from_millis(500);
@@ -116,6 +116,8 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
                 new.ssb_width_hz = new.ssb_width_hz.or(old.ssb_width_hz);
                 new.ssb_agc = new.ssb_agc.take().or_else(|| old.ssb_agc.clone());
                 new.am_detector = new.am_detector.take().or_else(|| old.am_detector.clone());
+                new.stereo = new.stereo.take().or_else(|| old.stereo.clone());
+                new.stereo_threshold_db = new.stereo_threshold_db.or(old.stereo_threshold_db);
                 new.gain_db = new.gain_db.or(old.gain_db);
             }
             *old = new;
@@ -181,6 +183,8 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         narrow_width_hz: (vfo.mode == DemodMode::FmNarrow).then(|| vfo.channel_width.hz()),
         am_width_hz: (vfo.mode == DemodMode::Am).then(|| vfo.channel_width.hz()),
         am_detector: Some(am_detector_name(vfo.am_detector).to_owned()),
+        stereo: Some(stereo_name(vfo.stereo).to_owned()),
+        stereo_threshold_db: Some(i64::from(vfo.stereo_threshold.db())),
         tone_fm_w: tone_if(DemodMode::FmWide),
         tone_fm_n: tone_if(DemodMode::FmNarrow),
         tone_am: tone_if(DemodMode::Am),

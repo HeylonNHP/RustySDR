@@ -8,8 +8,8 @@ mod protocol;
 
 pub use domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, VfoId, Volume,
-    ZeroTail,
+    DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 pub use protocol::{
     Command, Counts, DeviceInfo, DeviceSettings, Event, SpectrumFrame, StateSnapshot, VfoSettings,

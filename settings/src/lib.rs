@@ -138,6 +138,11 @@ pub struct SessionConfig {
     pub am_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]
     pub am_detector: Option<String>,
+    /// Wide FM's stereo: "mono", "stereo" or "auto".
+    #[serde(deserialize_with = "lenient")]
+    pub stereo: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub stereo_threshold_db: Option<i64>,
     #[serde(deserialize_with = "lenient")]
     pub ssb_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]

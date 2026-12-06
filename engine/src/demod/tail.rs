@@ -31,7 +31,7 @@ struct Segment {
     last_to: u64,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct ZeroTailGate {
     /// The threshold as a mean power, or `None` while the squelch is off.
     threshold: Option<f32>,

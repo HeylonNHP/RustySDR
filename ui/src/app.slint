@@ -170,6 +170,12 @@ export component MainWindow inherits Window {
     in property <[string]> modes;
     in-out property <[string]> widths;
     in property <bool> fm: true;
+    in property <bool> wide-fm;
+    in property <bool> stereo-auto;
+    in-out property <int> stereo-index;
+    in-out property <float> stereo-db;
+    callback choose-stereo(int);
+    callback stereo-threshold-moved(float);
     in property <bool> am;
     in-out property <int> detector-index;
     callback choose-detector(int);
@@ -483,6 +489,34 @@ export component MainWindow inherits Window {
                                 current-index <=> root.mode-index;
                                 selected => { root.choose-mode(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        if root.wide-fm: Row {
+                            RowName { text: "Stereo"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: ["Mono", "Stereo", "Auto"];
+                                current-index <=> root.stereo-index;
+                                selected => { root.choose-stereo(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        if root.wide-fm && root.stereo-auto: Row {
+                            Slider {
+                                minimum: 12;
+                                maximum: 35;
+                                step: 1;
+                                value <=> root.stereo-db;
+                                changed(value) => { root.stereo-threshold-moved(value); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Automatic stereo is complete at this signal quality (carrier-to-noise ratio) and fades to mono 6 dB below it, treble first. Raise it for a weaker station that sounds hissy in stereo.");
+                                }
+                            }
+                            Text {
+                                text: "Stereo from " + round(root.stereo-db) + " dB";
+                                min-width: 110px;
+                                vertical-alignment: center;
                             }
                         }
                         if root.am: Row {

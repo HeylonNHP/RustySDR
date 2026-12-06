@@ -205,6 +205,7 @@ fn the_level_is_shown_only_while_receiving() {
         db,
         squelch_open,
         carrier: None,
+        stereo: None,
     };
     model.apply(level(-35.4, true));
     assert_eq!(model.level_text(), "Signal level -35 dB");
@@ -215,6 +216,7 @@ fn the_level_is_shown_only_while_receiving() {
             locked: true,
             offset_hz: -120.4,
         }),
+        stereo: None,
     });
     assert_eq!(model.level_text(), "Signal level -35 dB, locked -120 Hz");
     model.apply(level(-80.0, false));
@@ -304,4 +306,41 @@ fn the_audio_cuts_are_sent_together() {
         model.set_cut(true, true),
         Some(Command::SetCut { vfo: VfoId(0), cut })
     );
+}
+
+#[test]
+fn the_stereo_choice_threshold_and_state_are_shown_and_sent() {
+    let mut model = model(|_| {});
+    assert!(model.wide_fm() && model.stereo_auto());
+    assert_eq!((model.stereo_index(), model.stereo_db()), (2, 22.0));
+    assert_eq!(
+        model.choose_stereo(0),
+        Some(Command::SetStereo {
+            vfo: VfoId(0),
+            stereo: StereoMode::Mono
+        })
+    );
+    assert_eq!(
+        model.move_stereo_threshold(300.0),
+        Some(Command::SetStereoThreshold {
+            vfo: VfoId(0),
+            threshold: StereoThreshold::new(35).expect("threshold")
+        })
+    );
+    let mut model = self::model(|state| state.running = true);
+    let level = |stereo| Event::Level {
+        db: -30.0,
+        squelch_open: true,
+        carrier: None,
+        stereo,
+    };
+    for (blend, text) in [
+        (Some(1.0), "Signal level -30 dB, stereo"),
+        (Some(0.0), "Signal level -30 dB, mono"),
+        (Some(0.42), "Signal level -30 dB, stereo 42%"),
+        (None, "Signal level -30 dB"),
+    ] {
+        model.apply(level(blend));
+        assert_eq!(model.level_text(), text);
+    }
 }

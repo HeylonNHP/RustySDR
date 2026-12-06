@@ -40,6 +40,8 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
                 zero_tail: ZeroTail::DEFAULT,
                 tone: messages::Tone::default(),
                 cut: messages::AudioCut::default(),
+                stereo: messages::StereoMode::default(),
+                stereo_threshold: messages::StereoThreshold::default(),
                 de_emphasis: DeEmphasis::Us50,
                 squelch: None,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),

@@ -12,7 +12,7 @@ use engine::spectrum::Window;
 use engine::spectrum::worker::{SpectrumSettings, SpectrumWorker};
 use messages::{
     AgcSpeed, AudioCut, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate,
-    SpectrumFrame, Tone, ZeroTail,
+    SpectrumFrame, StereoMode, StereoThreshold, Tone, ZeroTail,
 };
 use ringbuf::traits::Consumer as _;
 
@@ -124,6 +124,8 @@ fn a_slow_spectrum_loses_only_its_own_samples_and_the_audio_loses_nothing() {
             am_detector: messages::AmDetector::Envelope,
             tone: Tone::default(),
             cut: AudioCut::default(),
+            stereo: StereoMode::default(),
+            stereo_threshold: StereoThreshold::default(),
             agc_speed: AgcSpeed::default(),
             zero_tail: ZeroTail::DEFAULT,
             squelch: None,

@@ -17,7 +17,7 @@ const HOLD_S: f32 = 0.05;
 /// How long the audio takes to fade in or out, in seconds.
 const FADE_S: f32 = 0.005;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SquelchGate {
     threshold_db: Option<f32>,
     audio_rate_hz: f32,

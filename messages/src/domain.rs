@@ -173,6 +173,44 @@ impl Tone {
     }
 }
 
+/// How wide FM's stereo is decoded: not at all, always when there is a pilot, or only as far as
+/// the signal is good enough, like a car radio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum StereoMode {
+    Mono,
+    Stereo,
+    #[default]
+    Auto,
+}
+
+/// How good the signal must be, as a carrier-to-noise ratio in decibels, for automatic stereo to
+/// be complete. Six decibels below it the sound is mono.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StereoThreshold(u8);
+
+impl StereoThreshold {
+    pub const MIN_DB: u8 = 12;
+    pub const MAX_DB: u8 = 35;
+    pub const DEFAULT: Self = Self(22);
+
+    /// Rejects values outside 12 to 35 dB.
+    pub fn new(db: u8) -> Option<Self> {
+        (Self::MIN_DB..=Self::MAX_DB)
+            .contains(&db)
+            .then_some(Self(db))
+    }
+
+    pub fn db(self) -> u8 {
+        self.0
+    }
+}
+
+impl Default for StereoThreshold {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 /// The two audio cuts: a high-pass at 300 Hz, which removes the sub-tones sent with FM, and a
 /// low-pass at 3 kHz, which takes off treble hiss. Off, the audio is left exactly as it is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

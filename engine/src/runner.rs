@@ -14,7 +14,8 @@ use std::thread::JoinHandle;
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    FrameRate, Frequency, Gain, SampleRate, SpectrumFrame, Squelch, Tone, TunerBandwidth, ZeroTail,
+    FrameRate, Frequency, Gain, SampleRate, SpectrumFrame, Squelch, StereoMode, StereoThreshold,
+    Tone, TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -107,6 +108,9 @@ pub struct ListenSettings {
     pub tone: Tone,
     /// The audio cuts for the mode in use.
     pub cut: AudioCut,
+    /// Used while the mode is wide FM.
+    pub stereo: StereoMode,
+    pub stereo_threshold: StereoThreshold,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
     /// The zero-tail squelch for the mode in use.
@@ -165,6 +169,8 @@ pub struct Status {
     pub level_db: Option<f32>,
     /// With synchronous AM only.
     pub carrier: Option<CarrierLock>,
+    /// How much stereo is decoded, 0 to 1; with wide FM only.
+    pub stereo: Option<f32>,
     /// Whether the squelch is passing audio. Always true with the squelch off.
     pub squelch_open: bool,
     /// Whether the capture thread is still delivering samples.
@@ -303,6 +309,8 @@ impl Session {
                 am_detector: settings.am_detector,
                 tone: settings.tone,
                 cut: settings.cut,
+                stereo: settings.stereo,
+                stereo_threshold: settings.stereo_threshold,
                 agc_speed: settings.agc_speed,
                 zero_tail: settings.zero_tail,
                 squelch: settings.squelch,
@@ -405,6 +413,7 @@ impl Session {
             spectrum: self.spectrum.as_ref().map(|(worker, _)| worker.stats()),
             level_db: worker.and_then(DemodWorker::channel_level_db),
             carrier: worker.and_then(DemodWorker::carrier_lock),
+            stereo: worker.and_then(DemodWorker::stereo_blend),
             squelch_open: worker.is_some_and(DemodWorker::squelch_open),
             capture_running: self.capture_running.load(Ordering::Relaxed),
             captured: self.captured.load(Ordering::Relaxed),
@@ -547,6 +556,32 @@ impl Session {
         Ok(())
     }
 
+    /// Choose how wide FM's stereo is decoded. The audio has a short gap.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the demodulator cannot be rebuilt.
+    pub fn set_stereo(&mut self, stereo: StereoMode) -> Result<(), RunnerError> {
+        if let Some(worker) = &mut self.worker
+            && worker.settings().stereo != stereo
+        {
+            worker.reconfigure(DemodSettings {
+                stereo,
+                ..worker.settings()
+            })?;
+        }
+        self.settings.stereo = stereo;
+        Ok(())
+    }
+
+    /// Move the point where automatic stereo is complete, while receiving.
+    pub fn set_stereo_threshold(&mut self, threshold: StereoThreshold) {
+        if let Some(worker) = &mut self.worker {
+            worker.set_stereo_threshold(threshold);
+        }
+        self.settings.stereo_threshold = threshold;
+    }
+
     /// Change the tuner gain while receiving: a fixed gain, or `None` for automatic.
     ///
     /// # Errors
@@ -681,6 +716,7 @@ impl Session {
             spectrum,
             level_db,
             carrier: None,
+            stereo: None,
             squelch_open: false,
             captured: self.captured.load(Ordering::Relaxed),
             capture_running: false,

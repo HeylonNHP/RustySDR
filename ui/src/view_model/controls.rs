@@ -2,7 +2,7 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
-    FrameRate, Squelch, Tone, VfoId, VfoSettings, Volume, ZeroTail,
+    FrameRate, Squelch, StereoMode, StereoThreshold, Tone, VfoId, VfoSettings, Volume, ZeroTail,
 };
 
 use super::ViewModel;
@@ -24,6 +24,8 @@ const DETECTORS: [AmDetector; 4] = [
     AmDetector::SynchronousUpper,
     AmDetector::SynchronousLower,
 ];
+/// The stereo choices, in the order of the list in the window.
+const STEREOS: [StereoMode; 3] = [StereoMode::Mono, StereoMode::Stereo, StereoMode::Auto];
 /// The de-emphasis choices, in the order of the list in the window.
 const DE_EMPHASES: [DeEmphasis; 3] = [DeEmphasis::Off, DeEmphasis::Us50, DeEmphasis::Us75];
 /// The widths offered in each mode, in hertz; others are typed.
@@ -99,6 +101,39 @@ impl ViewModel {
 
     pub(crate) fn am(&self) -> bool {
         self.mode() == Some(DemodMode::Am)
+    }
+
+    pub(crate) fn wide_fm(&self) -> bool {
+        self.mode() == Some(DemodMode::FmWide)
+    }
+
+    pub(crate) fn stereo_index(&self) -> i32 {
+        index_of(&STEREOS, self.vfo().map(|vfo| vfo.stereo))
+    }
+
+    pub(crate) fn stereo_auto(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.stereo == StereoMode::Auto)
+    }
+
+    pub(crate) fn choose_stereo(&mut self, index: i32) -> Option<Command> {
+        let stereo = *STEREOS.get(usize::try_from(index).ok()?)?;
+        self.for_vfo(|vfo| Command::SetStereo { vfo, stereo })
+    }
+
+    pub(crate) fn stereo_db(&self) -> f32 {
+        self.vfo()
+            .map_or(f32::from(StereoThreshold::DEFAULT.db()), |vfo| {
+                f32::from(vfo.stereo_threshold.db())
+            })
+    }
+
+    pub(crate) fn move_stereo_threshold(&mut self, db: f32) -> Option<Command> {
+        let db = db.round().clamp(
+            f32::from(StereoThreshold::MIN_DB),
+            f32::from(StereoThreshold::MAX_DB),
+        ) as u8;
+        let threshold = StereoThreshold::new(db)?;
+        self.for_vfo(|vfo| Command::SetStereoThreshold { vfo, threshold })
     }
 
     pub(crate) fn ssb(&self) -> bool {
@@ -493,9 +528,17 @@ impl ViewModel {
             Some(_) => ", no lock".to_owned(),
             None => String::new(),
         };
+        let stereo = match self.stereo {
+            Some(blend) if blend >= 0.995 => ", stereo".to_owned(),
+            Some(blend) if blend > 0.005 => format!(", stereo {:.0}%", blend * 100.0),
+            Some(_) => ", mono".to_owned(),
+            None => String::new(),
+        };
         match self.level {
-            Some((db, true)) => format!("Signal level {db:.0} dB{carrier}"),
-            Some((db, false)) => format!("Signal level {db:.0} dB, muted by squelch{carrier}"),
+            Some((db, true)) => format!("Signal level {db:.0} dB{carrier}{stereo}"),
+            Some((db, false)) => {
+                format!("Signal level {db:.0} dB, muted by squelch{carrier}{stereo}")
+            },
             None => String::new(),
         }
     }

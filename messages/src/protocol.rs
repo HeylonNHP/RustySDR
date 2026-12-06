@@ -4,8 +4,8 @@ use std::time::Duration;
 
 use crate::domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, VfoId, Volume,
-    ZeroTail,
+    DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -40,6 +40,9 @@ pub struct VfoSettings {
     pub tone: Tone,
     /// The current mode's; each mode keeps its own.
     pub cut: AudioCut,
+    /// Used while the mode is wide FM.
+    pub stereo: StereoMode,
+    pub stereo_threshold: StereoThreshold,
     /// The current mode's; each mode keeps its own. It acts only while the squelch is on.
     pub zero_tail: ZeroTail,
     /// `None` is off: the audio is never muted for a weak signal.
@@ -138,6 +141,16 @@ pub enum Command {
         vfo: VfoId,
         tone: Tone,
     },
+    /// Choose how wide FM's stereo is decoded.
+    SetStereo {
+        vfo: VfoId,
+        stereo: StereoMode,
+    },
+    /// Set the signal quality at which automatic stereo is complete.
+    SetStereoThreshold {
+        vfo: VfoId,
+        threshold: StereoThreshold,
+    },
     /// Set the current mode's audio cuts.
     SetCut {
         vfo: VfoId,
@@ -209,6 +222,8 @@ pub enum Event {
         squelch_open: bool,
         /// With synchronous AM only.
         carrier: Option<CarrierLock>,
+        /// How much stereo is being decoded, 0 to 1; with wide FM only.
+        stereo: Option<f32>,
     },
     /// The widths the opened radio's tuner filter can be set to, narrowest first.
     TunerFilters(Vec<TunerBandwidth>),

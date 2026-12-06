@@ -3,24 +3,21 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate,
-    Squelch, Tone, ZeroTail,
+    Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
 };
 use num_complex::Complex32;
 
 use super::am::AmDemod;
-use super::fm::Discriminator;
-use super::squelch::SquelchGate;
+use super::fm::{ClickSuppressor, Discriminator};
+use super::post::Post;
 use super::ssb::{self, SsbDemod};
-use super::tail::ZeroTailGate;
+use super::stereo::{StereoDecoder, width_fits_stereo};
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
 use crate::dsp::decimate::Decimator;
-use crate::dsp::deemphasis::Deemphasis;
 use crate::dsp::design::{STOPBAND_DB, lowpass};
 use crate::dsp::fir::OverlapAdd;
 use crate::dsp::mixer::Mixer;
 use crate::dsp::resample::Resampler;
-use crate::dsp::speech_cut::SpeechCut;
-use crate::dsp::tone::ToneFilter;
 
 /// Audio bandwidth of broadcast FM, in hertz.
 const WIDE_AUDIO_HZ: f64 = 15_000.0;
@@ -74,15 +71,16 @@ pub struct Demodulator {
     decimator: Option<Decimator>,
     channel: OverlapAdd,
     detector: Detector,
+    /// Patches the sharp noise clicks of a weak wide-FM signal.
+    clicks: Option<ClickSuppressor>,
     resampler: Resampler,
-    deemphasis: Deemphasis,
-    squelch: SquelchGate,
-    /// The squelch's threshold, whichever gate is applying it.
-    threshold: Option<Squelch>,
-    /// In place of the ordinary gate while there is one and the squelch is on.
-    zero_tail: Option<Box<ZeroTailGate>>,
-    tone: ToneFilter,
-    cut: SpeechCut,
+    /// Treats the audio; the left channel's, or the only one.
+    post: Post,
+    /// The right channel's, while decoding stereo.
+    right_post: Option<Post>,
+    stereo: Option<Box<StereoDecoder>>,
+    /// The right channel's audio from the last block, while decoding stereo.
+    right_audio: Vec<f32>,
     shifted: Vec<Complex32>,
     decimated: Vec<Complex32>,
     filtered: Vec<Complex32>,
@@ -211,13 +209,12 @@ impl Demodulator {
                     most_block,
                 ))),
             },
+            clicks: (mode == DemodMode::FmWide).then(ClickSuppressor::new),
             resampler,
-            deemphasis: Deemphasis::new(fm_only(mode, de_emphasis), f64::from(output_rate_hz)),
-            squelch: SquelchGate::new(output_rate_hz),
-            threshold: None,
-            zero_tail: None,
-            tone: ToneFilter::new(f64::from(output_rate_hz), tone_turn_hz(mode)),
-            cut: SpeechCut::new(f64::from(output_rate_hz)),
+            post: Post::new(mode, de_emphasis, output_rate_hz, intermediate_hz),
+            right_post: None,
+            stereo: None,
+            right_audio: Vec::new(),
             shifted: Vec::new(),
             decimated: Vec::new(),
             filtered: Vec::new(),
@@ -228,19 +225,28 @@ impl Demodulator {
     /// Move to another channel in the same capture. Nothing is rebuilt, and the audio carries on.
     pub fn set_offset(&mut self, offset_hz: i64) -> Result<(), DemodError> {
         check_offset(offset_hz, self.rate_hz, self.width_hz)?;
-        // What waits to be played was heard on the old channel.
-        if let Some(gate) = &mut self.zero_tail {
-            gate.flush();
+        self.post.flush();
+        if let Some(post) = &mut self.right_post {
+            post.flush();
+        }
+        // A new station starts as mono, until its pilot is found.
+        if let Some(stereo) = &mut self.stereo {
+            stereo.reset();
         }
         self.mixer.set_offset(offset_hz as f64 + self.middle_hz);
         Ok(())
     }
 
-    /// Change the de-emphasis. The filter starts again from silence. It is FM's alone: in other
-    /// modes there is none, whatever is asked.
+    /// Change the de-emphasis. The filter starts again from silence.
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
-        let de_emphasis = fm_only(self.mode, de_emphasis);
-        self.deemphasis = Deemphasis::new(de_emphasis, f64::from(self.output_rate_hz));
+        self.each_post(|post| post.set_de_emphasis(de_emphasis));
+    }
+
+    fn each_post(&mut self, mut change: impl FnMut(&mut Post)) {
+        change(&mut self.post);
+        if let Some(post) = &mut self.right_post {
+            change(post);
+        }
     }
 
     /// Choose how AM is detected; it does nothing in other modes. This allocates, so do it
@@ -280,69 +286,78 @@ impl Demodulator {
 
     /// Set the audio cuts. They take effect on the next block, without a click.
     pub fn set_cut(&mut self, cut: AudioCut) {
-        self.cut.set(cut.high_pass, cut.low_pass);
+        self.each_post(|post| post.set_cut(cut));
     }
 
     /// Set the tone control. It takes effect on the next block, without a click.
     pub fn set_tone(&mut self, tone: Tone) {
-        self.tone.set(tone.on, f32::from(tone.db()));
+        self.each_post(|post| post.set_tone(tone));
     }
 
     /// Set the squelch, or `None` for off. It takes effect on the next block, or with the
     /// zero tail once the delayed audio gets there.
     pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
-        self.threshold = squelch;
-        match &mut self.zero_tail {
-            Some(gate) => {
-                gate.set(squelch);
-                // The ordinary gate only measures.
-                self.squelch.set(None);
-            },
-            None => self.squelch.set(squelch),
-        }
+        self.each_post(|post| post.set_squelch(squelch));
     }
 
     /// Switch the zero-tail squelch, which plays the audio late. This allocates, and places the
     /// gate on the audio's timeline, so do it where the demodulator is built, before any audio.
     pub fn set_zero_tail(&mut self, zero_tail: ZeroTail) {
-        self.zero_tail = zero_tail.on.then(|| {
-            // SSB's narrow channel needs longer to tell signal from noise.
-            let window_seconds = match self.mode {
-                DemodMode::FmWide => 0.002,
-                DemodMode::FmNarrow | DemodMode::Am => 0.004,
-                DemodMode::SsbUpper | DemodMode::SsbLower => 0.010,
-            };
-            Box::new(ZeroTailGate::new(
-                self.intermediate_hz,
-                self.output_rate_hz,
-                f64::from(zero_tail.hold_ms()) / 1e3,
-                window_seconds,
-                f64::from(zero_tail.margin_ms()) / 1e3,
-            ))
-        });
-        self.set_squelch(self.threshold);
+        self.each_post(|post| post.set_zero_tail(zero_tail));
+    }
+
+    /// Choose how wide FM's stereo is decoded; it does nothing in other modes, or in a channel
+    /// too narrow to carry the difference signal. This allocates, so do it where the
+    /// demodulator is built.
+    pub fn set_stereo(&mut self, mode: StereoMode, threshold: StereoThreshold) {
+        self.stereo = None;
+        self.right_post = None;
+        if self.mode != DemodMode::FmWide
+            || mode == StereoMode::Mono
+            || !width_fits_stereo(self.width_hz)
+        {
+            return;
+        }
+        match StereoDecoder::new(self.intermediate_hz as u32, self.output_rate_hz) {
+            Ok(mut decoder) => {
+                decoder.set_forced(mode == StereoMode::Stereo);
+                decoder.set_threshold(f32::from(threshold.db()));
+                self.stereo = Some(Box::new(decoder));
+                self.right_post = Some(self.post.clone());
+            },
+            Err(error) => {
+                tracing::warn!(event = "stereo_unavailable", %error, "decoding in mono");
+            },
+        }
+    }
+
+    /// Move the point where automatic stereo is complete, without a gap.
+    pub fn set_stereo_threshold(&mut self, threshold: StereoThreshold) {
+        if let Some(stereo) = &mut self.stereo {
+            stereo.set_threshold(f32::from(threshold.db()));
+        }
+    }
+
+    /// How much stereo there is: 0 is mono and 1 full stereo. `None` outside wide FM.
+    pub fn stereo_blend(&self) -> Option<f32> {
+        (self.mode == DemodMode::FmWide)
+            .then(|| self.stereo.as_ref().map_or(0.0, |stereo| stereo.blend()))
     }
 
     /// How many samples late the audio is made by the zero-tail squelch, as it is set now.
     pub fn zero_tail_delay(&self) -> usize {
-        match &self.zero_tail {
-            Some(gate) if gate.is_on() => gate.delay(),
-            _ => 0,
-        }
+        self.post.zero_tail_delay()
     }
 
     /// The channel's power at the last block, in dB below full scale: the number the squelch
     /// threshold is compared with.
     pub fn channel_level_db(&self) -> Option<f32> {
-        self.squelch.level_db()
+        self.post.level_db()
     }
 
     /// Whether the squelch is passing audio now.
     pub fn squelch_open(&self) -> bool {
-        match &self.zero_tail {
-            Some(gate) if gate.is_on() => gate.is_open(),
-            _ => self.squelch.is_open(),
-        }
+        self.post.squelch_open()
     }
 
     /// Demodulate a block and append the audio to `audio`.
@@ -368,34 +383,28 @@ impl Demodulator {
         self.baseband.clear();
         self.detector.process(&self.filtered, &mut self.baseband);
 
-        let start = audio.len();
-        self.resampler.process(&self.baseband, audio);
-        self.deemphasis.process(&mut audio[start..]);
-        // Before the squelch, so that nothing is left ringing after it closes.
-        self.cut.process(&mut audio[start..]);
-        self.squelch.process(&self.filtered, &mut audio[start..]);
-        // Last, so that switched off the audio is exactly what the receiver made.
-        self.tone.process(&mut audio[start..]);
-        // After the tone, so that closed is exactly silent.
-        if let Some(gate) = &mut self.zero_tail {
-            gate.process(&self.filtered, &mut audio[start..]);
+        if let Some(clicks) = &mut self.clicks {
+            clicks.process(&mut self.baseband);
         }
-    }
-}
 
-fn fm_only(mode: DemodMode, de_emphasis: DeEmphasis) -> DeEmphasis {
-    if mode.is_fm() {
-        de_emphasis
-    } else {
-        DeEmphasis::Off
+        let start = audio.len();
+        self.right_audio.clear();
+        match &mut self.stereo {
+            Some(stereo) => {
+                stereo.process(&self.baseband, audio, &mut self.right_audio);
+                if let Some(right) = &mut self.right_post {
+                    right.process(&self.filtered, &mut self.right_audio);
+                }
+            },
+            None => self.resampler.process(&self.baseband, audio),
+        }
+        self.post.process(&self.filtered, &mut audio[start..]);
     }
-}
 
-/// Where the tone control's shelf is half way up: lower where the audio stops sooner.
-fn tone_turn_hz(mode: DemodMode) -> f64 {
-    match mode {
-        DemodMode::FmWide | DemodMode::Am => 2_500.0,
-        DemodMode::FmNarrow | DemodMode::SsbUpper | DemodMode::SsbLower => 1_500.0,
+    /// The right channel's audio for the last block, as long as the left's, while decoding
+    /// stereo; empty otherwise, when the right is the same as the left.
+    pub fn right(&self) -> &[f32] {
+        &self.right_audio
     }
 }
 

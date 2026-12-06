@@ -209,6 +209,8 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         narrow_width_hz: Some(25_000),
         am_width_hz: Some(8_000),
         am_detector: Some("sync_upper".into()),
+        stereo: Some("stereo".into()),
+        stereo_threshold_db: Some(25),
         tone_fm_w: Some(config::SavedTone { on: false, db: 0 }),
         tone_fm_n: None,
         tone_am: Some(config::SavedTone { on: true, db: 7 }),

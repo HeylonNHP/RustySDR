@@ -130,7 +130,7 @@ fn low_pass_sections(rate_hz: f64) -> Vec<Biquad> {
 }
 
 /// One cut: its sections and how far it is faded in.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 struct Cut {
     sections: Vec<Biquad>,
     on: bool,
@@ -174,7 +174,7 @@ impl Cut {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct SpeechCut {
     high_pass: Cut,
     low_pass: Cut,

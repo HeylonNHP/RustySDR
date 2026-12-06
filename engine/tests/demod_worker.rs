@@ -12,7 +12,8 @@ use engine::device::{self, synthetic};
 use engine::fanout::Fanout;
 use engine::frontend::FrontEnd;
 use messages::{
-    AgcSpeed, AudioCut, ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate, Tone, ZeroTail,
+    AgcSpeed, AudioCut, ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate, StereoMode,
+    StereoThreshold, Tone, ZeroTail,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Consumer as _;
@@ -39,6 +40,8 @@ fn settings() -> DemodSettings {
         am_detector: messages::AmDetector::Envelope,
         tone: Tone::default(),
         cut: AudioCut::default(),
+        stereo: StereoMode::default(),
+        stereo_threshold: StereoThreshold::default(),
         agc_speed: AgcSpeed::default(),
         zero_tail: ZeroTail::DEFAULT,
         squelch: None,

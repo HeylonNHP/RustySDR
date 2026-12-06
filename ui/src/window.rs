@@ -758,6 +758,14 @@ impl Link {
             let link = self.clone();
             move |on, db| link.act(|model| model.set_tone(on, db))
         });
+        window.on_choose_stereo({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_stereo(index))
+        });
+        window.on_stereo_threshold_moved({
+            let link = self.clone();
+            move |db| link.act(|model| model.move_stereo_threshold(db))
+        });
         window.on_high_pass_toggled({
             let link = self.clone();
             move |high, low| link.act(|model| model.set_cut(high, low))
@@ -935,6 +943,8 @@ impl Link {
 
         window.set_fm(model.fm());
         window.set_am(model.am());
+        window.set_wide_fm(model.wide_fm());
+        window.set_stereo_auto(model.stereo_auto());
         window.set_ssb(model.ssb());
         let widths = model.width_names();
         let new_widths = shown.widths != widths;
@@ -975,6 +985,8 @@ impl Link {
             window.set_mode_index(model.mode_index());
             window.set_de_emphasis_index(model.de_emphasis_index());
             window.set_detector_index(model.detector_index());
+            window.set_stereo_index(model.stereo_index());
+            window.set_stereo_db(model.stereo_db());
             window.set_speed_index(model.speed_index());
             window.set_tuner_agc(model.tuner_agc());
             window.set_rtl_agc(model.rtl_agc());

@@ -13,13 +13,14 @@ use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, Volume, ZeroTail,
+    FrameRate, Frequency, Gain, SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth, Volume,
+    ZeroTail,
 };
 use settings::{Config, SessionConfig};
 
 use crate::listen::{
     agc_speed_from_config, am_detector_from_config, de_emphasis_from_config, frequency_from_mhz,
-    mode_from_config, spectrum_options,
+    mode_from_config, spectrum_options, stereo_from_config,
 };
 use crate::logging::Toggle;
 use crate::measure::{Opened, Receiver};
@@ -250,6 +251,12 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             tones.set(mode, tone);
         }
     }
+    let stereo =
+        restored("stereo", session.stereo.as_deref(), stereo_from_config).unwrap_or_default();
+    let stereo_threshold = restored("stereo_threshold_db", session.stereo_threshold_db, |db| {
+        StereoThreshold::new(u8::try_from(db).ok()?)
+    })
+    .unwrap_or_default();
     let am_detector = restored(
         "am_detector",
         session.am_detector.as_deref(),
@@ -324,6 +331,8 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             am_detector,
             tone: Tone::default(),
             cut,
+            stereo,
+            stereo_threshold,
             agc_speed,
             zero_tail,
             squelch: session.squelch_on.unwrap_or(false).then_some(threshold),

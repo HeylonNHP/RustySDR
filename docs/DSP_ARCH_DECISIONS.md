@@ -1136,3 +1136,58 @@ Choices made without asking:
   filter does. It has no effect on the squelch or the level display, which are measured before.
 - In SSB the audio is already limited to its own passband, so the low-pass mostly affects
   the 3.3 and 4 kHz widths.
+
+## Stereo FM decisions (2026-12-06)
+
+Asked for by the user: listen to FM broadcast stations in stereo, with a quality algorithm that
+works in a fringe reception area and still performs well on a good signal. A dropdown, shown only
+in wide FM, with mono, stereo and auto; auto works like a car radio, going back to mono when the
+signal is too weak for good audio. Researched with subagents (the papers and patents they found,
+SDR++, GNU Radio and SDRangel; no code copied).
+
+| | Question | Answer |
+|---|---|---|
+| DM | How should Auto move between stereo and mono? | A gradual blend, treble first, not a switch. |
+| DN | Extra help for weak signals? | A click suppressor (on the multiplex, always on in wide FM). The separate treble roll-off was not ticked; see below. |
+| DO | Adjustable thresholds? | A slider in the window, shown only while Auto is chosen. |
+| DP | Show what is being decoded? | Yes, next to the signal level. |
+
+## Stereo FM as built (2026-12-06)
+
+- **Audio path.** The ring and the sound device now carry left and right. Mono modes put the same
+  sample in both. See `AUDIO_PLAN.md` section 7.5.
+- **The decoder** (`engine/src/demod/stereo.rs`), fed from the discriminator's multiplex:
+  1. Down to about 128 kHz, with everything above 74 kHz rejected, so the strong noise there does not
+     fold into the difference band.
+  2. A 232-tap band-pass on the 19 kHz pilot and a second-order loop (20 Hz noise bandwidth,
+     damping 0.707) that follows it. The signal is delayed by the band-pass's own delay, so the
+     38 kHz carrier is in step with it.
+  3. Sum and difference go through the same 15 kHz filter, so they stay in step, to the audio rate.
+     The difference is corrected for the discriminator's small loss at 38 kHz.
+  4. The pilot's signal-to-noise ratio is measured against what is left of it once the locked
+     pilot is subtracted, so the programme's loudness does not matter. It is converted to a
+     carrier-to-noise ratio: the offset (-9.3 dB) was found with made-up stations of known
+     ratio (`engine/tests/stereo.rs`, the ignored `measure_` test prints the figures).
+  5. Auto: the difference is fully used at the slider's value (default 22 dB), and not at all
+     6 dB below it. The treble (above 3 kHz) of the difference goes to mono 3 dB sooner than the
+     rest. This is how I read answers DM and DN together. It goes toward mono in 25 ms and back in
+     0.5 s. Stereo: the full difference whenever the pilot is locked. Without a locked pilot the two
+     channels are exactly the same.
+- **Click suppressor** (`engine/src/demod/fm.rs`): a multiplex sample beyond 1.7 times the
+  75 kHz swing (a station can send about 1.33) is replaced by the last good one, with two more after
+  it. Anything within the station's own swing is untouched. Always on in wide FM, in mono too.
+- **A new station starts as mono**: tuning to another channel resets the pilot's lock and the blend.
+- The window shows "stereo", "mono" or "stereo NN%" after the signal level.
+- Saved as `[session] stereo` and `stereo_threshold_db`, once for all, not for each mode.
+
+Choices made without asking:
+
+- **Auto is the default**, so existing users of wide FM get stereo when the station sends it.
+- A channel narrower than 140 kHz is decoded as mono, as the difference signal would be cut.
+- The slider runs from 12 to 35 dB. Changing the stereo list rebuilds the demodulator, with a short
+  gap; the slider acts at once.
+- The decoder adds about 1 ms to the audio in stereo, which the squelch and zero tail allow for.
+- The first second or so after tuning is mono while the loop locks, and stereo returns over half a
+  second more.
+- Only the made-up stations have been tried: nothing on a real radio, and no figures for the
+  processor load yet.

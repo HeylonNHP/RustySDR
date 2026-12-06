@@ -17,7 +17,7 @@ use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
 use engine::spectrum::Window;
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency,
-    Gain, SampleRate, Squelch, Tone, Volume, ZeroTail,
+    Gain, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, Volume, ZeroTail,
 };
 use settings::Config;
 
@@ -164,6 +164,21 @@ pub(crate) fn am_detector_from_config(name: &str) -> Option<AmDetector> {
     .find(|&detector| am_detector_name(detector) == name)
 }
 
+/// The config's name for wide FM's stereo setting.
+pub(crate) fn stereo_name(stereo: StereoMode) -> &'static str {
+    match stereo {
+        StereoMode::Mono => "mono",
+        StereoMode::Stereo => "stereo",
+        StereoMode::Auto => "auto",
+    }
+}
+
+pub(crate) fn stereo_from_config(name: &str) -> Option<StereoMode> {
+    [StereoMode::Mono, StereoMode::Stereo, StereoMode::Auto]
+        .into_iter()
+        .find(|&stereo| stereo_name(stereo) == name)
+}
+
 /// The config's name for SSB's gain speed.
 pub(crate) fn agc_speed_name(speed: AgcSpeed) -> &'static str {
     match speed {
@@ -300,6 +315,8 @@ fn listen_settings(
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
         cut: AudioCut::default(),
+        stereo: StereoMode::default(),
+        stereo_threshold: StereoThreshold::default(),
         agc_speed: AgcSpeed::default(),
         zero_tail: ZeroTail::DEFAULT,
         squelch,

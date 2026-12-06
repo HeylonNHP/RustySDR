@@ -16,7 +16,7 @@ use engine::spectrum::Window;
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode,
     DeviceId, DeviceInfo, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot,
-    Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
+    StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -34,6 +34,8 @@ fn listen() -> ListenSettings {
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
         cut: AudioCut::default(),
+        stereo: StereoMode::default(),
+        stereo_threshold: StereoThreshold::default(),
         agc_speed: AgcSpeed::default(),
         zero_tail: ZeroTail::DEFAULT,
         squelch: None,

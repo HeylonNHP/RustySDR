@@ -56,7 +56,7 @@ impl Shelf {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct ToneFilter {
     rate_hz: f64,
     turn_hz: f64,

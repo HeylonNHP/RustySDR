@@ -12,8 +12,8 @@
 //! 3. The sum and difference are each low-passed to 15 kHz and brought to the audio rate by the
 //!    same filter, so they stay aligned.
 //! 4. How good the pilot is, as a carrier-to-noise ratio, sets how much of the difference is
-//!    used. It fades toward mono as the signal weakens, treble first, quickly going and slowly
-//!    returning. Without a locked pilot the result is exactly mono.
+//!    used. It fades toward mono as the signal weakens, treble first, taking 25 ms both
+//!    ways. Without a locked pilot the result is exactly mono.
 //!
 //! The pilot's own noise is measured from what is left of it once the locked pilot is taken away,
 //! so the estimate does not depend on how loud the programme is.
@@ -59,7 +59,7 @@ const TREBLE_HEAD_START_DB: f64 = 3.0;
 const BLEND_SPAN_DB: f64 = 6.0;
 /// How long the blend takes to go toward mono, and to come back.
 const ATTACK_SECONDS: f64 = 0.025;
-const RELEASE_SECONDS: f64 = 0.5;
+const RELEASE_SECONDS: f64 = 0.025;
 /// Pilot detection: the in-phase share of the pilot needed to say the loop is locked.
 const LOCK_ON_PHASE: f64 = 0.9;
 const LOCK_OFF_PHASE: f64 = 0.7;

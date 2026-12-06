@@ -1172,15 +1172,15 @@ SDR++, GNU Radio and SDRangel; no code copied).
   5. Auto: the difference is fully used at the slider's value (default 22 dB), and not at all
      6 dB below it. The treble (above 3 kHz) of the difference goes to mono 3 dB sooner than the
      rest. This is how I read answers DM and DN together. It goes toward mono in 25 ms and back in
-     0.5 s. Stereo: the full difference whenever the pilot is locked. Without a locked pilot the two
+     25 ms too (the user tried it in place of the first choice of 0.5 s and kept it). Stereo: the full difference whenever the pilot is locked. Without a locked pilot the two
      channels are exactly the same.
 - **Click suppressor** (`engine/src/demod/fm.rs`): a multiplex sample beyond 1.7 times the
   75 kHz swing (a station can send about 1.33) is replaced by the last good one, with two more after
   it. Anything within the station's own swing is untouched. Wide FM only, in mono too; on to
   begin with, with a checkbox (answer DQ). Narrow FM was tried and left out, see answer DR.
 - The lock decision and blend target are made once for each block of audio, not for each sample,
-  so the block size changes the output by a little (about 0.003 on a signal of 0.5, -45 dB, in a
-  test), and never by a step. Doing it for each sample is left until it matters.
+  so the block size changes the output by a little (about 0.010 on a signal of 0.5, -34 dB, in a
+  test, with the 25 ms fade; 0.003 with the first 0.5 s one), and never by a step. Doing it for each sample is left until it matters.
 - **A new station starts as mono**: tuning to another channel resets the pilot's lock and the blend.
 - The window shows "stereo", "mono" or "stereo NN%" after the signal level.
 - Saved as `[session] stereo` and `stereo_threshold_db`, once for all, not for each mode.

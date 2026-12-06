@@ -308,9 +308,9 @@ fn the_size_of_the_blocks_makes_no_difference() {
             .fold(0.0_f32, f32::max)
     };
     // The lock and blend target are decided once per block, so the block size moves them a
-    // little (0.003 on a signal of 0.5 here, about -45 dB), never by a step.
-    assert!(worst(&a_left, &b_left) < 0.01, "left");
-    assert!(worst(&a_right, &b_right) < 0.01, "right");
+    // little (0.010 on a signal of 0.5 here, about -34 dB, with the 25 ms fade), never by a step.
+    assert!(worst(&a_left, &b_left) < 0.02, "left");
+    assert!(worst(&a_right, &b_right) < 0.02, "right");
 }
 
 #[test]

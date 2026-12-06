@@ -1,6 +1,7 @@
 # Scanner plan
 
-Planned 2026-12-06. Nothing is built. The decisions below are the user's answers (labelled
+Planned 2026-12-06. Built the same day; see "Scanner as built" in
+[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md), which also records where the build differs. The decisions below are the user's answers (labelled
 **Decided**); everything else is **Proposed** and needs approval. Related:
 [MVP_PLAN.md](MVP_PLAN.md), [STEP7_PLAN.md](STEP7_PLAN.md) (how controls are added),
 [DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md) (record the answers there, letters DW onwards).
@@ -104,10 +105,11 @@ side panel. Two modes for the first version:
   its own button. Mode choice; range from/to boxes; threshold, settle and resume delay; the
   channel list (add, remove, enable) with Import CSV and Export CSV; Start/Stop; a status line.
 - State and logic in plain Rust (`ui/src/view_model/scanner.rs`), tested without a window.
-  The one window test gains the second window under the same platform.
+  (As built, the one window test could not open a second window: its platform gives every window
+  the same adapter. The scanner window is tried by hand only.)
 - Settings saved through `Saved` and `saver.rs` into a `[scanner]` table. The channel list is
-  a file of its own in the config folder (`scanner_channels.toml`), written with `toml_edit`
-  so comments survive. CSV columns: `Freq (Hz), Enable, Notes`, like SDRangel's.
+  a file of its own in the config folder (as built: `scanner_channels.csv`, the same CSV as
+  the export). CSV columns: `Freq (Hz), Enable, Notes`, like SDRangel's.
 
 ## Order of work
 

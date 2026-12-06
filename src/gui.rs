@@ -449,6 +449,20 @@ pub(crate) fn run(
         panel_on_right: config.ui.panel_on_right,
         panel_width: config.ui.panel_width,
         folded_sections: config.ui.folded_sections.clone(),
+        scanner: ui::ScannerStart {
+            settings: ui::ScannerSaved {
+                range: config.scanner.range,
+                from: config.scanner.from.clone(),
+                to: config.scanner.to.clone(),
+                threshold_db: config.scanner.threshold_db as f32,
+                settle_ms: config.scanner.settle_ms.clone(),
+                resume_s: config.scanner.resume_s.clone(),
+                hold_s: config.scanner.hold_s.clone(),
+            },
+            // Not there yet is the same as an empty list.
+            channels_csv: std::fs::read_to_string(dir.join(settings::store::CHANNELS_FILE))
+                .unwrap_or_default(),
+        },
     };
     let (commands, command_rx) = flume::unbounded();
     // Events are few; the spectrum frames, which are many, have a short queue of their own.

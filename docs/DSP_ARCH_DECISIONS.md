@@ -1343,3 +1343,48 @@ SDRangel, gqrx tools, hardware scanners and `rtl_power`, and at the code.
 
 Known limit, accepted for the first version: the spectrum transforms only about a quarter of the
 samples (at most 8 FFTs a frame), so a short burst can fall between frames and be missed.
+
+### Scanner as built (2026-12-06)
+
+The plan is [SCANNER_PLAN.md](SCANNER_PLAN.md). Built in three parts: the engine, the window, and
+saving. Choices made without asking:
+
+- **Where the logic is.** The decisions are a plain state machine in `engine/src/scanner/` that is
+  given the time, the newest spectrum frame and the receiver's level and returns actions, so it is
+  tested without a radio. `engine/src/controller/scanner.rs` carries the actions out, on a 25 ms
+  tick of its own (the usual watch is 100 ms). Commands `StartScan(ScanSetup)` and `StopScan`; the
+  scanner reports `Event::Scan` only when its phase changes (looking, holding a frequency,
+  waiting out the resume delay, stopped, and why).
+- **Frames.** The spectrum queue keeps a second copy of each frame for the scanner, so neither it
+  nor the window takes frames from the other. The scanner needs the spectrum on and the squelch
+  on, and the capture delay off (the delay would make the level it reads old); it says so in
+  words if one is missing.
+- **Silence.** Between hits the sound is silenced (as if muted, and the user's own mute is kept),
+  and unsilenced while a signal is held. The recorder is untouched.
+- **Looking.** A frame counts only if made at the radio's present centre, after the settle time,
+  and the first one after a hop is dropped. A target is a peak if the strongest bin within half a
+  step (half the channel width in channel mode) of it reaches the threshold. A candidate that does
+  not open the squelch is left alone for 3 s (otherwise a constant carrier would be rechecked at
+  every frame). The VFO is moved to a candidate, and the level is read after the settle time plus
+  40 ms (one block of the demodulator) and compared with the squelch's threshold.
+- **Hops.** The next centre is put half the usable reach above the first target out of view, which
+  is also where the VFO is parked, so the offset is always valid. Channels are scanned in
+  ascending order, duplicates dropped.
+- **What ends a scan:** any command that moves the VFO or the centre, changes the sample rate,
+  tuner filter, capture delay, mode or width, switches the squelch off, or stops the receiver.
+  Stopping on request leaves the VFO where it is (answer EH).
+- **The window.** `ScannerWindow` in `app.slint`, opened from a "Scanner…" button above the
+  Recording section. Its state is in `ui/src/view_model/scanner.rs`. While a scan runs the main
+  window's station and centre boxes, steps and click-to-tune do nothing, and its status line says
+  "Scanning". The step is the main window's at the moment Start is pressed. The number of steps in
+  a pass is shown (answer EF).
+- **Channel list.** Add by typing MHz; click an entry to tick or untick it; ✕ removes. Import and
+  export by typing a file path (no file dialog). CSV columns `Freq (Hz),Enable,Notes`, as in
+  SDRangel; a first line that is not a number is a header, and a file of only frequencies works.
+- **Saving.** `[scanner]` in `config.toml` holds the boxes as typed; the list is
+  `scanner_channels.csv` in the config directory, written by the same settings thread.
+- **Not tried.** None of this has been tried with a radio. The default threshold of -60 dB on the
+  spectrum's scale is a guess. The window's layout has not been looked at: the window test
+  platform cannot open a second window. A frame rate of 10 or less makes scanning slow, as the
+  scanner sees at most one frame per frame period. The spectrum looks at only about a quarter of
+  the samples (EI).

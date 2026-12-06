@@ -109,6 +109,9 @@ export component MainWindow inherits Window {
     callback recording-skip-toggled(bool);
     callback recording-flac-level-moved(float);
     callback record-clicked();
+    // The scanner's window.
+    in property <bool> scanning;
+    callback open-scanner();
 
     // Detailed logging, for catching a fault without restarting.
     in-out property <bool> verbose;
@@ -293,6 +296,7 @@ export component MainWindow inherits Window {
                 vertical-alignment: center;
             }
             FrequencyBox {
+                enabled: !root.scanning;
                 min-width: 130px;
                 text <=> root.station-text;
                 submit(value) => { root.submit-frequency(false, value); }
@@ -315,6 +319,7 @@ export component MainWindow inherits Window {
                 vertical-alignment: center;
             }
             FrequencyBox {
+                enabled: !root.scanning;
                 min-width: 130px;
                 text <=> root.center-text;
                 submit(value) => { root.submit-frequency(true, value); }
@@ -765,6 +770,12 @@ export component MainWindow inherits Window {
                     }
 
                     Button {
+                        text: root.scanning ? "Scanner… (scanning)" : "Scanner…";
+                        clicked => { root.open-scanner(); }
+                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                    }
+
+                    Button {
                         text: (root.recording-open ? "▾ " : "▸ ") + "Recording";
                         clicked => {
                             root.recording-open = !root.recording-open;
@@ -1098,6 +1109,211 @@ export component MainWindow inherits Window {
                     background: #ff5050;
                 }
             }
+        }
+    }
+}
+
+// The scanner's options, in a window of their own. Like the main window it only shows what it is
+// given and says what was done; the logic is in view_model/scanner.rs.
+export component ScannerWindow inherits Window {
+    title: "RustySDR scanner";
+    preferred-width: 520px;
+    preferred-height: 640px;
+    min-width: 420px;
+    min-height: 480px;
+
+    in-out property <bool> range-mode: true;
+    in-out property <string> from-text;
+    in-out property <string> to-text;
+    in-out property <float> threshold: -60;
+    in-out property <string> settle-text;
+    in-out property <string> resume-text;
+    in-out property <string> hold-text;
+    in-out property <string> new-channel;
+    in-out property <string> file-path;
+    in property <[string]> channels;
+    in property <string> size-text;
+    in property <string> status-text;
+    in property <string> message;
+    in property <string> button-text;
+    in property <bool> scanning;
+    in property <bool> can-start;
+
+    // Something in the boxes was changed.
+    callback edited(bool, string, string, float, string, string, string);
+    callback start-stop();
+    callback add-channel(string);
+    callback remove-channel(int);
+    callback toggle-channel(int);
+    callback import-file(string);
+    callback export-file(string);
+
+    function edit() {
+        root.edited(root.range-mode, root.from-text, root.to-text, root.threshold,
+            root.settle-text, root.resume-text, root.hold-text);
+    }
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 8px;
+
+        Row {
+            Button {
+                text: "Frequency range";
+                primary: root.range-mode;
+                enabled: !root.scanning;
+                clicked => { root.range-mode = true; root.edit(); }
+            }
+            Button {
+                text: "Channel list";
+                primary: !root.range-mode;
+                enabled: !root.scanning;
+                clicked => { root.range-mode = false; root.edit(); }
+            }
+        }
+
+        if root.range-mode: Row {
+            RowName { text: "From MHz"; }
+            LineEdit {
+                enabled: !root.scanning;
+                text <=> root.from-text;
+                edited => { root.edit(); }
+            }
+            RowName { text: "To MHz"; min-width: 50px; }
+            LineEdit {
+                enabled: !root.scanning;
+                text <=> root.to-text;
+                edited => { root.edit(); }
+            }
+        }
+
+        if !root.range-mode: VerticalLayout {
+            spacing: 6px;
+            Row {
+                RowName { text: "Add MHz"; }
+                LineEdit {
+                    enabled: !root.scanning;
+                    text <=> root.new-channel;
+                    accepted(value) => { root.add-channel(value); root.new-channel = ""; }
+                }
+                Button {
+                    text: "Add";
+                    enabled: !root.scanning;
+                    clicked => { root.add-channel(root.new-channel); root.new-channel = ""; }
+                }
+            }
+            Rectangle {
+                min-height: 150px;
+                vertical-stretch: 1;
+                background: #0c0f1c;
+                ScrollView {
+                    VerticalLayout {
+                        spacing: 2px;
+                        for name[index] in root.channels: Row {
+                            Button {
+                                text: name;
+                                horizontal-stretch: 1;
+                                enabled: !root.scanning;
+                                clicked => { root.toggle-channel(index); }
+                            }
+                            Button {
+                                text: "✕";
+                                enabled: !root.scanning;
+                                clicked => { root.remove-channel(index); }
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                text: "Click a channel to tick or untick it. Only ticked channels are scanned.";
+                wrap: word-wrap;
+                font-size: 11px;
+            }
+            Row {
+                RowName { text: "File"; }
+                LineEdit {
+                    enabled: !root.scanning;
+                    placeholder-text: "channels.csv";
+                    text <=> root.file-path;
+                }
+                Button {
+                    text: "Import";
+                    enabled: !root.scanning;
+                    clicked => { root.import-file(root.file-path); }
+                }
+                Button {
+                    text: "Export";
+                    clicked => { root.export-file(root.file-path); }
+                }
+            }
+        }
+
+        Row {
+            RowName { text: "Level"; }
+            Slider {
+                minimum: -140;
+                maximum: 0;
+                step: 1;
+                value <=> root.threshold;
+                changed(value) => { root.edit(); }
+            }
+            Text {
+                text: round(root.threshold) + " dB";
+                min-width: 60px;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            text: "The spectrum level a peak must reach to be looked at. It is not the squelch's scale: watch the picture to see where the noise sits.";
+            wrap: word-wrap;
+            font-size: 11px;
+        }
+        Row {
+            RowName { text: "Settle ms"; }
+            LineEdit {
+                enabled: !root.scanning;
+                text <=> root.settle-text;
+                edited => { root.edit(); }
+            }
+            RowName { text: "Resume s"; min-width: 70px; }
+            LineEdit {
+                enabled: !root.scanning;
+                text <=> root.resume-text;
+                edited => { root.edit(); }
+            }
+            RowName { text: "Max hold s"; min-width: 80px; }
+            LineEdit {
+                enabled: !root.scanning;
+                placeholder-text: "none";
+                text <=> root.hold-text;
+                edited => { root.edit(); }
+            }
+        }
+        Text {
+            text: "Settle: wait after moving before reading the signal. Resume: how long after a signal ends before scanning on. Max hold: the longest to stay on one signal. The scan uses the squelch to confirm, so the squelch must be on.";
+            wrap: word-wrap;
+            font-size: 11px;
+        }
+
+        Text {
+            text: root.size-text;
+            wrap: word-wrap;
+        }
+        Button {
+            text: root.button-text;
+            primary: true;
+            enabled: root.scanning || root.can-start;
+            clicked => { root.start-stop(); }
+        }
+        Text {
+            text: root.status-text;
+            wrap: word-wrap;
+        }
+        Text {
+            text: root.message;
+            color: #ff9a8a;
+            wrap: word-wrap;
         }
     }
 }

@@ -12,7 +12,7 @@ use slint::{
 };
 use thiserror::Error;
 
-use crate::generated::MainWindow;
+use crate::generated::{MainWindow, ScannerWindow};
 use crate::measure::{Measure, Meter, Report};
 use crate::saved::{Layout, SECTIONS, Saved, Verbose, WindowWatch};
 use crate::spectrum::{DisplayOptions, MAX_PIXELS, Spectrum};
@@ -102,6 +102,10 @@ pub fn run(
     }
 
     window.run()?;
+    // The scanner's window and the link hold each other; let go.
+    if let Some(scanner) = link_for_meter.scanner.borrow_mut().take() {
+        let _ = scanner.hide();
+    }
     let report = link_for_meter.meter.borrow_mut().report();
     Ok(report)
 }
@@ -235,6 +239,10 @@ struct Link {
     meter: Rc<RefCell<Meter>>,
     /// Where settings to be kept go, once there is somewhere.
     save: Rc<RefCell<Option<Sender<Saved>>>>,
+    /// The scanner's window, made the first time it is asked for.
+    scanner: Rc<RefCell<Option<ScannerWindow>>>,
+    /// What the scanner window's list showed last.
+    scanner_channels: Rc<RefCell<Vec<String>>>,
 }
 
 /// The pictures' size in screen pixels.
@@ -270,6 +278,8 @@ impl Link {
             drawn: Rc::default(),
             meter: Rc::new(RefCell::new(Meter::new(Instant::now()))),
             save: Rc::default(),
+            scanner: Rc::default(),
+            scanner_channels: Rc::default(),
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
         window.set_color_maps(ModelRc::new(VecModel::from(maps)));
@@ -297,6 +307,10 @@ impl Link {
         window.set_margins(ModelRc::new(VecModel::from(margins)));
         link.refresh();
 
+        window.on_open_scanner({
+            let link = link.clone();
+            move || link.open_scanner()
+        });
         window.on_start_stop({
             let link = link.clone();
             move || link.act(|model| Some(model.start_stop()))
@@ -403,6 +417,7 @@ impl Link {
         window.set_display_open(open(display));
         window.set_diagnostics_open(open(diagnostics));
 
+        self.model.borrow_mut().restore_scanner(&layout.scanner);
         *self.save.borrow_mut() = Some(save);
         window.on_layout_changed({
             let link = self.clone();
@@ -960,7 +975,136 @@ impl Link {
     }
 
     /// Put the view model on the window.
+    /// Show the scanner's window, making it the first time.
+    fn open_scanner(&self) {
+        let existing = self.scanner.borrow().is_some();
+        if !existing {
+            let Ok(window) = ScannerWindow::new() else {
+                self.model
+                    .borrow_mut()
+                    .scanner_message("The scanner window could not be opened.".to_owned());
+                return;
+            };
+            {
+                let model = self.model.borrow();
+                let panel = model.scanner();
+                window.set_range_mode(panel.range);
+                window.set_from_text(panel.from.as_str().into());
+                window.set_to_text(panel.to.as_str().into());
+                window.set_threshold(panel.threshold_db);
+                window.set_settle_text(panel.settle_ms.as_str().into());
+                window.set_resume_text(panel.resume_s.as_str().into());
+                window.set_hold_text(panel.hold_s.as_str().into());
+            }
+            self.connect_scanner(&window);
+            *self.scanner.borrow_mut() = Some(window);
+        }
+        self.refresh_scanner();
+        if let Some(window) = &*self.scanner.borrow() {
+            let _ = window.show();
+        }
+    }
+
+    fn connect_scanner(&self, window: &ScannerWindow) {
+        window.on_edited({
+            let link = self.clone();
+            move |range, from, to, threshold, settle, resume, hold| {
+                link.model
+                    .borrow_mut()
+                    .scanner_edited(range, &from, &to, threshold, &settle, &resume, &hold);
+                link.save_scanner();
+                link.refresh_scanner();
+            }
+        });
+        window.on_start_stop({
+            let link = self.clone();
+            move || link.act(ViewModel::scan_toggle)
+        });
+        window.on_add_channel({
+            let link = self.clone();
+            move |text| {
+                link.model.borrow_mut().add_channel(&text);
+                link.save_scanner();
+                link.refresh_scanner();
+            }
+        });
+        window.on_remove_channel({
+            let link = self.clone();
+            move |index| {
+                link.model.borrow_mut().remove_channel(index);
+                link.save_scanner();
+                link.refresh_scanner();
+            }
+        });
+        window.on_toggle_channel({
+            let link = self.clone();
+            move |index| {
+                link.model.borrow_mut().toggle_channel(index);
+                link.save_scanner();
+                link.refresh_scanner();
+            }
+        });
+        window.on_import_file({
+            let link = self.clone();
+            move |path| {
+                match std::fs::read_to_string(path.as_str()) {
+                    Ok(text) => link.model.borrow_mut().import_channels(&text),
+                    Err(error) => link
+                        .model
+                        .borrow_mut()
+                        .scanner_message(format!("Could not read {path}: {error}.")),
+                }
+                link.save_scanner();
+                link.refresh_scanner();
+            }
+        });
+        window.on_export_file({
+            let link = self.clone();
+            move |path| {
+                let text = link.model.borrow().export_channels();
+                let message = match std::fs::write(path.as_str(), text) {
+                    Ok(()) => format!("Saved the list to {path}."),
+                    Err(error) => format!("Could not write {path}: {error}."),
+                };
+                link.model.borrow_mut().scanner_message(message);
+                link.refresh_scanner();
+            }
+        });
+    }
+
+    /// Keep what the scanner window holds, and its list.
+    fn save_scanner(&self) {
+        let (saved, csv) = {
+            let model = self.model.borrow();
+            (model.scanner_saved(), model.export_channels())
+        };
+        self.save(Saved::Scanner(saved));
+        self.save(Saved::ScannerChannels(csv));
+    }
+
+    /// Bring the scanner window up to date. The boxes being typed in are left alone.
+    fn refresh_scanner(&self) {
+        let guard = self.scanner.borrow();
+        let Some(window) = guard.as_ref() else {
+            return;
+        };
+        let model = self.model.borrow();
+        window.set_size_text(model.scan_size_text().into());
+        window.set_status_text(model.scan_status_text().into());
+        window.set_message(model.scanner().message.as_str().into());
+        window.set_button_text(model.scan_button_text().into());
+        window.set_scanning(model.scanning());
+        window.set_can_start(model.scan_can_start());
+        let names = model.channel_names();
+        if *self.scanner_channels.borrow() != names {
+            let list: Vec<SharedString> = names.iter().map(Into::into).collect();
+            window.set_channels(ModelRc::new(VecModel::from(list)));
+            *self.scanner_channels.borrow_mut() = names;
+        }
+    }
+
     fn refresh(&self) {
+        self.refresh_scanner();
         let Some(window) = self.window.upgrade() else {
             return;
         };
@@ -989,6 +1133,7 @@ impl Link {
         window.set_step_index(i32::try_from(model.step_index()).unwrap_or(0));
 
         window.set_running(model.running());
+        window.set_scanning(model.scanning());
         window.set_can_start(model.can_start());
         window.set_status(model.status().into());
         window.set_error(model.error().into());

@@ -45,9 +45,17 @@ pub enum Setting {
     RecordingStereo(bool),
     RecordingSkipSilence(bool),
     RecordingFlacLevel(u8),
+    /// What the scanner window holds.
+    Scanner(Box<crate::ScannerConfig>),
+    /// The scanner's channel list as CSV. It goes in a file of its own, [`CHANNELS_FILE`], not
+    /// in `config.toml`.
+    ScannerChannels(String),
     /// How the receiver was left. Values that are `None` stay as they are in the file.
     Session(Box<SessionConfig>),
 }
+
+/// The scanner's channel list, in the config directory.
+pub const CHANNELS_FILE: &str = "scanner_channels.csv";
 
 /// Write `settings` into `config.toml` in `config_dir`, leaving everything else as it is.
 ///
@@ -69,7 +77,12 @@ pub fn save_settings(config_dir: &Path, settings: &[Setting]) -> Result<(), Conf
     };
     let mut document: DocumentMut = text.parse().map_err(ConfigError::Edit)?;
     for setting in settings {
-        apply(&mut document, setting)?;
+        if let Setting::ScannerChannels(csv) = setting {
+            std::fs::create_dir_all(config_dir)?;
+            replace(&config_dir.join(CHANNELS_FILE), csv)?;
+        } else {
+            apply(&mut document, setting)?;
+        }
     }
     let new = document.to_string();
     if new == text {
@@ -138,6 +151,37 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
             "flac_level",
             whole(u32::from(*level)),
         ),
+        // Written as a file of its own, before this is reached.
+        Setting::ScannerChannels(_) => Ok(()),
+        Setting::Scanner(scanner) => {
+            set(document, "scanner", "range", scanner.range.into())?;
+            set(document, "scanner", "from", scanner.from.as_str().into())?;
+            set(document, "scanner", "to", scanner.to.as_str().into())?;
+            set(
+                document,
+                "scanner",
+                "threshold_db",
+                scanner.threshold_db.into(),
+            )?;
+            set(
+                document,
+                "scanner",
+                "settle_ms",
+                scanner.settle_ms.as_str().into(),
+            )?;
+            set(
+                document,
+                "scanner",
+                "resume_s",
+                scanner.resume_s.as_str().into(),
+            )?;
+            set(
+                document,
+                "scanner",
+                "hold_s",
+                scanner.hold_s.as_str().into(),
+            )
+        },
         Setting::Session(session) => save_session(document, session),
     }
 }

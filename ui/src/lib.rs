@@ -29,6 +29,6 @@ mod generated {
 }
 
 pub use measure::{CpuClock, Drawing, Measure, Report};
-pub use saved::{Layout, Saved, Verbose};
+pub use saved::{Layout, Saved, ScannerSaved, ScannerStart, Verbose};
 pub use spectrum::DisplayOptions;
 pub use window::{UiError, run};

@@ -9,6 +9,7 @@ use messages::{
 mod controls;
 mod radio;
 mod recording;
+mod scanner;
 
 /// The step sizes offered, in hertz (answer BG).
 pub(crate) const STEPS_HZ: [i64; 11] = [
@@ -60,6 +61,8 @@ pub(crate) struct ViewModel {
     report: Option<RecordingReport>,
     /// What the scanner is doing.
     scan: messages::ScanPhase,
+    /// What the scanner window holds.
+    scanner: scanner::ScannerPanel,
     /// Scrolling not yet amounting to a notch, and over which box.
     scrolled: Option<(Target, f32)>,
 }
@@ -97,7 +100,18 @@ impl ViewModel {
                 self.stereo = stereo;
             },
             Event::Recording(report) => self.report = Some(report),
-            Event::Scan(report) => self.scan = report.phase,
+            Event::Scan(report) => {
+                self.scan = report.phase;
+                self.scanner.message = String::from(match report.reason {
+                    Some(messages::ScanEnd::Tuned) => {
+                        "The scan stopped because the radio was tuned or its settings changed."
+                    },
+                    Some(messages::ScanEnd::ReceiverStopped) => {
+                        "The scan stopped with the receiver."
+                    },
+                    Some(messages::ScanEnd::Requested) | None => "",
+                });
+            },
             Event::Error(message) => self.error = Some(message),
             Event::TunerFilters(filters) => self.filters = filters,
             Event::Losing(losing) => self.losing = losing,
@@ -139,6 +153,9 @@ impl ViewModel {
         let Some(state) = &self.state else {
             return "Looking for radios…".to_owned();
         };
+        if state.running && self.scanning() {
+            return format!("Scanning. {}", self.scan_status_text());
+        }
         if state.running {
             return state.active().map_or_else(
                 || "Receiving.".to_owned(),
@@ -242,6 +259,9 @@ impl ViewModel {
 
     /// A frequency was typed and Enter pressed.
     pub(crate) fn submit(&mut self, target: Target, text: &str) -> Option<Command> {
+        if self.scanning() {
+            return None;
+        }
         let Some(frequency) = parse_mhz(text) else {
             self.error = Some(format!("\u{201c}{text}\u{201d} is not a frequency in MHz."));
             return None;
@@ -256,6 +276,9 @@ impl ViewModel {
 
     /// Step up (positive) or down by that many steps.
     pub(crate) fn step(&mut self, target: Target, steps: i32) -> Option<Command> {
+        if self.scanning() {
+            return None;
+        }
         let by_hz = i64::from(steps) * STEPS_HZ[self.step_index()];
         let vfo = self.state.as_ref()?.active_vfo;
         if by_hz == 0 {
@@ -285,6 +308,9 @@ impl ViewModel {
     /// The pictures were clicked, `across` from 0 at their left edge to 1 at their right: tune
     /// to the multiple of the step nearest that frequency (answers BU and BV).
     pub(crate) fn click(&mut self, across: f32) -> Option<Command> {
+        if self.scanning() {
+            return None;
+        }
         let state = self.state.as_ref()?;
         let span = f64::from(state.device.sample_rate.hz());
         let from_centre = (f64::from(across.clamp(0.0, 1.0)) - 0.5) * span;

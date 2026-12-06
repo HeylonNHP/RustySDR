@@ -271,6 +271,16 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         Setting::RecordingStereo(false),
         Setting::RecordingSkipSilence(true),
         Setting::RecordingFlacLevel(8),
+        Setting::Scanner(Box::new(config::ScannerConfig {
+            range: false,
+            from: "118".into(),
+            to: "137".into(),
+            threshold_db: -72.0,
+            settle_ms: "15".into(),
+            resume_s: "3.5".into(),
+            hold_s: "30".into(),
+        })),
+        Setting::ScannerChannels("Freq (Hz),Enable,Notes\n121500000,1,Guard\n".into()),
         Setting::Session(Box::new(session.clone())),
     ];
     // Neither the directory nor the file is there yet.
@@ -296,6 +306,18 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         assert_eq!(loaded.recording.sample_rate, 16_000);
         assert!(!loaded.recording.stereo && loaded.recording.skip_silence);
         assert_eq!(loaded.recording.flac_level, 8);
+        assert!(!loaded.scanner.range);
+        assert_eq!(
+            (loaded.scanner.from.as_str(), loaded.scanner.to.as_str()),
+            ("118", "137")
+        );
+        assert!((loaded.scanner.threshold_db + 72.0).abs() < 1e-9);
+        assert_eq!(loaded.scanner.resume_s, "3.5");
+        assert_eq!(loaded.scanner.hold_s, "30");
+        assert_eq!(
+            std::fs::read_to_string(dir.join(settings::store::CHANNELS_FILE)).expect("list"),
+            "Freq (Hz),Enable,Notes\n121500000,1,Guard\n"
+        );
         assert_eq!(loaded.session, session);
     }
     // What is not given stays as it was.

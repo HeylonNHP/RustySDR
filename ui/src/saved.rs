@@ -19,6 +19,26 @@ pub(crate) const SECTIONS: [&str; 6] = [
     "diagnostics",
 ];
 
+/// What the scanner window holds, as typed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScannerSaved {
+    pub range: bool,
+    pub from: String,
+    pub to: String,
+    pub threshold_db: f32,
+    pub settle_ms: String,
+    pub resume_s: String,
+    pub hold_s: String,
+}
+
+/// What the scanner window starts with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScannerStart {
+    pub settings: ScannerSaved,
+    /// The channel list, as CSV.
+    pub channels_csv: String,
+}
+
 /// One setting that changed.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Saved {
@@ -46,6 +66,10 @@ pub enum Saved {
     RecordingStereo(bool),
     RecordingSkipSilence(bool),
     RecordingFlacLevel(messages::FlacLevel),
+    /// What the scanner window holds, apart from its channel list.
+    Scanner(ScannerSaved),
+    /// The scanner's channel list, as CSV.
+    ScannerChannels(String),
     /// The names of the sections folded shut.
     FoldedSections(Vec<&'static str>),
     /// How the receiver is set, all together.
@@ -56,7 +80,7 @@ pub enum Saved {
 }
 
 /// How the window was left, to open it that way again.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Layout {
     pub width: u32,
     pub height: u32,
@@ -65,6 +89,7 @@ pub struct Layout {
     pub panel_on_right: bool,
     pub panel_width: u32,
     pub folded_sections: Vec<String>,
+    pub scanner: ScannerStart,
 }
 
 /// The switch for detailed logging, which the binary owns. Never saved.

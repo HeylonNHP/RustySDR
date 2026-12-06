@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..96 {
+    for _ in 0..100 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -308,6 +308,18 @@ fn the_window_is_restored_and_changes_are_reported_for_saving(window: &MainWindo
         panel_on_right: true,
         panel_width: 9_999,
         folded_sections: vec!["audio".to_owned(), "unknown".to_owned()],
+        scanner: crate::saved::ScannerStart {
+            settings: crate::saved::ScannerSaved {
+                range: true,
+                from: String::new(),
+                to: String::new(),
+                threshold_db: -60.0,
+                settle_ms: "10".to_owned(),
+                resume_s: "2".to_owned(),
+                hold_s: String::new(),
+            },
+            channels_csv: String::new(),
+        },
     };
     // On a screen with two pixels to a logical one, the size comes back unchanged.
     let scale = |scale_factor| {
@@ -554,6 +566,7 @@ const EVERY_CONTROL: &[&str] = &[
     "recording stereo",
     "rtl agc",
     "sample rate",
+    "scanner",
     "side",
     "squelch level",
     "squelch on",
@@ -620,6 +633,8 @@ fn watch_recording(window: &MainWindow, used: &Rc<Used>) {
     window.set_recording_can_toggle(true);
     let note = used.note("record");
     window.on_record_clicked(note);
+    let note = used.note("scanner");
+    window.on_open_scanner(note);
     let note = used.note("recording folder");
     window.on_submit_recording_folder(move |_| note());
     let note = used.note("recording format");

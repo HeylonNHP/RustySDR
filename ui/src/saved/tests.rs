@@ -9,6 +9,18 @@ fn layout() -> Layout {
         panel_on_right: false,
         panel_width: 300,
         folded_sections: Vec::new(),
+        scanner: ScannerStart {
+            settings: ScannerSaved {
+                range: true,
+                from: String::new(),
+                to: String::new(),
+                threshold_db: -60.0,
+                settle_ms: "10".to_owned(),
+                resume_s: "2".to_owned(),
+                hold_s: String::new(),
+            },
+            channels_csv: String::new(),
+        },
     }
 }
 

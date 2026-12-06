@@ -148,6 +148,19 @@ skip_silence = false
 # FLAC only: how hard the encoder works, 0 (quickest, largest file) to 8 (slowest, smallest).
 flac_level = 5
 
+# ---------------------------------------------------------------------------
+# Scanner — what the scanner window was left holding (written by the window). The boxes are
+# kept as typed. The channel list is in `scanner_channels.csv` beside this file.
+# ---------------------------------------------------------------------------
+[scanner]
+range = true          # a frequency range (true) or the channel list (false)
+from = ""             # the range's ends, in MHz
+to = ""
+threshold_db = -60.0  # the spectrum level a peak must reach to be looked at
+settle_ms = "10"      # wait after moving before reading the signal
+resume_s = "2"        # how long after a signal ends before scanning on
+hold_s = ""           # the longest to stay on one signal; empty for no limit
+
 # ---------------------------------------------------------------
 # Live recording state (NOT config):
 #   - in-progress recording samples  -> output (WAV file on disk)

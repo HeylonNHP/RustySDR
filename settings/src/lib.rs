@@ -98,6 +98,8 @@ pub struct Config {
     pub demod: DemodConfig,
     #[serde(rename = "recording")]
     pub recording: RecordingConfig,
+    /// What the scanner window was left holding.
+    pub scanner: ScannerConfig,
     /// Active band plan, naming a file in `bandplans/`.
     #[serde(default = "bandplan_default")]
     pub bandplan: String,
@@ -459,6 +461,37 @@ impl Default for DemodConfig {
     }
 }
 
+/// What the scanner window holds, as typed. The boxes are kept as text so that half-typed values
+/// come back as they were left; the window checks them when a scan starts.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ScannerConfig {
+    /// Scan a range (true) or the channel list.
+    pub range: bool,
+    /// The range's ends, in MHz.
+    pub from: String,
+    pub to: String,
+    /// The spectrum level a peak must reach, in dB.
+    pub threshold_db: f64,
+    pub settle_ms: String,
+    pub resume_s: String,
+    pub hold_s: String,
+}
+
+impl Default for ScannerConfig {
+    fn default() -> Self {
+        Self {
+            range: true,
+            from: String::new(),
+            to: String::new(),
+            threshold_db: -60.0,
+            settle_ms: "10".into(),
+            resume_s: "2".into(),
+            hold_s: String::new(),
+        }
+    }
+}
+
 /// Recording config (destination / template), NOT output.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RecordingConfig {
@@ -638,6 +671,7 @@ impl Default for Config {
             spectrum: SpectrumConfig::default(),
             demod: DemodConfig::default(),
             recording: RecordingConfig::default(),
+            scanner: ScannerConfig::default(),
             bandplan: bandplan_default(),
             bandplan_enabled: bandplan_enabled_default(),
             bookmarks_file: bookmarks_file_default(),

@@ -161,6 +161,16 @@ fn setting(saved: Saved) -> Setting {
         Saved::FoldedSections(names) => {
             Setting::FoldedSections(names.into_iter().map(str::to_owned).collect())
         },
+        Saved::Scanner(saved) => Setting::Scanner(Box::new(settings::ScannerConfig {
+            range: saved.range,
+            from: saved.from,
+            to: saved.to,
+            threshold_db: f64::from(saved.threshold_db),
+            settle_ms: saved.settle_ms,
+            resume_s: saved.resume_s,
+            hold_s: saved.hold_s,
+        })),
+        Saved::ScannerChannels(csv) => Setting::ScannerChannels(csv),
         Saved::Tuned { device, vfo } => Setting::Session(Box::new(session(device, vfo))),
     }
 }

@@ -15,8 +15,6 @@ use std::collections::VecDeque;
 use messages::Squelch;
 use num_complex::Complex32;
 
-/// How much is cut before the window the signal was last in, as well as that window.
-const GUARD_SECONDS: f64 = 0.003;
 /// How long the audio takes to fade in or out.
 const FADE_SECONDS: f64 = 0.002;
 /// Transmissions that can be waiting in the delay at once. They are at least the shortest hold
@@ -47,7 +45,7 @@ pub(super) struct ZeroTailGate {
     /// Audio samples to a channel sample.
     ratio: f64,
     hold: u64,
-    guard: u64,
+    margin: u64,
     fade: u64,
     /// The audio waiting: always `delay` samples between calls.
     line: VecDeque<f32>,
@@ -59,13 +57,14 @@ pub(super) struct ZeroTailGate {
 impl ZeroTailGate {
     /// For channel samples at `channel_hz` and the audio made from them at `audio_hz`, both
     /// counted from now. `window_seconds` is how finely the level is measured, and
-    /// `guard_extra_seconds` is cut as well as the usual guard.
+    /// `margin_seconds` is how much is cut before the window the signal was last in, as well as
+    /// that window.
     pub(super) fn new(
         channel_hz: f64,
         audio_hz: u32,
         hold_seconds: f64,
         window_seconds: f64,
-        guard_extra_seconds: f64,
+        margin_seconds: f64,
     ) -> Self {
         let rate = f64::from(audio_hz);
         let audio = |seconds: f64| (seconds * rate).round() as u64;
@@ -73,11 +72,11 @@ impl ZeroTailGate {
         let ratio = rate / channel_hz;
         let window_audio = (f64::from(window) * ratio).ceil() as u64;
         let hold = audio(hold_seconds);
-        let guard = audio(GUARD_SECONDS + guard_extra_seconds);
+        let margin = audio(margin_seconds);
         let fade = audio(FADE_SECONDS).max(1);
         // Long enough that a signal that comes back in time is known of before the cut it
         // undoes is reached.
-        let delay = (hold + guard + fade + 2 * window_audio) as usize;
+        let delay = (hold + margin + fade + 2 * window_audio) as usize;
         let mut line = VecDeque::with_capacity(delay + 1);
         line.resize(delay, 0.0);
         Self {
@@ -89,7 +88,7 @@ impl ZeroTailGate {
             taken: 0,
             ratio,
             hold,
-            guard,
+            margin,
             fade,
             line,
             delay,
@@ -187,8 +186,8 @@ impl ZeroTailGate {
 
     /// How much of the audio at `place` is let through. Places only ever go forward.
     fn gain(&mut self, place: u64) -> f32 {
-        let guard = self.guard;
-        let cut = |segment: &Segment| segment.last_from.saturating_sub(guard);
+        let margin = self.margin;
+        let cut = |segment: &Segment| segment.last_from.saturating_sub(margin);
         while self.segments.len() > 1 && self.segments.front().is_some_and(|s| place >= cut(s)) {
             self.segments.pop_front();
         }

@@ -233,7 +233,7 @@ fn the_zero_tail_is_switched_and_its_hold_chosen_or_typed() {
     );
     assert_eq!(ViewModel::hold_names(), ["0.1", "0.25", "0.5", "1", "2"]);
     let set = |on, ms| {
-        ZeroTail::new(on, ms).map(|zero_tail| Command::SetZeroTail {
+        ZeroTail::new(on, ms, 3).map(|zero_tail| Command::SetZeroTail {
             vfo: VfoId(0),
             zero_tail,
         })
@@ -260,8 +260,34 @@ fn the_answer_to_a_zero_tail_change_is_seen_as_a_change_to_save() {
     assert!(model.tail_on(), "shown as asked");
     assert_eq!(model.tuned(), before, "but not yet reported");
     let mut answer = state(false, None);
-    answer.vfos[0].settings.zero_tail = ZeroTail::new(true, 250).expect("tail");
+    answer.vfos[0].settings.zero_tail = ZeroTail::new(true, 250, 3).expect("tail");
     model.apply(Event::State(answer));
     assert!(model.tail_on());
     assert_ne!(model.tuned(), before);
+}
+
+#[test]
+fn the_zero_tail_margin_is_chosen_or_typed_and_keeps_the_rest() {
+    let mut model = model(|_| {});
+    assert_eq!(
+        (model.margin_index(), model.margin_text().as_str()),
+        (2, "3")
+    );
+    assert_eq!(ViewModel::margin_names(), ["0", "1", "3", "5", "10", "20"]);
+    let set = |margin| {
+        ZeroTail::new(false, 250, margin).map(|zero_tail| Command::SetZeroTail {
+            vfo: VfoId(0),
+            zero_tail,
+        })
+    };
+    assert_eq!(model.choose_margin(0), set(0));
+    assert_eq!(model.submit_margin(" 7 "), set(7));
+    assert_eq!(
+        (model.margin_index(), model.margin_text().as_str()),
+        (-1, "7")
+    );
+    for refused in ["101", "-1", "2.5"] {
+        assert_eq!(model.submit_margin(refused), None);
+        assert!(model.error().contains(refused));
+    }
 }

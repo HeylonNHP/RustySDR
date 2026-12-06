@@ -298,19 +298,18 @@ impl Demodulator {
     /// gate on the audio's timeline, so do it where the demodulator is built, before any audio.
     pub fn set_zero_tail(&mut self, zero_tail: ZeroTail) {
         self.zero_tail = zero_tail.on.then(|| {
-            // SSB's narrow channel needs longer to tell signal from noise, and its filter
-            // smears the loss further.
-            let (window_seconds, guard_seconds) = match self.mode {
-                DemodMode::FmWide => (0.002, 0.0),
-                DemodMode::FmNarrow | DemodMode::Am => (0.004, 0.0),
-                DemodMode::SsbUpper | DemodMode::SsbLower => (0.010, 0.007),
+            // SSB's narrow channel needs longer to tell signal from noise.
+            let window_seconds = match self.mode {
+                DemodMode::FmWide => 0.002,
+                DemodMode::FmNarrow | DemodMode::Am => 0.004,
+                DemodMode::SsbUpper | DemodMode::SsbLower => 0.010,
             };
             Box::new(ZeroTailGate::new(
                 self.intermediate_hz,
                 self.output_rate_hz,
                 f64::from(zero_tail.hold_ms()) / 1e3,
                 window_seconds,
-                guard_seconds,
+                f64::from(zero_tail.margin_ms()) / 1e3,
             ))
         });
         self.set_squelch(self.threshold);

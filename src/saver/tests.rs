@@ -49,6 +49,7 @@ fn what_a_newer_state_does_not_know_is_not_forgotten() {
         tail_fm_n: Some(SavedTail {
             on: true,
             hold_ms: 300,
+            margin_ms: Some(5),
         }),
         tail_am: None,
         tail_usb: None,
@@ -78,6 +79,7 @@ fn what_a_newer_state_does_not_know_is_not_forgotten() {
         tail_fm_n: Some(SavedTail {
             on: true,
             hold_ms: 300,
+            margin_ms: Some(5),
         }),
         tail_am: None,
         tail_usb: None,

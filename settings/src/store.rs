@@ -129,6 +129,9 @@ fn tail(tail: SavedTail) -> Value {
     let mut table = InlineTable::new();
     table.insert("on", tail.on.into());
     table.insert("hold_ms", tail.hold_ms.into());
+    if let Some(margin_ms) = tail.margin_ms {
+        table.insert("margin_ms", margin_ms.into());
+    }
     table.into()
 }
 

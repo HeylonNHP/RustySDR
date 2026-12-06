@@ -67,7 +67,13 @@ fn demodulator(mode: DemodMode, width: u32, zero_tail: bool) -> Demodulator {
     .expect("demodulator");
     // A tone control, which must not leave anything ringing after the cut.
     demod.set_tone(Tone::new(true, 12).expect("tone"));
-    demod.set_zero_tail(ZeroTail::new(zero_tail, (HOLD_S * 1e3) as u16).expect("tail"));
+    let usual = if mode.is_ssb() {
+        ZeroTail::SSB_DEFAULT
+    } else {
+        ZeroTail::DEFAULT
+    };
+    let margin = usual.margin_ms();
+    demod.set_zero_tail(ZeroTail::new(zero_tail, (HOLD_S * 1e3) as u16, margin).expect("tail"));
     demod.set_squelch(Squelch::from_db(-22.0));
     demod
 }
@@ -169,4 +175,68 @@ fn tuning_drops_what_is_waiting() {
     let audio = run(&mut demod, &samples);
     assert!(audio.len() > delay);
     assert_eq!(peak(&audio), 0.0);
+}
+
+/// For each mode and margin, how long before the signal stopped the last sound was, and the
+/// loudest thing after it stopped.
+fn end_of_transmission(mode: DemodMode, width: u32, margin_ms: u8, threshold: f32) -> (f64, f32) {
+    let samples = signal(mode, &[(0.5, 1.5)], 2.5);
+    let mut demod = demodulator(mode, width, true);
+    demod.set_zero_tail(ZeroTail::new(true, 250, margin_ms).expect("tail"));
+    demod.set_squelch(Squelch::from_db(threshold));
+    let delay = demod.zero_tail_delay();
+    let audio = run(&mut demod, &samples);
+    let last = audio.iter().rposition(|&s| s.abs() > 0.0).expect("sound");
+    (
+        1.5 - (last as f64 - delay as f64) / AUDIO,
+        peak(&audio[at(1.5) + delay..]),
+    )
+}
+
+#[test]
+fn a_longer_margin_cuts_that_much_more() {
+    for (mode, width) in MODES {
+        let (short, _) = end_of_transmission(mode, width, 0, -22.0);
+        let (long, after) = end_of_transmission(mode, width, 40, -22.0);
+        assert!(
+            (long - short - 0.040).abs() < 0.001,
+            "{mode:?}: {short} {long}"
+        );
+        assert_eq!(after, 0.0, "{mode:?}");
+    }
+}
+
+#[test]
+#[ignore = "prints figures"]
+fn measure_the_margin() {
+    let low = [-28.0, -40.0, -41.0, -47.0, -47.0];
+    for ((mode, width), low) in MODES.into_iter().zip(low) {
+        for margin in [0, 1, 3, 5, 10] {
+            for threshold in [-22.0, low] {
+                let (lost, after) = end_of_transmission(mode, width, margin, threshold);
+                println!(
+                    "{mode:?} margin {margin} at {threshold}: lost {:.1} ms, after {after}",
+                    lost * 1e3
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_usual_margins_are_enough_wherever_the_signal_stops() {
+    // Where the stop falls among the level windows, and the filters' smearing, both matter:
+    // with no margin at all, noise is heard after some of these in narrow FM, AM and SSB.
+    for (mode, width) in MODES {
+        for step in 0..8 {
+            let stop = 0.4 + f64::from(step) * 0.001_37;
+            let samples = signal(mode, &[(0.1, stop)], 0.8);
+            let mut demod = demodulator(mode, width, true);
+            let delay = demod.zero_tail_delay();
+            let audio = run(&mut demod, &samples);
+            let after = &audio[at(stop) + delay..];
+            assert!(after.len() > at(0.05));
+            assert_eq!(peak(after), 0.0, "{mode:?} stopping at {stop}");
+        }
+    }
 }

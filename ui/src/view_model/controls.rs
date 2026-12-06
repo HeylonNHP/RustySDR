@@ -40,6 +40,8 @@ fn offered_widths(mode: DemodMode) -> Vec<ChannelWidth> {
 }
 /// The zero-tail hold times offered, in milliseconds; others are typed.
 const HOLDS_MS: [u16; 5] = [100, 250, 500, 1_000, 2_000];
+/// The zero-tail safety margins offered, in milliseconds; others are typed.
+const MARGINS_MS: [u8; 6] = [0, 1, 3, 5, 10, 20];
 /// The frame rates that can be chosen. The config may hold others, which are kept until changed.
 const FRAME_RATES: std::ops::RangeInclusive<u32> = 5..=60;
 
@@ -350,20 +352,60 @@ impl ViewModel {
             .unwrap_or_default()
     }
 
+    pub(crate) fn margin_names() -> Vec<String> {
+        MARGINS_MS.iter().map(u8::to_string).collect()
+    }
+
+    /// Which offered margin is in use, or -1 for another.
+    pub(crate) fn margin_index(&self) -> i32 {
+        index_of(&MARGINS_MS, self.zero_tail().map(ZeroTail::margin_ms))
+    }
+
+    /// The margin in milliseconds, as shown in its box.
+    pub(crate) fn margin_text(&self) -> String {
+        self.zero_tail()
+            .map(|tail| tail.margin_ms().to_string())
+            .unwrap_or_default()
+    }
+
     pub(crate) fn set_tail_on(&mut self, on: bool) -> Option<Command> {
-        let hold_ms = self.zero_tail()?.hold_ms();
-        self.set_zero_tail(ZeroTail::new(on, hold_ms)?)
+        let tail = self.zero_tail()?;
+        self.set_zero_tail(ZeroTail::new(on, tail.hold_ms(), tail.margin_ms())?)
+    }
+
+    pub(crate) fn choose_margin(&mut self, index: i32) -> Option<Command> {
+        let margin_ms = *MARGINS_MS.get(usize::try_from(index).ok()?)?;
+        let tail = self.zero_tail()?;
+        self.set_zero_tail(ZeroTail::new(tail.on, tail.hold_ms(), margin_ms)?)
+    }
+
+    /// A margin in whole milliseconds was typed and Enter pressed.
+    pub(crate) fn submit_margin(&mut self, text: &str) -> Option<Command> {
+        let tail = self.zero_tail()?;
+        let zero_tail = text
+            .trim()
+            .parse()
+            .ok()
+            .and_then(|margin_ms| ZeroTail::new(tail.on, tail.hold_ms(), margin_ms));
+        let Some(zero_tail) = zero_tail else {
+            self.error = Some(format!(
+                "\u{201c}{text}\u{201d} is not a whole number of milliseconds from 0 to {}.",
+                ZeroTail::MAX_MARGIN_MS
+            ));
+            return None;
+        };
+        self.set_zero_tail(zero_tail)
     }
 
     pub(crate) fn choose_hold(&mut self, index: i32) -> Option<Command> {
         let hold_ms = *HOLDS_MS.get(usize::try_from(index).ok()?)?;
-        let on = self.zero_tail()?.on;
-        self.set_zero_tail(ZeroTail::new(on, hold_ms)?)
+        let tail = self.zero_tail()?;
+        self.set_zero_tail(ZeroTail::new(tail.on, hold_ms, tail.margin_ms())?)
     }
 
     /// A hold time in seconds was typed and Enter pressed.
     pub(crate) fn submit_hold(&mut self, text: &str) -> Option<Command> {
-        let on = self.zero_tail()?.on;
+        let tail = self.zero_tail()?;
         let zero_tail = text
             .trim()
             .replace(',', ".")
@@ -371,7 +413,11 @@ impl ViewModel {
             .ok()
             .filter(|seconds| (0.0..=1e3).contains(seconds))
             .and_then(|seconds| {
-                ZeroTail::new(on, u16::try_from((seconds * 1e3).round() as u64).ok()?)
+                ZeroTail::new(
+                    tail.on,
+                    u16::try_from((seconds * 1e3).round() as u64).ok()?,
+                    tail.margin_ms(),
+                )
             });
         let Some(zero_tail) = zero_tail else {
             self.error = Some(format!(

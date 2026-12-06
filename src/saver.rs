@@ -157,6 +157,7 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         (vfo.mode == mode).then(|| SavedTail {
             on: vfo.zero_tail.on,
             hold_ms: i64::from(vfo.zero_tail.hold_ms()),
+            margin_ms: Some(i64::from(vfo.zero_tail.margin_ms())),
         })
     };
     // Two or three places are plenty, and keep the file readable.

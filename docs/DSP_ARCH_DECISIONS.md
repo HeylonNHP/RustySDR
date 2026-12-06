@@ -1063,7 +1063,8 @@ within a set time (about 0.25 s, adjustable). The audio being late by that much 
 
 ## Zero-tail squelch as built (2026-12-06)
 
-- A "No squelch tail" checkbox and a "Hold s" list and box. Saved as `[session] tail_fm_w`,
+- A "No squelch tail" checkbox, and while it is ticked a "Hold s" and a "Margin ms" list and
+  box. Saved as `[session] tail_fm_w`,
   `tail_fm_n`, `tail_am`, `tail_usb` and `tail_lsb`. Hold times from 0.05 to 5 s.
 - `engine/src/demod/tail.rs` is the last stage of the chain. It measures the channel's power in
   windows, delays the audio, and lets through each transmission from its first window to a
@@ -1075,8 +1076,10 @@ within a set time (about 0.25 s, adjustable). The audio being late by that much 
 
 Choices made without asking:
 
-- Windows of 2 ms (wide FM), 4 ms (narrow FM and AM) and 10 ms (SSB). The cut is the last such
-  window and 3 ms more (10 ms in SSB): up to 20 ms of the end of a transmission is lost.
+- Windows of 2 ms (wide FM), 4 ms (narrow FM and AM) and 10 ms (SSB). The cut is from the
+  start of the last such window, less the margin. With the usual margins, about 3 to 5 ms of
+  the end of a transmission is lost in wide FM, 2 to 6 ms in narrow FM and AM, and up to 12 ms
+  in SSB.
 - 2 ms fades, which end before the cut.
 - The threshold is the slider's own, without the ordinary squelch's 2 dB margin and 50 ms wait.
   The short windows vary more than the level shown, so the threshold may need to be a little
@@ -1089,3 +1092,15 @@ Choices made without asking:
 - Changes to tone, de-emphasis and the squelch threshold are heard late by the delay; volume
   and mute act at once.
 - `--listen` has no zero tail.
+
+### The margin (added the same day)
+
+Asked for by the user: the safety margin as a setting, shown, like the hold time, only while
+"No squelch tail" is ticked. Choices made without asking:
+
+- 0, 1, 3, 5, 10 or 20 ms, or typed in whole milliseconds up to 100. Kept for each mode, saved
+  as `margin_ms`. It starts at 3 ms, and 10 ms in USB and LSB, as the fixed values were.
+- A longer margin cuts that much more and makes the audio that much later. Transmissions
+  shorter than it are not heard.
+- Measured on made-up signals with no margin, over 14 stop times: nothing got through in wide
+  FM; sound ran past the stop by up to 0.7 ms in narrow FM, 1.1 ms in AM and 8.5 ms in SSB.

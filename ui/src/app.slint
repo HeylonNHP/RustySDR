@@ -187,6 +187,12 @@ export component MainWindow inherits Window {
     callback choose-hold(int);
     callback submit-hold(string);
     callback abandon-hold();
+    in property <[string]> margins;
+    in-out property <int> margin-index;
+    in-out property <string> margin-text;
+    callback choose-margin(int);
+    callback submit-margin(string);
+    callback abandon-margin();
     callback choose-delay(int);
     in-out property <[string]> filter-widths;
     in-out property <int> filter-index: -1;
@@ -581,14 +587,13 @@ export component MainWindow inherits Window {
                             toggled => { root.tail-toggled(self.checked); }
                             changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             Tooltip {
-                                text: @markdown("Plays the sound late, so the squelch can close before the burst of noise when a signal is lost. A dropout shorter than the hold time is played through. Each mode keeps its own setting.");
+                                text: @markdown("Plays the sound late, so the squelch can close before the burst of noise when a signal is lost. A dropout shorter than the hold time is played through. The margin is how much more of the end is cut, for safety; set it too low and some of the noise is heard. Each mode keeps its own setting.");
                             }
                         }
-                        if root.squelch-on: Row {
+                        if root.squelch-on && root.tail-on: Row {
                             RowName { text: "Hold s"; }
                             ComboBox {
                                 width: 90px;
-                                enabled: root.tail-on;
                                 model: root.holds;
                                 current-index <=> root.hold-index;
                                 selected => { root.choose-hold(self.current-index); }
@@ -597,7 +602,6 @@ export component MainWindow inherits Window {
                             LineEdit {
                                 horizontal-stretch: 1;
                                 min-width: 50px;
-                                enabled: root.tail-on;
                                 text <=> root.hold-text;
                                 accepted(value) => { root.submit-hold(value); }
                                 changed has-focus => {
@@ -605,6 +609,29 @@ export component MainWindow inherits Window {
                                         panel.reveal(self.absolute-position.y, self.height);
                                     } else {
                                         root.abandon-hold();
+                                    }
+                                }
+                            }
+                        }
+                        if root.squelch-on && root.tail-on: Row {
+                            RowName { text: "Margin ms"; }
+                            ComboBox {
+                                width: 90px;
+                                model: root.margins;
+                                current-index <=> root.margin-index;
+                                selected => { root.choose-margin(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                min-width: 50px;
+                                text <=> root.margin-text;
+                                accepted(value) => { root.submit-margin(value); }
+                                changed has-focus => {
+                                    if self.has-focus {
+                                        panel.reveal(self.absolute-position.y, self.height);
+                                    } else {
+                                        root.abandon-margin();
                                     }
                                 }
                             }

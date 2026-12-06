@@ -130,6 +130,8 @@ struct Shown {
     width_asked: bool,
     hold: Option<String>,
     hold_asked: bool,
+    margin: Option<String>,
+    margin_asked: bool,
     rate: Option<String>,
     rate_asked: bool,
     sample_rates: Vec<String>,
@@ -165,6 +167,9 @@ impl Shown {
         }
         if std::mem::take(&mut self.hold_asked) {
             self.hold = None;
+        }
+        if std::mem::take(&mut self.margin_asked) {
+            self.margin = None;
         }
         if std::mem::take(&mut self.rate_asked) {
             self.rate = None;
@@ -252,6 +257,11 @@ impl Link {
             .map(Into::into)
             .collect();
         window.set_holds(ModelRc::new(VecModel::from(holds)));
+        let margins: Vec<SharedString> = ViewModel::margin_names()
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        window.set_margins(ModelRc::new(VecModel::from(margins)));
         link.refresh();
 
         window.on_start_stop({
@@ -691,6 +701,31 @@ impl Link {
                 link.refresh();
             }
         });
+        window.on_choose_margin({
+            let link = self.clone();
+            move |index| {
+                link.shown.borrow_mut().margin_asked = true;
+                link.act(|model| model.choose_margin(index));
+            }
+        });
+        window.on_submit_margin({
+            let link = self.clone();
+            move |text| {
+                let command = link.model.borrow_mut().submit_margin(&text);
+                if let Some(command) = command {
+                    link.shown.borrow_mut().margin_asked = true;
+                    link.send(command);
+                }
+                link.refresh();
+            }
+        });
+        window.on_abandon_margin({
+            let link = self.clone();
+            move || {
+                link.shown.borrow_mut().margin = None;
+                link.refresh();
+            }
+        });
     }
 
     /// Gain, volume, squelch and the switches.
@@ -908,6 +943,7 @@ impl Link {
 
         let width = model.width_text();
         let hold = model.hold_text();
+        let margin = model.margin_text();
         let rate = model.frame_rate_text();
         if shown.rate.as_ref() != Some(&rate) {
             window.set_rate_text(rate.as_str().into());
@@ -921,6 +957,11 @@ impl Link {
             window.set_hold_text(hold.as_str().into());
             window.set_hold_index(model.hold_index());
             shown.hold = Some(hold);
+        }
+        if shown.margin.as_ref() != Some(&margin) {
+            window.set_margin_text(margin.as_str().into());
+            window.set_margin_index(model.margin_index());
+            shown.margin = Some(margin);
         }
         if shown.awaiting == 0 {
             window.set_mode_index(model.mode_index());
@@ -939,6 +980,7 @@ impl Link {
             window.set_tone_db(model.tone_db());
             window.set_tail_on(model.tail_on());
             window.set_hold_index(model.hold_index());
+            window.set_margin_index(model.margin_index());
             window.set_squelch_on(model.squelch_on());
             window.set_squelch_db(model.squelch_db());
         }

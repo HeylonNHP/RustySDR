@@ -30,6 +30,7 @@ fn the_receiver_starts_as_it_was_left() {
         tail_fm_n: Some(SavedTail {
             on: true,
             hold_ms: 300,
+            margin_ms: Some(5),
         }),
         tail_am: None,
         tail_usb: None,

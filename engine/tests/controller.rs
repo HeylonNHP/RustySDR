@@ -1179,7 +1179,7 @@ fn each_mode_keeps_its_own_zero_tail() {
         state.vfos[0].settings.zero_tail
     };
     let mode = |mode| Command::SetMode { vfo, mode };
-    let set = ZeroTail::new(true, 400).expect("tail");
+    let set = ZeroTail::new(true, 400, 5).expect("tail");
 
     assert_eq!(tail(mode(DemodMode::FmNarrow)), ZeroTail::DEFAULT);
     assert_eq!(tail(Command::Start), ZeroTail::DEFAULT);

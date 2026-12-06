@@ -15,7 +15,7 @@ use messages::{
     CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate,
     Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, Volume, ZeroTail,
 };
-use settings::Config;
+use settings::{Config, SessionConfig};
 
 use crate::listen::{
     agc_speed_from_config, am_detector_from_config, de_emphasis_from_config, frequency_from_mhz,
@@ -150,6 +150,31 @@ fn restored<S: std::fmt::Debug + Clone, T>(
     converted
 }
 
+/// Each mode's zero-tail squelch as it was left.
+fn zero_tails(session: &SessionConfig) -> ZeroTails {
+    let mut zero_tails = ZeroTails::default();
+    for (mode, key, saved) in [
+        (DemodMode::FmWide, "tail_fm_w", session.tail_fm_w),
+        (DemodMode::FmNarrow, "tail_fm_n", session.tail_fm_n),
+        (DemodMode::Am, "tail_am", session.tail_am),
+        (DemodMode::SsbUpper, "tail_usb", session.tail_usb),
+        (DemodMode::SsbLower, "tail_lsb", session.tail_lsb),
+    ] {
+        let usual = zero_tails.of(mode);
+        let zero_tail = restored(key, saved, |saved| {
+            let margin_ms = match saved.margin_ms {
+                Some(margin_ms) => u8::try_from(margin_ms).ok()?,
+                None => usual.margin_ms(),
+            };
+            ZeroTail::new(saved.on, u16::try_from(saved.hold_ms).ok()?, margin_ms)
+        });
+        if let Some(zero_tail) = zero_tail {
+            zero_tails.set(mode, zero_tail);
+        }
+    }
+    zero_tails
+}
+
 /// What the receiver starts with: as it was left, and otherwise from the config.
 fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<Defaults> {
     let session = &config.session;
@@ -182,21 +207,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
     let width = widths.of(mode);
     let agc_speed =
         restored("ssb_agc", session.ssb_agc.as_deref(), agc_speed_from_config).unwrap_or_default();
-    let mut zero_tails = ZeroTails::default();
-    for (mode, key, saved) in [
-        (DemodMode::FmWide, "tail_fm_w", session.tail_fm_w),
-        (DemodMode::FmNarrow, "tail_fm_n", session.tail_fm_n),
-        (DemodMode::Am, "tail_am", session.tail_am),
-        (DemodMode::SsbUpper, "tail_usb", session.tail_usb),
-        (DemodMode::SsbLower, "tail_lsb", session.tail_lsb),
-    ] {
-        let zero_tail = restored(key, saved, |saved| {
-            ZeroTail::new(saved.on, u16::try_from(saved.hold_ms).ok()?)
-        });
-        if let Some(zero_tail) = zero_tail {
-            zero_tails.set(mode, zero_tail);
-        }
-    }
+    let zero_tails = zero_tails(session);
     // Replaced by the controller with the mode's.
     let zero_tail = zero_tails.of(mode);
     let mut tones = Tones::default();

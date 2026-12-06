@@ -174,36 +174,50 @@ impl Tone {
 }
 
 /// The zero-tail squelch: whether the audio is played late so that the squelch can cut it where
-/// the signal was lost, and the longest dropout it plays through.
+/// the signal was lost, the longest dropout it plays through, and how much more it cuts than it
+/// must, for safety.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ZeroTail {
     pub on: bool,
     hold_ms: u16,
+    margin_ms: u8,
 }
 
 impl ZeroTail {
     pub const MIN_HOLD_MS: u16 = 50;
     pub const MAX_HOLD_MS: u16 = 5_000;
-    /// Off, and a quarter of a second when switched on.
+    pub const MAX_MARGIN_MS: u8 = 100;
+    /// Off, and a quarter of a second with a 3 ms margin when switched on.
     pub const DEFAULT: Self = Self {
         on: false,
         hold_ms: 250,
+        margin_ms: 3,
     };
-    /// SSB has no carrier, so its pauses between words are dropouts: a longer hold.
+    /// SSB has no carrier, so its pauses between words are dropouts: a longer hold. Its sharp
+    /// filter smears the loss of a signal, so a longer margin too.
     pub const SSB_DEFAULT: Self = Self {
         on: false,
         hold_ms: 1_000,
+        margin_ms: 10,
     };
 
-    /// Rejects hold times outside 50 ms to 5 s.
-    pub fn new(on: bool, hold_ms: u16) -> Option<Self> {
-        (Self::MIN_HOLD_MS..=Self::MAX_HOLD_MS)
-            .contains(&hold_ms)
-            .then_some(Self { on, hold_ms })
+    /// Rejects hold times outside 50 ms to 5 s, and margins over 100 ms.
+    pub fn new(on: bool, hold_ms: u16, margin_ms: u8) -> Option<Self> {
+        ((Self::MIN_HOLD_MS..=Self::MAX_HOLD_MS).contains(&hold_ms)
+            && margin_ms <= Self::MAX_MARGIN_MS)
+            .then_some(Self {
+                on,
+                hold_ms,
+                margin_ms,
+            })
     }
 
     pub fn hold_ms(self) -> u16 {
         self.hold_ms
+    }
+
+    pub fn margin_ms(self) -> u8 {
+        self.margin_ms
     }
 }
 

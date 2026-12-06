@@ -196,6 +196,9 @@ pub struct SavedTone {
 pub struct SavedTail {
     pub on: bool,
     pub hold_ms: i64,
+    /// Missing from a file written before there was a choice.
+    #[serde(default)]
+    pub margin_ms: Option<i64>,
 }
 
 fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>

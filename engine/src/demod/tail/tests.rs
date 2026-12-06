@@ -4,6 +4,7 @@ use super::*;
 const RATE: u32 = 8_000;
 const HOLD: f64 = 0.25;
 const WINDOW: f64 = 0.004;
+const MARGIN: f64 = 0.003;
 
 fn samples(seconds: f64) -> usize {
     (seconds * f64::from(RATE)).round() as usize
@@ -12,7 +13,7 @@ fn samples(seconds: f64) -> usize {
 /// Run the gate over a signal that is present where `present` says, with the audio all ones, in
 /// pieces of `piece` samples. What comes out is what the gate let through.
 fn run(present: &[(f64, f64)], seconds: f64, piece: usize) -> Vec<f32> {
-    let mut gate = ZeroTailGate::new(f64::from(RATE), RATE, HOLD, WINDOW, 0.0);
+    let mut gate = ZeroTailGate::new(f64::from(RATE), RATE, HOLD, WINDOW, MARGIN);
     gate.set(Squelch::from_db(-20.0));
     let channel: Vec<Complex32> = (0..samples(seconds))
         .map(|n| {
@@ -51,7 +52,7 @@ fn heard(out: &[f32]) -> Vec<(f64, f64)> {
 }
 
 fn delay_seconds() -> f64 {
-    ZeroTailGate::new(f64::from(RATE), RATE, HOLD, WINDOW, 0.0).delay as f64 / f64::from(RATE)
+    ZeroTailGate::new(f64::from(RATE), RATE, HOLD, WINDOW, MARGIN).delay as f64 / f64::from(RATE)
 }
 
 fn close_to(a: f64, b: f64) -> bool {
@@ -69,8 +70,8 @@ fn it_is_cut_just_before_the_signal_was_lost_and_starts_with_it() {
     assert_eq!(found.len(), 1, "{found:?}");
     let (from, to) = found[0];
     assert!(close_to(from, 0.5), "{from}");
-    // The window it was last in and the guard.
-    assert!(close_to(to, 1.0 - WINDOW - GUARD_SECONDS), "{to}");
+    // The window it was last in and the margin.
+    assert!(close_to(to, 1.0 - WINDOW - MARGIN), "{to}");
 }
 
 #[test]
@@ -95,7 +96,7 @@ fn a_longer_dropout_closes_where_the_signal_was_lost() {
 }
 
 #[test]
-fn a_burst_shorter_than_the_guard_alone_is_silent_but_one_in_a_dropout_holds_it_open() {
+fn a_burst_shorter_than_the_margin_alone_is_silent_but_one_in_a_dropout_holds_it_open() {
     assert_eq!(heard(&run(&[(0.5, 0.504)], 1.5, 128)), []);
     // Answer DG: anything above the threshold counts as the signal coming back.
     let found = heard(&run(&[(0.5, 1.0), (1.2, 1.204), (1.4, 1.6)], 2.5, 128));
@@ -113,7 +114,7 @@ fn the_size_of_the_pieces_makes_no_difference() {
 
 #[test]
 fn off_passes_the_audio_at_once_and_on_again_starts_closed() {
-    let mut gate = ZeroTailGate::new(f64::from(RATE), RATE, HOLD, WINDOW, 0.0);
+    let mut gate = ZeroTailGate::new(f64::from(RATE), RATE, HOLD, WINDOW, MARGIN);
     let strong = vec![Complex32::new(1.0, 0.0); samples(1.0)];
     let mut audio = vec![0.5; strong.len()];
     gate.process(&strong, &mut audio);

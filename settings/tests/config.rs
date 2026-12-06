@@ -219,6 +219,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         tail_fm_n: Some(config::SavedTail {
             on: true,
             hold_ms: 300,
+            margin_ms: Some(5),
         }),
         tail_am: None,
         tail_usb: None,

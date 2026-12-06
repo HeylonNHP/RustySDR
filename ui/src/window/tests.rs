@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..76 {
+    for _ in 0..78 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -532,6 +532,8 @@ const EVERY_CONTROL: &[&str] = &[
     "gain",
     "hold",
     "hold typed",
+    "margin",
+    "margin typed",
     "mode",
     "muted",
     "new rows only",
@@ -605,6 +607,11 @@ fn watch_zero_tail(window: &MainWindow, used: &Rc<Used>) {
     window.on_choose_hold(move |_| note());
     let note = used.note("hold typed");
     window.on_submit_hold(move |_| note());
+    window.set_margin_index(0);
+    let note = used.note("margin");
+    window.on_choose_margin(move |_| note());
+    let note = used.note("margin typed");
+    window.on_submit_margin(move |_| note());
 }
 
 /// Enable every control and record its use.
@@ -666,6 +673,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
     window.set_sample_rate_index(0);
     window.set_filter_widths(two());
     window.set_holds(two());
+    window.set_margins(two());
     window.set_filter_index(0);
     window.set_delays(two());
     window.set_delay_index(0);

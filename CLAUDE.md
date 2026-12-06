@@ -713,7 +713,10 @@ The binary. It:
 
 ### 5.6 Testing tree
 
-- **Unit tests** inline via `#[cfg(test)] mod tests` next to each module — DSP, demod, device, audio.
+- **Unit tests** live in their own file, never in the code's: `foo.rs` ends with
+  `#[cfg(test)] mod tests;` and the tests are in `foo/tests.rs` (for `mod.rs`, `lib.rs` and
+  `main.rs`, in `tests.rs` beside it). The module is still a child, so `use super::*;` reaches
+  private items. `tests/project_layout.rs` fails on an inline test module.
 - **Integration tests** in `engine/tests/` (or `messages/tests/`, `ui/tests/`) exercising the public
   API. If the workspace has a `tests/` directory at the root, use it for cross-crate integration tests.
 - **GUI tests** — prefer integration-style tests over unit testing `.slint`; test the channel/state

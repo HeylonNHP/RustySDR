@@ -13,7 +13,7 @@ use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FrameRate, Frequency, Gain, RecordingRate, RecordingSettings, SampleRate, Squelch,
+    FlacLevel, FrameRate, Frequency, Gain, RecordingRate, RecordingSettings, SampleRate, Squelch,
     StereoThreshold, Tone, TunerBandwidth, Volume, ZeroTail,
 };
 use settings::{Config, SessionConfig};
@@ -170,6 +170,12 @@ fn recording_defaults(config: &Config, dir: &Path) -> (RecordingSettings, PathBu
         .unwrap_or_default(),
         stereo: recording.stereo,
         skip_silence: recording.skip_silence,
+        flac_level: restored(
+            "recording FLAC level",
+            Some(recording.flac_level),
+            FlacLevel::new,
+        )
+        .unwrap_or_default(),
     };
     (recording_settings, dir.join(&recording.folder))
 }

@@ -95,6 +95,8 @@ export component MainWindow inherits Window {
     in-out property <int> recording-rate-index;
     in-out property <bool> recording-stereo;
     in-out property <bool> recording-skip;
+    in property <bool> recording-flac;
+    in-out property <float> recording-flac-level;
     in property <bool> recording-active;
     in property <bool> recording-can-toggle;
     in property <string> recording-button-text;
@@ -105,6 +107,7 @@ export component MainWindow inherits Window {
     callback choose-recording-rate(int);
     callback recording-stereo-toggled(bool);
     callback recording-skip-toggled(bool);
+    callback recording-flac-level-moved(float);
     callback record-clicked();
 
     // Detailed logging, for catching a fault without restarting.
@@ -808,6 +811,25 @@ export component MainWindow inherits Window {
                                 current-index <=> root.recording-rate-index;
                                 selected => { root.choose-recording-rate(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        if root.recording-flac: Row {
+                            Slider {
+                                minimum: 0;
+                                maximum: 8;
+                                step: 1;
+                                enabled: !root.recording-active;
+                                value <=> root.recording-flac-level;
+                                changed(value) => { root.recording-flac-level-moved(value); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("How hard FLAC works to make the file small. The sound is the same at every level; 0 is quickest and makes the biggest file, 8 is slowest and the smallest. Level 5 is the usual choice. Higher levels need more of a weak computer.");
+                                }
+                            }
+                            Text {
+                                text: "Compression " + round(root.recording-flac-level);
+                                min-width: 110px;
+                                vertical-alignment: center;
                             }
                         }
                         CheckBox {

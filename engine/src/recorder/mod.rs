@@ -123,7 +123,13 @@ pub fn start(
     let channels = if settings.stereo { 2 } else { 1 };
     let target_hz = settings.rate.hz();
     let converter = Converter::new(source_rate_hz, target_hz, settings.stereo)?;
-    let sink = Sink::create(&path, settings.format, target_hz, channels)?;
+    let sink = Sink::create(
+        &path,
+        settings.format,
+        settings.flac_level,
+        target_hz,
+        channels,
+    )?;
     let shared = Arc::new(Shared::default());
     shared
         .skip_silence

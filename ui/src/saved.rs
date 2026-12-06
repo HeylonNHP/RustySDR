@@ -45,6 +45,7 @@ pub enum Saved {
     RecordingRate(RecordingRate),
     RecordingStereo(bool),
     RecordingSkipSilence(bool),
+    RecordingFlacLevel(messages::FlacLevel),
     /// The names of the sections folded shut.
     FoldedSections(Vec<&'static str>),
     /// How the receiver is set, all together.

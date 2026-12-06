@@ -157,6 +157,7 @@ fn setting(saved: Saved) -> Setting {
         Saved::RecordingRate(rate) => Setting::RecordingRate(rate.hz()),
         Saved::RecordingStereo(on) => Setting::RecordingStereo(on),
         Saved::RecordingSkipSilence(on) => Setting::RecordingSkipSilence(on),
+        Saved::RecordingFlacLevel(level) => Setting::RecordingFlacLevel(level.level()),
         Saved::FoldedSections(names) => {
             Setting::FoldedSections(names.into_iter().map(str::to_owned).collect())
         },

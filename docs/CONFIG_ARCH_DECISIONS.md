@@ -320,6 +320,8 @@ format = "flac"
 sample_rate = 48000
 stereo = true
 skip_silence = false
+# FLAC only: how hard the encoder works, 0 (quickest, largest file) to 8 (slowest, smallest).
+flac_level = 5
 
 # UNUSED (built differently, answers DS to DV): files are named
 # YYYY-MM-DD_HH-MM-SS_<frequency>MHz.<ext>. `template`, `min_duration` and `seq_width` are read

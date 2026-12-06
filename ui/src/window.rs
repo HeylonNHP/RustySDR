@@ -168,6 +168,7 @@ impl Shown {
             self.recording_rates = rates;
             window.set_recording_rate_index(model.recording_rate_index());
         }
+        window.set_recording_flac(model.recording_flac_shown());
         window.set_recording_active(model.recording_active());
         window.set_recording_can_toggle(model.recording_can_toggle());
         window.set_recording_button_text(model.recording_button_text().into());
@@ -719,6 +720,10 @@ impl Link {
             let link = self.clone();
             move |on| link.act(|model| Some(model.set_recording_stereo(on)))
         });
+        window.on_recording_flac_level_moved({
+            let link = self.clone();
+            move |level| link.act(|model| model.move_recording_flac_level(level))
+        });
         window.on_recording_skip_toggled({
             let link = self.clone();
             move |on| link.act(|model| Some(model.set_recording_skip_silence(on)))
@@ -932,6 +937,7 @@ impl Link {
                 self.save(Saved::RecordingRate(settings.rate));
                 self.save(Saved::RecordingStereo(settings.stereo));
                 self.save(Saved::RecordingSkipSilence(settings.skip_silence));
+                self.save(Saved::RecordingFlacLevel(settings.flac_level));
             },
             Command::SetRecordingFolder(folder) => {
                 self.save(Saved::RecordingFolder(folder.clone()));
@@ -1052,6 +1058,7 @@ impl Link {
             window.set_recording_rate_index(model.recording_rate_index());
             window.set_recording_stereo(model.recording_stereo());
             window.set_recording_skip(model.recording_skip_silence());
+            window.set_recording_flac_level(model.recording_flac_level());
         }
         window.set_gain_known(model.gain_known());
         window.set_gain_text(model.gain_text().into());

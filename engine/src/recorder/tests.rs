@@ -2,7 +2,9 @@ use std::f64::consts::TAU;
 use std::path::Path;
 
 use flac_codec::decode::FlacSampleReader;
-use messages::{Frequency, RecordingFormat, RecordingPhase, RecordingRate, RecordingSettings};
+use messages::{
+    FlacLevel, Frequency, RecordingFormat, RecordingPhase, RecordingRate, RecordingSettings,
+};
 
 use super::*;
 
@@ -53,6 +55,7 @@ fn settings(format: RecordingFormat, rate_hz: u32, stereo: bool, skip: bool) -> 
         rate: RecordingRate::from_hz(rate_hz).expect("an offered rate"),
         stereo,
         skip_silence: skip,
+        flac_level: FlacLevel::default(),
     }
 }
 
@@ -321,4 +324,39 @@ fn pushing_never_waits_even_if_the_thread_cannot_keep_up() {
     let stats = recording.stop();
     assert!(stats.dropped_frames > 0 || stats.seconds > 39.0);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn every_flac_level_is_lossless_and_higher_levels_make_smaller_files() {
+    // Noisy speech-like audio: a tone with noise from a fixed generator.
+    let mut seed = 12_345_u32;
+    let mut noise = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / 8_388_608.0 - 1.0
+    };
+    let audio: Vec<f32> = tone(8_000, 440.0, 3.0, 0.3)
+        .into_iter()
+        .map(|s| s + 0.02 * noise())
+        .collect();
+    let mut sizes = Vec::new();
+    let mut first: Option<Vec<i16>> = None;
+    for level in FlacLevel::MIN..=FlacLevel::MAX {
+        let mut recording = settings(RecordingFormat::Flac, 8_000, false, false);
+        recording.flac_level = FlacLevel::new(level).expect("a level");
+        let dir = folder(&format!("level-{level}"));
+        let (path, stats) = record(&dir, recording, 8_000, &audio, &audio);
+        assert_eq!(stats.error, None);
+        let (_, _, samples) = read_back(&path);
+        match &first {
+            None => first = Some(samples),
+            Some(first) => assert_eq!(&samples, first, "level {level} changed the audio"),
+        }
+        sizes.push(std::fs::metadata(&path).expect("file").len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+    eprintln!("sizes by level: {sizes:?}");
+    assert!(
+        sizes[8] < sizes[0],
+        "the best level is smaller than the fastest: {sizes:?}"
+    );
 }

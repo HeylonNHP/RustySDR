@@ -270,6 +270,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         Setting::RecordingRate(16_000),
         Setting::RecordingStereo(false),
         Setting::RecordingSkipSilence(true),
+        Setting::RecordingFlacLevel(8),
         Setting::Session(Box::new(session.clone())),
     ];
     // Neither the directory nor the file is there yet.
@@ -294,6 +295,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         assert_eq!(loaded.recording.format, "wav");
         assert_eq!(loaded.recording.sample_rate, 16_000);
         assert!(!loaded.recording.stereo && loaded.recording.skip_silence);
+        assert_eq!(loaded.recording.flac_level, 8);
         assert_eq!(loaded.session, session);
     }
     // What is not given stays as it was.

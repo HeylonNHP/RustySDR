@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..92 {
+    for _ in 0..96 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -546,6 +546,7 @@ const EVERY_CONTROL: &[&str] = &[
     "receiver",
     "record",
     "recording",
+    "recording flac level",
     "recording folder",
     "recording format",
     "recording rate",
@@ -623,6 +624,9 @@ fn watch_recording(window: &MainWindow, used: &Rc<Used>) {
     window.on_submit_recording_folder(move |_| note());
     let note = used.note("recording format");
     window.on_choose_recording_format(move |_| note());
+    let note = used.note("recording flac level");
+    window.on_recording_flac_level_moved(move |_| note());
+    window.set_recording_flac(true);
     let note = used.note("recording rate");
     window.on_choose_recording_rate(move |_| note());
     let note = used.note("recording stereo");

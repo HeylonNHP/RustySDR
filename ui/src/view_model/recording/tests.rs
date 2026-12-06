@@ -130,3 +130,23 @@ fn a_relative_folder_is_made_absolute_so_the_saved_one_is_the_one_used() {
     };
     assert_eq!(same, std::path::Path::new("/srv/radio"));
 }
+
+#[test]
+fn the_compression_slider_is_for_flac_only_and_changes_only_when_the_level_does() {
+    let mut model = model(1, state(true, Some("a")));
+    assert!(model.recording_flac_shown());
+    assert_eq!(model.recording_flac_level(), 5.0);
+    assert_eq!(model.move_recording_flac_level(5.2), None);
+    let Some(Command::SetRecording(settings)) = model.move_recording_flac_level(7.4) else {
+        panic!("a recording command");
+    };
+    assert_eq!(settings.flac_level.level(), 7);
+    assert_eq!(model.recording_flac_level(), 7.0);
+    // Past the ends it stops at them.
+    let Some(Command::SetRecording(settings)) = model.move_recording_flac_level(99.0) else {
+        panic!("a recording command");
+    };
+    assert_eq!(settings.flac_level.level(), 8);
+    model.choose_recording_format(1);
+    assert!(!model.recording_flac_shown());
+}

@@ -5,7 +5,7 @@ use std::io::BufWriter;
 use std::path::{Path, PathBuf};
 
 use flac_codec::encode::{FlacSampleWriter, Options};
-use messages::RecordingFormat;
+use messages::{FlacLevel, RecordingFormat};
 
 use super::RecorderError;
 
@@ -31,6 +31,7 @@ impl Sink {
     pub(super) fn create(
         path: &Path,
         format: RecordingFormat,
+        level: FlacLevel,
         rate_hz: u32,
         channels: u8,
     ) -> Result<Self, RecorderError> {
@@ -60,10 +61,7 @@ impl Sink {
                     .map_err(|error| failed(error.to_string()))
             },
             RecordingFormat::Flac => {
-                // Cheaper than the default's exhaustive channel search, for the small
-                // machines; the speech and radio audio here is not very sensitive to it.
-                let options = Options::default().fast_channel_correlation(true);
-                FlacSampleWriter::new(writer, options, rate_hz, 16, channels, None)
+                FlacSampleWriter::new(writer, flac_options(level), rate_hz, 16, channels, None)
                     .map(|writer| Self::Flac(Box::new(writer)))
                     .map_err(|error| failed(error.to_string()))
             },
@@ -130,4 +128,28 @@ pub(super) fn new_path(folder: &Path, frequency_hz: u64, format: RecordingFormat
         number += 1;
     }
     path
+}
+
+/// The encoder's settings for a level, as the `flac` program's `-0` to `-8` set them. Only the
+/// slowest does the exhaustive channel search, which costs a lot for little: speech and radio
+/// audio gain almost nothing from it.
+fn flac_options(level: FlacLevel) -> Options {
+    let (block_size, mid_side, partition_order, lpc_order) = match level.level() {
+        0 => (1152, false, 3, None),
+        1 => (1152, true, 3, None),
+        2 => (1152, true, 4, None),
+        3 => (4096, false, 4, Some(6)),
+        4 => (4096, true, 4, Some(8)),
+        5 => (4096, true, 5, Some(8)),
+        6 => (4096, true, 6, Some(8)),
+        // 7, and 8, which is the same but for the channel search below.
+        _ => (4096, true, 6, Some(12)),
+    };
+    Options::default()
+        .block_size(block_size)
+        .and_then(|options| options.max_partition_order(partition_order))
+        .and_then(|options| options.max_lpc_order(lpc_order))
+        .expect("the table's block sizes and orders are within the encoder's limits")
+        .mid_side(mid_side)
+        .fast_channel_correlation(level.level() < FlacLevel::MAX)
 }

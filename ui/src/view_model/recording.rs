@@ -2,7 +2,9 @@
 
 use std::path::PathBuf;
 
-use messages::{Command, RecordingFormat, RecordingPhase, RecordingRate, RecordingSettings};
+use messages::{
+    Command, FlacLevel, RecordingFormat, RecordingPhase, RecordingRate, RecordingSettings,
+};
 
 use super::ViewModel;
 use super::controls::index_of;
@@ -65,6 +67,26 @@ impl ViewModel {
 
     pub(crate) fn recording_skip_silence(&self) -> bool {
         self.recording_settings().skip_silence
+    }
+
+    /// The FLAC compression slider is there only while FLAC is the format.
+    pub(crate) fn recording_flac_shown(&self) -> bool {
+        self.recording_settings().format == RecordingFormat::Flac
+    }
+
+    pub(crate) fn recording_flac_level(&self) -> f32 {
+        f32::from(self.recording_settings().flac_level.level())
+    }
+
+    pub(crate) fn move_recording_flac_level(&mut self, level: f32) -> Option<Command> {
+        let level = level
+            .round()
+            .clamp(f32::from(FlacLevel::MIN), f32::from(FlacLevel::MAX));
+        let level = FlacLevel::new(level as u8)?;
+        if level == self.recording_settings().flac_level {
+            return None;
+        }
+        Some(self.change_recording(|settings| settings.flac_level = level))
     }
 
     fn change_recording(&mut self, change: impl FnOnce(&mut RecordingSettings)) -> Command {

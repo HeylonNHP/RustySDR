@@ -421,6 +421,33 @@ impl Default for RecordingRate {
     }
 }
 
+/// How hard the FLAC encoder works to make the file small: 0 is fastest and largest, 8 slowest
+/// and smallest. The numbers are those of the `flac` program's `-0` to `-8`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct FlacLevel(u8);
+
+impl FlacLevel {
+    pub const MIN: u8 = 0;
+    pub const MAX: u8 = 8;
+    /// The `flac` program's own default.
+    pub const DEFAULT: Self = Self(5);
+
+    /// Rejects a level above [`Self::MAX`].
+    pub fn new(level: u8) -> Option<Self> {
+        (level <= Self::MAX).then_some(Self(level))
+    }
+
+    pub fn level(self) -> u8 {
+        self.0
+    }
+}
+
+impl Default for FlacLevel {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 /// How the audio is recorded. 16 bits a sample, always.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RecordingSettings {
@@ -430,6 +457,8 @@ pub struct RecordingSettings {
     pub stereo: bool,
     /// Pause while the squelch is shut.
     pub skip_silence: bool,
+    /// For FLAC only.
+    pub flac_level: FlacLevel,
 }
 
 impl Default for RecordingSettings {
@@ -439,6 +468,7 @@ impl Default for RecordingSettings {
             rate: RecordingRate::DEFAULT,
             stereo: true,
             skip_silence: false,
+            flac_level: FlacLevel::DEFAULT,
         }
     }
 }

@@ -148,6 +148,9 @@ fn recording_settings_are_written_as_the_config_names_them() {
         )),
         setting(Saved::RecordingStereo(false)),
         setting(Saved::RecordingSkipSilence(true)),
+        setting(Saved::RecordingFlacLevel(
+            messages::FlacLevel::new(2).expect("level"),
+        )),
     ];
     assert_eq!(
         settings,
@@ -157,6 +160,7 @@ fn recording_settings_are_written_as_the_config_names_them() {
             Setting::RecordingRate(22_050),
             Setting::RecordingStereo(false),
             Setting::RecordingSkipSilence(true),
+            Setting::RecordingFlacLevel(2),
         ]
     );
 }

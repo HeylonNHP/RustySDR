@@ -486,6 +486,13 @@ pub struct RecordingConfig {
     /// Pause while the squelch is shut.
     #[serde(default)]
     pub skip_silence: bool,
+    /// How hard the FLAC encoder works, 0 (fastest) to 8 (smallest).
+    #[serde(default = "recording_flac_level_default")]
+    pub flac_level: u8,
+}
+
+fn recording_flac_level_default() -> u8 {
+    5
 }
 
 fn recording_format_default() -> String {
@@ -522,6 +529,7 @@ impl Default for RecordingConfig {
             sample_rate: recording_rate_default(),
             stereo: recording_stereo_default(),
             skip_silence: false,
+            flac_level: recording_flac_level_default(),
         }
     }
 }

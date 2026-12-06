@@ -44,6 +44,7 @@ pub enum Setting {
     RecordingRate(u32),
     RecordingStereo(bool),
     RecordingSkipSilence(bool),
+    RecordingFlacLevel(u8),
     /// How the receiver was left. Values that are `None` stay as they are in the file.
     Session(Box<SessionConfig>),
 }
@@ -131,6 +132,12 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
         Setting::RecordingSkipSilence(on) => {
             set(document, "recording", "skip_silence", (*on).into())
         },
+        Setting::RecordingFlacLevel(level) => set(
+            document,
+            "recording",
+            "flac_level",
+            whole(u32::from(*level)),
+        ),
         Setting::Session(session) => save_session(document, session),
     }
 }

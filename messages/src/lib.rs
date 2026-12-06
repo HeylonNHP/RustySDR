@@ -8,9 +8,9 @@ mod protocol;
 
 pub use domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DeviceId, FrameRate, Frequency, Gain, RecordingFormat, RecordingPhase, RecordingRate,
-    RecordingSettings, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, TunerBandwidth,
-    VfoId, Volume, ZeroTail,
+    DeviceId, FlacLevel, FrameRate, Frequency, Gain, RecordingFormat, RecordingPhase,
+    RecordingRate, RecordingSettings, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 pub use protocol::{
     Command, Counts, DeviceInfo, DeviceSettings, Event, RecordingReport, RecordingSetup,

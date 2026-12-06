@@ -145,6 +145,8 @@ sample_rate = 48000
 stereo = true
 # Pause while the squelch is shut.
 skip_silence = false
+# FLAC only: how hard the encoder works, 0 (quickest, largest file) to 8 (slowest, smallest).
+flac_level = 5
 
 # ---------------------------------------------------------------
 # Live recording state (NOT config):

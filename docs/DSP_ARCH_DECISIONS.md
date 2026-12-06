@@ -1297,3 +1297,22 @@ opens from fully shut, so a dip inside a transmission does not cut speech. The c
 20 ms or so of the first syllable. The 20 ms was read from one recording at 8 kHz: it has not been
 heard on the receiver, and may need to be shorter or longer. The same click is in what is heard
 live, not only what is recorded.
+
+### FLAC compression slider (2026-12-06)
+
+Asked for by the user: a slider in the Recording section for the FLAC compression level, shown
+only while the format is FLAC. Built without questions; the choices:
+
+- Levels 0 to 8, as the `flac` program's `-0` to `-8` (0 quickest and largest, 8 slowest and
+  smallest). Default 5, which is what the recorder used before (the encoder's own defaults with
+  the quick channel search), so existing recordings do not change. Saved as `flac_level` in
+  `[recording]`.
+- Each level sets the block size, mid/side coding, residual partition order and LPC order as in
+  the `flac` table (`engine/src/recorder/sink.rs`, `flac_options`). The encoder library has no
+  levels of its own. Only level 8 does the exhaustive channel search, which costs a lot and
+  gains little on speech.
+- The sound is identical at every level (tested: all nine levels decode to the same samples). On
+  3 s of noisy 8 kHz tone the files were 41.9 kB at 0 to 2, 37.4 kB at 3, 37.1 kB at 4 to 6 and
+  37.0 kB at 7 and 8; real speech will differ. CPU use per level has not been measured, nor on the
+  Pi or the 2010 laptop.
+- Disabled while recording, like the other format settings.

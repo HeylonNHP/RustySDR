@@ -110,21 +110,25 @@ fn recording_starts_as_it_was_left_with_a_folder_inside_the_config_folder() {
     config.recording.sample_rate = 22_050;
     config.recording.stereo = false;
     config.recording.skip_silence = true;
+    config.recording.flac_level = 8;
     let loaded =
         defaults(&config, Path::new("/config"), None, FrameQueue::new()).expect("defaults");
     assert_eq!(loaded.recording.format, messages::RecordingFormat::Wav);
     assert_eq!(loaded.recording.rate.hz(), 22_050);
     assert!(!loaded.recording.stereo && loaded.recording.skip_silence);
+    assert_eq!(loaded.recording.flac_level.level(), 8);
     assert_eq!(loaded.recording_folder, Path::new("/config/recordings"));
 
     // A rate that is not offered, or a format not known, is ignored, and so is an absolute folder
     // made absolute already.
     config.recording.format = "mp3".into();
     config.recording.sample_rate = 12_345;
+    config.recording.flac_level = 9;
     config.recording.folder = "/srv/radio".into();
     let loaded =
         defaults(&config, Path::new("/config"), None, FrameQueue::new()).expect("defaults");
     assert_eq!(loaded.recording.format, messages::RecordingFormat::Flac);
     assert_eq!(loaded.recording.rate.hz(), 48_000);
+    assert_eq!(loaded.recording.flac_level.level(), 5);
     assert_eq!(loaded.recording_folder, Path::new("/srv/radio"));
 }

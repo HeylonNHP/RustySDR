@@ -468,22 +468,20 @@ export component MainWindow inherits Window {
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                         }
-                        Row {
+                        if root.am: Row {
                             RowName { text: "AM detector"; }
                             ComboBox {
                                 horizontal-stretch: 1;
-                                enabled: root.am;
                                 model: ["Envelope", "Synchronous", "Sync, upper side", "Sync, lower side"];
                                 current-index <=> root.detector-index;
                                 selected => { root.choose-detector(self.current-index); }
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                             }
                         }
-                        Row {
+                        if root.ssb: Row {
                             RowName { text: "SSB levelling"; }
                             ComboBox {
                                 horizontal-stretch: 1;
-                                enabled: root.ssb;
                                 model: ["Fast", "Medium", "Slow"];
                                 current-index <=> root.speed-index;
                                 selected => { root.choose-speed(self.current-index); }

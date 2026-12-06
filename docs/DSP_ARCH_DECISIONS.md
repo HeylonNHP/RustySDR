@@ -974,6 +974,9 @@ Choices made without asking:
 - If the typed centre equals the station, the capture's DC spike removal takes the carrier away.
 - `--listen --mode am` was added; the synthetic station is FM only.
 
+Changed after the user tried it (2026-12-06): "AM detector" and "SSB levelling" are shown only
+in the modes they belong to, not greyed out in the others.
+
 ## Tone control as built (2026-12-06)
 
 - A "Tone control" checkbox and a slider, -12 to +12 dB in 1 dB steps, labelled with the amount.

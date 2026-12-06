@@ -126,6 +126,7 @@ fn a_slow_spectrum_loses_only_its_own_samples_and_the_audio_loses_nothing() {
             cut: AudioCut::default(),
             stereo: StereoMode::default(),
             stereo_threshold: StereoThreshold::default(),
+            click_suppressor: true,
             agc_speed: AgcSpeed::default(),
             zero_tail: ZeroTail::DEFAULT,
             squelch: None,

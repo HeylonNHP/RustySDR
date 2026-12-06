@@ -23,6 +23,7 @@ fn the_receiver_starts_as_it_was_left() {
         am_detector: Some("sync_upper".into()),
         stereo: Some("stereo".into()),
         stereo_threshold_db: Some(25),
+        click_suppressor: Some(false),
         tone_fm_w: None,
         tone_fm_n: None,
         tone_am: Some(SavedTone { on: true, db: 7 }),

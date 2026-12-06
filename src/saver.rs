@@ -116,6 +116,7 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
                 new.ssb_width_hz = new.ssb_width_hz.or(old.ssb_width_hz);
                 new.ssb_agc = new.ssb_agc.take().or_else(|| old.ssb_agc.clone());
                 new.am_detector = new.am_detector.take().or_else(|| old.am_detector.clone());
+                new.click_suppressor = new.click_suppressor.or(old.click_suppressor);
                 new.stereo = new.stereo.take().or_else(|| old.stereo.clone());
                 new.stereo_threshold_db = new.stereo_threshold_db.or(old.stereo_threshold_db);
                 new.gain_db = new.gain_db.or(old.gain_db);
@@ -185,6 +186,7 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         am_detector: Some(am_detector_name(vfo.am_detector).to_owned()),
         stereo: Some(stereo_name(vfo.stereo).to_owned()),
         stereo_threshold_db: Some(i64::from(vfo.stereo_threshold.db())),
+        click_suppressor: Some(vfo.click_suppressor),
         tone_fm_w: tone_if(DemodMode::FmWide),
         tone_fm_n: tone_if(DemodMode::FmNarrow),
         tone_am: tone_if(DemodMode::Am),

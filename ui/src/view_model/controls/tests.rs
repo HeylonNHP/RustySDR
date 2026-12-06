@@ -344,3 +344,16 @@ fn the_stereo_choice_threshold_and_state_are_shown_and_sent() {
         assert_eq!(model.level_text(), text);
     }
 }
+
+#[test]
+fn the_click_suppressor_box_is_shown_and_sent() {
+    let mut model = model(|_| {});
+    assert!(model.click_suppressor());
+    assert_eq!(
+        model.set_click_suppressor(false),
+        Some(Command::SetClickSuppressor {
+            vfo: VfoId(0),
+            on: false
+        })
+    );
+}

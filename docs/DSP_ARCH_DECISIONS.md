@@ -1176,13 +1176,19 @@ SDR++, GNU Radio and SDRangel; no code copied).
      channels are exactly the same.
 - **Click suppressor** (`engine/src/demod/fm.rs`): a multiplex sample beyond 1.7 times the
   75 kHz swing (a station can send about 1.33) is replaced by the last good one, with two more after
-  it. Anything within the station's own swing is untouched. Always on in wide FM, in mono too.
+  it. Anything within the station's own swing is untouched. Wide FM only, in mono too; on to begin with, with a checkbox (answer DQ).
 - The lock decision and blend target are made once for each block of audio, not for each sample,
   so the block size changes the output by a little (about 0.003 on a signal of 0.5, -45 dB, in a
   test), and never by a step. Doing it for each sample is left until it matters.
 - **A new station starts as mono**: tuning to another channel resets the pilot's lock and the blend.
 - The window shows "stereo", "mono" or "stereo NN%" after the signal level.
 - Saved as `[session] stereo` and `stereo_threshold_db`, once for all, not for each mode.
+
+### Click suppressor checkbox (2026-12-06)
+
+Asked for after the above: a checkbox, shown only in wide FM, to turn the click suppressor on or off
+(answer DQ). It is on to begin with, as it was. It acts at once, with no gap, and is saved as
+`[session] click_suppressor`, once for all.
 
 Choices made without asking:
 

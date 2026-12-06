@@ -111,6 +111,8 @@ pub struct ListenSettings {
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
+    /// Used while the mode is wide FM.
+    pub click_suppressor: bool,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
     /// The zero-tail squelch for the mode in use.
@@ -311,6 +313,7 @@ impl Session {
                 cut: settings.cut,
                 stereo: settings.stereo,
                 stereo_threshold: settings.stereo_threshold,
+                click_suppressor: settings.click_suppressor,
                 agc_speed: settings.agc_speed,
                 zero_tail: settings.zero_tail,
                 squelch: settings.squelch,
@@ -572,6 +575,14 @@ impl Session {
         }
         self.settings.stereo = stereo;
         Ok(())
+    }
+
+    /// Turn wide FM's click suppressor on or off, while receiving.
+    pub fn set_click_suppressor(&mut self, on: bool) {
+        if let Some(worker) = &mut self.worker {
+            worker.set_click_suppressor(on);
+        }
+        self.settings.click_suppressor = on;
     }
 
     /// Move the point where automatic stereo is complete, while receiving.

@@ -331,6 +331,11 @@ impl Demodulator {
         }
     }
 
+    /// Turn the click suppressor on or off; it does nothing outside wide FM.
+    pub fn set_click_suppressor(&mut self, on: bool) {
+        self.clicks = (on && self.mode == DemodMode::FmWide).then(ClickSuppressor::new);
+    }
+
     /// Move the point where automatic stereo is complete, without a gap.
     pub fn set_stereo_threshold(&mut self, threshold: StereoThreshold) {
         if let Some(stereo) = &mut self.stereo {

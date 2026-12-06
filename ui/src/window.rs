@@ -762,6 +762,10 @@ impl Link {
             let link = self.clone();
             move |index| link.act(|model| model.choose_stereo(index))
         });
+        window.on_click_suppressor_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| model.set_click_suppressor(on))
+        });
         window.on_stereo_threshold_moved({
             let link = self.clone();
             move |db| link.act(|model| model.move_stereo_threshold(db))
@@ -987,6 +991,7 @@ impl Link {
             window.set_detector_index(model.detector_index());
             window.set_stereo_index(model.stereo_index());
             window.set_stereo_db(model.stereo_db());
+            window.set_click_suppressor(model.click_suppressor());
             window.set_speed_index(model.speed_index());
             window.set_tuner_agc(model.tuner_agc());
             window.set_rtl_agc(model.rtl_agc());

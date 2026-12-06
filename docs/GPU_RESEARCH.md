@@ -135,7 +135,7 @@ A pass there says nothing about the real Ironlake or Pi.
 ## Not decided
 
 Asked 2026-12-05, not yet answered. Next letters in
-[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md): DQ onwards.
+[DSP_ARCH_DECISIONS.md](DSP_ARCH_DECISIONS.md): DR onwards.
 
 | Question | Suggested |
 |---|---|

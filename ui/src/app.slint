@@ -172,6 +172,8 @@ export component MainWindow inherits Window {
     in property <bool> fm: true;
     in property <bool> wide-fm;
     in property <bool> stereo-auto;
+    in-out property <bool> click-suppressor;
+    callback click-suppressor-toggled(bool);
     in-out property <int> stereo-index;
     in-out property <float> stereo-db;
     callback choose-stereo(int);
@@ -518,6 +520,12 @@ export component MainWindow inherits Window {
                                 min-width: 110px;
                                 vertical-alignment: center;
                             }
+                        }
+                        if root.wide-fm: CheckBox {
+                            text: "Click suppressor";
+                            checked <=> root.click-suppressor;
+                            toggled => { root.click-suppressor-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                         }
                         if root.am: Row {
                             RowName { text: "AM detector"; }

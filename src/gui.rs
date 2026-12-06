@@ -257,6 +257,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         StereoThreshold::new(u8::try_from(db).ok()?)
     })
     .unwrap_or_default();
+    let click_suppressor = session.click_suppressor.unwrap_or(true);
     let am_detector = restored(
         "am_detector",
         session.am_detector.as_deref(),
@@ -333,6 +334,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             cut,
             stereo,
             stereo_threshold,
+            click_suppressor,
             agc_speed,
             zero_tail,
             squelch: session.squelch_on.unwrap_or(false).then_some(threshold),

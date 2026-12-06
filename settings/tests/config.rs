@@ -211,6 +211,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         am_detector: Some("sync_upper".into()),
         stereo: Some("stereo".into()),
         stereo_threshold_db: Some(25),
+        click_suppressor: Some(false),
         tone_fm_w: Some(config::SavedTone { on: false, db: 0 }),
         tone_fm_n: None,
         tone_am: Some(config::SavedTone { on: true, db: 7 }),

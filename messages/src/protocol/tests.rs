@@ -16,6 +16,7 @@ fn active_vfo_is_found_by_id() {
             cut: AudioCut::default(),
             stereo: StereoMode::default(),
             stereo_threshold: StereoThreshold::default(),
+            click_suppressor: true,
             de_emphasis: DeEmphasis::Us50,
             squelch: None,
             squelch_threshold: Squelch::from_db(-60.0).unwrap(),

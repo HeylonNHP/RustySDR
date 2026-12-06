@@ -32,6 +32,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         cut: AudioCut::default(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
+        click_suppressor: true,
         agc_speed: AgcSpeed::default(),
         zero_tail: ZeroTail::DEFAULT,
         squelch: None,

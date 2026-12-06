@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..82 {
+    for _ in 0..84 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -520,6 +520,7 @@ const EVERY_CONTROL: &[&str] = &[
     "am detector",
     "audio",
     "auto range",
+    "click suppressor",
     "colors",
     "dc block",
     "de-emphasis",
@@ -600,6 +601,8 @@ fn watch_stereo(window: &MainWindow, used: &Rc<Used>) {
     window.set_stereo_auto(true);
     let note = used.note("stereo");
     window.on_choose_stereo(move |_| note());
+    let note = used.note("click suppressor");
+    window.on_click_suppressor_toggled(move |_| note());
     let note = used.note("stereo threshold");
     window.on_stereo_threshold_moved(move |_| note());
 }

@@ -472,14 +472,13 @@ impl<B: Backend> Controller<B> {
             Command::SetTone { vfo, tone } => self.set_tone(vfo, tone),
             Command::SetCut { vfo, cut } => self.set_cut(vfo, cut),
             Command::SetStereo { vfo, stereo } => {
-                if self.known(vfo) {
-                    self.set_stereo(stereo);
-                }
+                self.if_known(vfo, |this| this.set_stereo(stereo));
+            },
+            Command::SetClickSuppressor { vfo, on } => {
+                self.if_known(vfo, |this| this.set_click_suppressor(on));
             },
             Command::SetStereoThreshold { vfo, threshold } => {
-                if self.known(vfo) {
-                    self.set_stereo_threshold(threshold);
-                }
+                self.if_known(vfo, |this| this.set_stereo_threshold(threshold));
             },
             Command::SetZeroTail { vfo, zero_tail } => {
                 if self.known(vfo) {
@@ -790,6 +789,21 @@ impl<B: Backend> Controller<B> {
             self.report("The receiver could not change the SSB levelling.".to_owned());
         } else {
             self.defaults.listen.agc_speed = speed;
+        }
+        self.send_state();
+    }
+
+    /// Run `change` only for a VFO that exists.
+    fn if_known(&mut self, vfo: VfoId, change: impl FnOnce(&mut Self)) {
+        if self.known(vfo) {
+            change(self);
+        }
+    }
+
+    fn set_click_suppressor(&mut self, on: bool) {
+        self.defaults.listen.click_suppressor = on;
+        if let Some(running) = &mut self.running {
+            running.session.set_click_suppressor(on);
         }
         self.send_state();
     }
@@ -1173,6 +1187,7 @@ impl<B: Backend> Controller<B> {
                     cut: listen.cut,
                     stereo: listen.stereo,
                     stereo_threshold: listen.stereo_threshold,
+                    click_suppressor: listen.click_suppressor,
                     zero_tail: listen.zero_tail,
                     squelch: listen.squelch,
                     squelch_threshold: self.defaults.squelch_threshold,

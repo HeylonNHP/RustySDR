@@ -43,6 +43,8 @@ pub struct VfoSettings {
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
+    /// Patch the clicks of a weak signal; wide FM only.
+    pub click_suppressor: bool,
     /// The current mode's; each mode keeps its own. It acts only while the squelch is on.
     pub zero_tail: ZeroTail,
     /// `None` is off: the audio is never muted for a weak signal.
@@ -150,6 +152,11 @@ pub enum Command {
     SetStereoThreshold {
         vfo: VfoId,
         threshold: StereoThreshold,
+    },
+    /// Turn wide FM's click suppressor on or off.
+    SetClickSuppressor {
+        vfo: VfoId,
+        on: bool,
     },
     /// Set the current mode's audio cuts.
     SetCut {

@@ -47,6 +47,8 @@ pub struct DemodSettings {
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
+    /// Used while the mode is wide FM.
+    pub click_suppressor: bool,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
     pub zero_tail: ZeroTail,
@@ -73,6 +75,7 @@ impl DemodSettings {
         demod.set_tone(self.tone);
         demod.set_cut(self.cut);
         demod.set_stereo(self.stereo, self.stereo_threshold);
+        demod.set_click_suppressor(self.click_suppressor);
         demod.set_zero_tail(self.zero_tail);
         demod.set_squelch(self.squelch);
         Ok(demod)
@@ -130,6 +133,7 @@ enum Control {
     Tone(Tone),
     Cut(AudioCut),
     StereoThreshold(StereoThreshold),
+    ClickSuppressor(bool),
     Squelch(Option<Squelch>),
     /// A demodulator built elsewhere, so the worker thread never plans filters.
     Replace(Box<Demodulator>),
@@ -217,6 +221,12 @@ impl DemodWorker {
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
         self.settings.de_emphasis = de_emphasis;
         self.send(Control::DeEmphasis(de_emphasis));
+    }
+
+    /// Turn the click suppressor on or off, without a gap.
+    pub fn set_click_suppressor(&mut self, on: bool) {
+        self.settings.click_suppressor = on;
+        self.send(Control::ClickSuppressor(on));
     }
 
     /// Move the point where automatic stereo is complete, without a gap.
@@ -355,6 +365,7 @@ fn run(
                 Control::Tone(tone) => demod.set_tone(tone),
                 Control::Cut(cut) => demod.set_cut(cut),
                 Control::StereoThreshold(threshold) => demod.set_stereo_threshold(threshold),
+                Control::ClickSuppressor(on) => demod.set_click_suppressor(on),
                 Control::Squelch(squelch) => demod.set_squelch(squelch),
                 Control::Replace(new) => demod = *new,
             }

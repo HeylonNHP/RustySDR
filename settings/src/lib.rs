@@ -143,6 +143,9 @@ pub struct SessionConfig {
     pub stereo: Option<String>,
     #[serde(deserialize_with = "lenient")]
     pub stereo_threshold_db: Option<i64>,
+    /// Wide FM's click suppressor.
+    #[serde(deserialize_with = "lenient")]
+    pub click_suppressor: Option<bool>,
     #[serde(deserialize_with = "lenient")]
     pub ssb_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]

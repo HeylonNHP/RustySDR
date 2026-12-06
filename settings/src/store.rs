@@ -144,7 +144,7 @@ fn tail(tail: SavedTail) -> Value {
 
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 35] = [
+    let values: [(&str, Option<Value>); 36] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
@@ -162,6 +162,10 @@ fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(
         (
             "stereo_threshold_db",
             session.stereo_threshold_db.map(Value::from),
+        ),
+        (
+            "click_suppressor",
+            session.click_suppressor.map(Value::from),
         ),
         ("tone_fm_w", session.tone_fm_w.map(tone)),
         ("tone_fm_n", session.tone_fm_n.map(tone)),

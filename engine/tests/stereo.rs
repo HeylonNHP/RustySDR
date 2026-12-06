@@ -337,3 +337,23 @@ fn moving_the_threshold_makes_no_click() {
     assert!(worst(&after_left) < steady_left * 1.5 + 0.01, "left");
     assert!(worst(&after_right) < steady_right * 1.5 + 0.01, "right");
 }
+
+#[test]
+fn the_click_suppressor_can_be_turned_off_and_back_on() {
+    // A strong station with a burst of noise in the middle, as a weak one makes clicks.
+    let mut samples = station(1_000.0, false, None, 1.0);
+    let at = samples.len() / 2;
+    for sample in &mut samples[at..at + 3] {
+        *sample = -*sample;
+    }
+    let loudest = |on: bool| {
+        let mut demod = demodulator(StereoMode::Mono, 22);
+        demod.set_click_suppressor(on);
+        let (left, _, _) = run(&mut demod, &samples);
+        left[left.len() / 4..]
+            .iter()
+            .fold(0.0_f32, |worst, s| worst.max(s.abs()))
+    };
+    let (off, on) = (loudest(false), loudest(true));
+    assert!(on <= off, "on {on}, off {off}");
+}

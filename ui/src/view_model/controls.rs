@@ -111,6 +111,14 @@ impl ViewModel {
         index_of(&STEREOS, self.vfo().map(|vfo| vfo.stereo))
     }
 
+    pub(crate) fn click_suppressor(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.click_suppressor)
+    }
+
+    pub(crate) fn set_click_suppressor(&mut self, on: bool) -> Option<Command> {
+        self.for_vfo(|vfo| Command::SetClickSuppressor { vfo, on })
+    }
+
     pub(crate) fn stereo_auto(&self) -> bool {
         self.vfo().is_some_and(|vfo| vfo.stereo == StereoMode::Auto)
     }

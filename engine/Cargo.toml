@@ -16,6 +16,13 @@ thiserror = "2.0"
 tracing.workspace = true
 ringbuf.workspace = true
 flume.workspace = true
+# Recording audio files. `flac-codec` is pure Rust (MIT or Apache-2.0, MSRV 1.88, no unsafe) and
+# writes FLAC as a stream; `hound` writes WAV (Apache-2.0). `jiff` gives the local time for file
+# names (MIT or Unlicense, MSRV 1.85); `chrono` was the first choice but is now flagged unmaintained
+# (RUSTSEC-2026-0543).
+flac-codec = { version = "1.3", default-features = false }
+hound = "3.5"
+jiff = { version = "1", default-features = false, features = ["std", "tz-system"] }
 # Audio output. Needs the ALSA development files on Linux. Apache-2.0.
 cpal = { version = "0.18.2", optional = true }
 

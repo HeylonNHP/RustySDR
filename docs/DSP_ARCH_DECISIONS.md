@@ -1208,3 +1208,45 @@ that looks at the shape of the click, not its size; that has not been designed.
 
 AM and SSB have no discriminator, so no such clicks; their impulse noise would need a noise
 blanker, which was offered and not asked for.
+
+## Recording decisions (2026-12-06)
+
+Asked for by the user: a new panel in the side panel for recording the audio into a file, with
+sample rate choices, a stereo switch, a "skip silence" switch (pause while nothing gets through the
+squelch), and FLAC as well as WAV if there is a way to do it.
+
+FLAC is possible: `flac-codec` 1.3.3 writes it as a stream, in pure Rust (MIT or Apache-2.0, minimum
+Rust 1.88, no `unsafe`, four small dependencies). `flacenc` (Apache-2.0, pure Rust) and `libflac-rs`
+were the alternatives; `flac-codec` was chosen for its streaming writer. WAV is written by `hound`
+(Apache-2.0; not updated since 2023, but the format is fixed). File names use `jiff` for the local time (MIT or Unlicense). `chrono` was tried first, and
+`cargo deny` flagged it as unmaintained (RUSTSEC-2026-0543).
+
+| | Question | Answer |
+|---|---|---|
+| DS | Where are recordings saved and how named? | A folder box (starting as a `Recordings` folder in the config directory) and automatic names: local date, time and frequency, like `2026-12-06_14-03-22_102.300MHz.flac`. |
+| DT | Which audio goes into the file? | After the tone control and the audio cuts, ignoring the volume slider and mute. |
+| DU | How does "skip silence" behave? | One file, paused while the squelch is shut and carrying on in the same file, so the gaps are cut out. With the squelch off it never pauses. A short lead-in is kept. |
+| DV | Which rates and bit depth? | 8, 16, 22.05, 44.1 and 48 kHz; 16 bits; FLAC or WAV. |
+
+### Recording as built, part 1: the recorder (2026-12-06)
+
+`engine/src/recorder/`: the tap the demodulation worker feeds, and the thread that writes. Not
+yet connected to the worker or the window.
+
+- The worker copies each block of audio, before the volume (which is applied in the sound card's
+  callback), into its own ring. The recorder thread reads it, mixes down if stereo is off
+  ((left + right) / 2), resamples with our polyphase resampler (nothing above 0.9 of the lower
+  rate's half is kept; tested that a 6 kHz tone recorded at 8 kHz disappears, not folds to 2 kHz),
+  converts to 16 bits and writes. No file work happens on the demodulation thread. If the recorder
+  falls behind, the audio that does not fit is dropped and counted; playback is untouched.
+- Skip silence: while the squelch is shut the audio is not recorded, except the last 100 ms
+  before it opened (the lead-in) and, after it shuts, the zero tail's delay plus 300 ms. The squelch
+  is read once for each block.
+- WAV headers are made valid every 5 s of audio, so a crash leaves a playable file. A WAV file is
+  stopped at 4,000,000,000 bytes (about 6 hours of 48 kHz stereo) with a message to use FLAC.
+- Files are never overwritten (`create_new`; a number is added if the name exists). A missing
+  folder is made. A write error (full disk) ends the recording, closes the file and is reported.
+- Too-loud audio is cut at 16 bits and counted. One is 32,768: the same scale as playback.
+- FLAC uses the encoder's fast channel correlation. In a release build on the development machine,
+  60 s of stereo 48 kHz took 0.34 s to encode (about 0.6 % of one core); WAV with resampling 0.16 s.
+  Not measured on the Pi or the 2010 laptop.

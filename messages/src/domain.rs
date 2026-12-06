@@ -371,5 +371,85 @@ pub struct VfoId(pub u32);
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DeviceId(pub String);
 
+/// The file format of a recording.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum RecordingFormat {
+    /// Lossless and about half the size of WAV.
+    #[default]
+    Flac,
+    Wav,
+}
+
+impl RecordingFormat {
+    /// The file name's ending, without the dot.
+    pub fn extension(self) -> &'static str {
+        match self {
+            Self::Flac => "flac",
+            Self::Wav => "wav",
+        }
+    }
+}
+
+/// The sample rate of a recording, one of a short list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RecordingRate(u32);
+
+impl RecordingRate {
+    /// The rates offered, lowest first.
+    pub const ALL: [Self; 5] = [
+        Self(8_000),
+        Self(16_000),
+        Self(22_050),
+        Self(44_100),
+        Self(48_000),
+    ];
+    pub const DEFAULT: Self = Self(48_000);
+
+    /// Rejects any rate not in [`Self::ALL`].
+    pub fn from_hz(hz: u32) -> Option<Self> {
+        Self::ALL.into_iter().find(|rate| rate.0 == hz)
+    }
+
+    pub fn hz(self) -> u32 {
+        self.0
+    }
+}
+
+impl Default for RecordingRate {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// How the audio is recorded. 16 bits a sample, always.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct RecordingSettings {
+    pub format: RecordingFormat,
+    pub rate: RecordingRate,
+    /// Two channels; otherwise one, the two mixed.
+    pub stereo: bool,
+    /// Pause while the squelch is shut.
+    pub skip_silence: bool,
+}
+
+impl Default for RecordingSettings {
+    fn default() -> Self {
+        Self {
+            format: RecordingFormat::default(),
+            rate: RecordingRate::DEFAULT,
+            stereo: true,
+            skip_silence: false,
+        }
+    }
+}
+
+/// What a recording is doing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordingPhase {
+    Recording,
+    /// Skipping silence: the squelch is shut.
+    Paused,
+}
+
 #[cfg(test)]
 mod tests;

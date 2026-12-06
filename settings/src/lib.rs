@@ -153,6 +153,17 @@ pub struct SessionConfig {
     pub tone_usb: Option<SavedTone>,
     #[serde(deserialize_with = "lenient")]
     pub tone_lsb: Option<SavedTone>,
+    /// Each mode's zero-tail squelch.
+    #[serde(deserialize_with = "lenient")]
+    pub tail_fm_w: Option<SavedTail>,
+    #[serde(deserialize_with = "lenient")]
+    pub tail_fm_n: Option<SavedTail>,
+    #[serde(deserialize_with = "lenient")]
+    pub tail_am: Option<SavedTail>,
+    #[serde(deserialize_with = "lenient")]
+    pub tail_usb: Option<SavedTail>,
+    #[serde(deserialize_with = "lenient")]
+    pub tail_lsb: Option<SavedTail>,
     #[serde(deserialize_with = "lenient")]
     pub de_emphasis: Option<String>,
     #[serde(deserialize_with = "lenient")]
@@ -178,6 +189,13 @@ pub struct SessionConfig {
 pub struct SavedTone {
     pub on: bool,
     pub db: i64,
+}
+
+/// A zero-tail squelch as it was left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SavedTail {
+    pub on: bool,
+    pub hold_ms: i64,
 }
 
 fn lenient<'de, D, T>(deserializer: D) -> Result<Option<T>, D::Error>

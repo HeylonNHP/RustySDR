@@ -7,13 +7,13 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
 use engine::controller::Sound;
-use engine::controller::{AudioSink, Backend, Defaults, Tones, Widths};
+use engine::controller::{AudioSink, Backend, Defaults, Tones, Widths, ZeroTails};
 use engine::device::{self, DeviceError, OpenRadio};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate,
-    Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, Volume,
+    Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, Volume, ZeroTail,
 };
 use settings::Config;
 
@@ -182,6 +182,23 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
     let width = widths.of(mode);
     let agc_speed =
         restored("ssb_agc", session.ssb_agc.as_deref(), agc_speed_from_config).unwrap_or_default();
+    let mut zero_tails = ZeroTails::default();
+    for (mode, key, saved) in [
+        (DemodMode::FmWide, "tail_fm_w", session.tail_fm_w),
+        (DemodMode::FmNarrow, "tail_fm_n", session.tail_fm_n),
+        (DemodMode::Am, "tail_am", session.tail_am),
+        (DemodMode::SsbUpper, "tail_usb", session.tail_usb),
+        (DemodMode::SsbLower, "tail_lsb", session.tail_lsb),
+    ] {
+        let zero_tail = restored(key, saved, |saved| {
+            ZeroTail::new(saved.on, u16::try_from(saved.hold_ms).ok()?)
+        });
+        if let Some(zero_tail) = zero_tail {
+            zero_tails.set(mode, zero_tail);
+        }
+    }
+    // Replaced by the controller with the mode's.
+    let zero_tail = zero_tails.of(mode);
     let mut tones = Tones::default();
     for (mode, key, saved) in [
         (DemodMode::FmWide, "tone_fm_w", session.tone_fm_w),
@@ -271,6 +288,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             am_detector,
             tone: Tone::default(),
             agc_speed,
+            zero_tail,
             squelch: session.squelch_on.unwrap_or(false).then_some(threshold),
             dc_block: session.dc_block.unwrap_or(config.device.dc_block),
             gain: None,
@@ -283,6 +301,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         manual_gain,
         widths,
         tones,
+        zero_tails,
         volume,
         muted: session.muted.unwrap_or(false),
         squelch_threshold: threshold,

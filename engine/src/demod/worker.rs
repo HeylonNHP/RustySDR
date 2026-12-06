@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use messages::{
     AgcSpeed, AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch,
-    Tone,
+    Tone, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::traits::{Producer as _, Split};
@@ -45,6 +45,7 @@ pub struct DemodSettings {
     pub tone: Tone,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
+    pub zero_tail: ZeroTail,
     /// `None` is off.
     pub squelch: Option<Squelch>,
     /// The rate of the audio ring: the sound device's rate.
@@ -66,6 +67,7 @@ impl DemodSettings {
         demod.set_am_detector(self.am_detector);
         demod.set_agc_speed(self.agc_speed);
         demod.set_tone(self.tone);
+        demod.set_zero_tail(self.zero_tail);
         demod.set_squelch(self.squelch);
         Ok(demod)
     }

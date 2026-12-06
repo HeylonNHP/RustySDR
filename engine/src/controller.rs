@@ -11,7 +11,7 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId,
     DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch,
-    StateSnapshot, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
+    StateSnapshot, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 
@@ -59,18 +59,18 @@ pub trait AudioSink {
     ) -> Result<Box<dyn Sound>, String>;
 }
 
-/// Each mode's tone control.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Tones {
-    pub wide_fm: Tone,
-    pub narrow_fm: Tone,
-    pub am: Tone,
-    pub usb: Tone,
-    pub lsb: Tone,
+/// A setting each mode keeps for itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PerMode<T> {
+    pub wide_fm: T,
+    pub narrow_fm: T,
+    pub am: T,
+    pub usb: T,
+    pub lsb: T,
 }
 
-impl Tones {
-    pub fn of(self, mode: DemodMode) -> Tone {
+impl<T: Copy> PerMode<T> {
+    pub fn of(self, mode: DemodMode) -> T {
         match mode {
             DemodMode::FmWide => self.wide_fm,
             DemodMode::FmNarrow => self.narrow_fm,
@@ -80,13 +80,43 @@ impl Tones {
         }
     }
 
-    pub fn set(&mut self, mode: DemodMode, tone: Tone) {
+    pub fn set(&mut self, mode: DemodMode, value: T) {
         match mode {
-            DemodMode::FmWide => self.wide_fm = tone,
-            DemodMode::FmNarrow => self.narrow_fm = tone,
-            DemodMode::Am => self.am = tone,
-            DemodMode::SsbUpper => self.usb = tone,
-            DemodMode::SsbLower => self.lsb = tone,
+            DemodMode::FmWide => self.wide_fm = value,
+            DemodMode::FmNarrow => self.narrow_fm = value,
+            DemodMode::Am => self.am = value,
+            DemodMode::SsbUpper => self.usb = value,
+            DemodMode::SsbLower => self.lsb = value,
+        }
+    }
+}
+
+/// Each mode's tone control.
+pub type Tones = PerMode<Tone>;
+/// Each mode's zero-tail squelch.
+pub type ZeroTails = PerMode<ZeroTail>;
+
+impl Default for Tones {
+    fn default() -> Self {
+        let off = Tone::default();
+        Self {
+            wide_fm: off,
+            narrow_fm: off,
+            am: off,
+            usb: off,
+            lsb: off,
+        }
+    }
+}
+
+impl Default for ZeroTails {
+    fn default() -> Self {
+        Self {
+            wide_fm: ZeroTail::DEFAULT,
+            narrow_fm: ZeroTail::DEFAULT,
+            am: ZeroTail::DEFAULT,
+            usb: ZeroTail::SSB_DEFAULT,
+            lsb: ZeroTail::SSB_DEFAULT,
         }
     }
 }
@@ -146,6 +176,8 @@ pub struct Defaults {
     pub widths: Widths,
     /// The tone controls; `listen.tone` is replaced by the mode's at the start.
     pub tones: Tones,
+    /// The zero-tail squelches; `listen.zero_tail` is replaced by the mode's at the start.
+    pub zero_tails: ZeroTails,
     pub volume: Volume,
     pub muted: bool,
     /// Where the squelch goes when switched on.
@@ -171,6 +203,7 @@ pub fn spawn<B: Backend>(
 ) -> std::io::Result<JoinHandle<()>> {
     let mut defaults = defaults;
     defaults.listen.tone = defaults.tones.of(defaults.listen.mode);
+    defaults.listen.zero_tail = defaults.zero_tails.of(defaults.listen.mode);
     let listen = &mut defaults.listen;
     if listen.center.is_none() {
         listen.center = tuning::place(listen.frequency, capture_of(listen), listen.width)
@@ -425,6 +458,15 @@ impl<B: Backend> Controller<B> {
                     self.send_state();
                 }
             },
+            Command::SetZeroTail { vfo, zero_tail } => {
+                if self.known(vfo) {
+                    let mode = self.defaults.listen.mode;
+                    if self.apply_zero_tail(zero_tail) {
+                        self.defaults.zero_tails.set(mode, zero_tail);
+                    }
+                    self.send_state();
+                }
+            },
             Command::SetSquelch { vfo, squelch } => {
                 if self.known(vfo) {
                     self.defaults.listen.squelch = squelch;
@@ -666,8 +708,22 @@ impl<B: Backend> Controller<B> {
             self.defaults.listen.center = Some(new.center);
             self.widths.remember(mode, width);
             self.apply_tone(self.defaults.tones.of(mode));
+            self.apply_zero_tail(self.defaults.zero_tails.of(mode));
         }
         self.send_state();
+    }
+
+    /// Give the receiver a zero-tail squelch. Returns whether it took it.
+    fn apply_zero_tail(&mut self, zero_tail: ZeroTail) -> bool {
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.set_zero_tail(zero_tail)
+        {
+            tracing::warn!(event = "zero_tail_failed", %error);
+            self.report("The receiver could not change the squelch.".to_owned());
+            return false;
+        }
+        self.defaults.listen.zero_tail = zero_tail;
+        true
     }
 
     fn apply_tone(&mut self, tone: Tone) {
@@ -1044,6 +1100,7 @@ impl<B: Backend> Controller<B> {
                     agc_speed: listen.agc_speed,
                     de_emphasis: listen.de_emphasis,
                     tone: listen.tone,
+                    zero_tail: listen.zero_tail,
                     squelch: listen.squelch,
                     squelch_threshold: self.defaults.squelch_threshold,
                     volume: self.defaults.volume,

@@ -11,7 +11,9 @@ use engine::demod::worker::{DemodSettings, DemodWorker, audio_ring};
 use engine::device::{self, synthetic};
 use engine::fanout::Fanout;
 use engine::frontend::FrontEnd;
-use messages::{AgcSpeed, ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate, Tone};
+use messages::{
+    AgcSpeed, ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate, Tone, ZeroTail,
+};
 use ringbuf::HeapCons;
 use ringbuf::traits::Consumer as _;
 
@@ -37,6 +39,7 @@ fn settings() -> DemodSettings {
         am_detector: messages::AmDetector::Envelope,
         tone: Tone::default(),
         agc_speed: AgcSpeed::default(),
+        zero_tail: ZeroTail::DEFAULT,
         squelch: None,
         output_rate_hz: 48_000,
         offset_hz: OFFSET_HZ,

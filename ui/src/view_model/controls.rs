@@ -2,7 +2,7 @@
 
 use messages::{
     AgcSpeed, AmDetector, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate,
-    Squelch, Tone, VfoId, VfoSettings, Volume,
+    Squelch, Tone, VfoId, VfoSettings, Volume, ZeroTail,
 };
 
 use super::ViewModel;
@@ -38,6 +38,8 @@ fn offered_widths(mode: DemodMode) -> Vec<ChannelWidth> {
         .filter_map(|&hz| ChannelWidth::from_hz(hz))
         .collect()
 }
+/// The zero-tail hold times offered, in milliseconds; others are typed.
+const HOLDS_MS: [u16; 5] = [100, 250, 500, 1_000, 2_000];
 /// The frame rates that can be chosen. The config may hold others, which are kept until changed.
 const FRAME_RATES: std::ops::RangeInclusive<u32> = 5..=60;
 
@@ -50,6 +52,10 @@ const NARROWEST_WIDE_HZ: u32 = 80_000;
 const NARROWEST_SSB_HZ: u32 = 1_000;
 /// Beyond this it is no longer a single sideband, and its sharp filter grows costly.
 const WIDEST_SSB_HZ: u32 = 10_000;
+
+fn seconds(ms: u16) -> String {
+    format!("{}", f64::from(ms) / 1e3)
+}
 
 impl ViewModel {
     fn vfo(&self) -> Option<&VfoSettings> {
@@ -322,6 +328,74 @@ impl ViewModel {
             .clamp(f32::from(Tone::MIN_DB), f32::from(Tone::MAX_DB)) as i8;
         let tone = Tone::new(on, db)?;
         self.for_vfo(|vfo| Command::SetTone { vfo, tone })
+    }
+
+    pub(crate) fn tail_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.zero_tail.on)
+    }
+
+    pub(crate) fn hold_names() -> Vec<String> {
+        HOLDS_MS.iter().map(|&ms| seconds(ms)).collect()
+    }
+
+    /// Which offered hold time is in use, or -1 for another.
+    pub(crate) fn hold_index(&self) -> i32 {
+        index_of(&HOLDS_MS, self.vfo().map(|vfo| vfo.zero_tail.hold_ms()))
+    }
+
+    /// The hold time in seconds, as shown in its box.
+    pub(crate) fn hold_text(&self) -> String {
+        self.vfo()
+            .map(|vfo| seconds(vfo.zero_tail.hold_ms()))
+            .unwrap_or_default()
+    }
+
+    pub(crate) fn set_tail_on(&mut self, on: bool) -> Option<Command> {
+        let hold_ms = self.vfo()?.zero_tail.hold_ms();
+        self.set_zero_tail(ZeroTail::new(on, hold_ms)?)
+    }
+
+    pub(crate) fn choose_hold(&mut self, index: i32) -> Option<Command> {
+        let hold_ms = *HOLDS_MS.get(usize::try_from(index).ok()?)?;
+        let on = self.vfo()?.zero_tail.on;
+        self.set_zero_tail(ZeroTail::new(on, hold_ms)?)
+    }
+
+    /// A hold time in seconds was typed and Enter pressed.
+    pub(crate) fn submit_hold(&mut self, text: &str) -> Option<Command> {
+        let on = self.vfo()?.zero_tail.on;
+        let zero_tail = text
+            .trim()
+            .replace(',', ".")
+            .parse::<f64>()
+            .ok()
+            .filter(|seconds| (0.0..=1e3).contains(seconds))
+            .and_then(|seconds| {
+                ZeroTail::new(on, u16::try_from((seconds * 1e3).round() as u64).ok()?)
+            });
+        let Some(zero_tail) = zero_tail else {
+            self.error = Some(format!(
+                "\u{201c}{text}\u{201d} is not a hold time from {} to {} seconds.",
+                seconds(ZeroTail::MIN_HOLD_MS),
+                seconds(ZeroTail::MAX_HOLD_MS)
+            ));
+            return None;
+        };
+        self.set_zero_tail(zero_tail)
+    }
+
+    /// Send a zero-tail setting, and take it as set at once, so that a second change made
+    /// before the answer builds on this one.
+    fn set_zero_tail(&mut self, zero_tail: ZeroTail) -> Option<Command> {
+        let state = self.state.as_mut()?;
+        let active = state.active_vfo;
+        state
+            .vfos
+            .iter_mut()
+            .find(|vfo| vfo.id == active)?
+            .settings
+            .zero_tail = zero_tail;
+        self.for_vfo(|vfo| Command::SetZeroTail { vfo, zero_tail })
     }
 
     pub(crate) fn squelch_on(&self) -> bool {

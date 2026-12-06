@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..73 {
+    for _ in 0..76 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -530,6 +530,8 @@ const EVERY_CONTROL: &[&str] = &[
     "frame rate stepped",
     "frame rate typed",
     "gain",
+    "hold",
+    "hold typed",
     "mode",
     "muted",
     "new rows only",
@@ -543,6 +545,7 @@ const EVERY_CONTROL: &[&str] = &[
     "squelch level",
     "squelch on",
     "ssb levelling",
+    "tail on",
     "tone level",
     "tone on",
     "tuner agc",
@@ -569,6 +572,39 @@ impl Used {
             used.times.set(used.times.get() + 1);
         }
     }
+}
+
+/// The squelch's box and slider.
+fn watch_squelch(window: &MainWindow, used: &Rc<Used>) {
+    let note = used.note("squelch on");
+    let weak = window.as_weak();
+    window.on_squelch_toggled(move |_| {
+        note();
+        if let Some(window) = weak.upgrade() {
+            window.set_squelch_on(true);
+        }
+    });
+    let note = used.note("squelch level");
+    window.on_squelch_moved(move |_| note());
+}
+
+/// The zero-tail squelch's box and hold time.
+fn watch_zero_tail(window: &MainWindow, used: &Rc<Used>) {
+    window.set_hold_index(0);
+    window.set_tail_on(true);
+    let note = used.note("tail on");
+    let weak = window.as_weak();
+    window.on_tail_toggled(move |_| {
+        note();
+        // Unticking it would take the hold time out of reach.
+        if let Some(window) = weak.upgrade() {
+            window.set_tail_on(true);
+        }
+    });
+    let note = used.note("hold");
+    window.on_choose_hold(move |_| note());
+    let note = used.note("hold typed");
+    window.on_submit_hold(move |_| note());
 }
 
 /// Enable every control and record its use.
@@ -609,6 +645,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
         }
     });
     window.set_squelch_on(true);
+    watch_zero_tail(window, used);
     window.set_mode_index(0);
     window.set_de_emphasis_index(0);
     window.set_width_index(0);
@@ -628,6 +665,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
     window.set_sample_rates(two());
     window.set_sample_rate_index(0);
     window.set_filter_widths(two());
+    window.set_holds(two());
     window.set_filter_index(0);
     window.set_delays(two());
     window.set_delay_index(0);
@@ -675,16 +713,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
     window.on_muted_toggled(move |_| note());
     let note = used.note("new rows only");
     window.on_new_rows_only_toggled(move |_| note());
-    let note = used.note("squelch on");
-    let weak = window.as_weak();
-    window.on_squelch_toggled(move |_| {
-        note();
-        if let Some(window) = weak.upgrade() {
-            window.set_squelch_on(true);
-        }
-    });
-    let note = used.note("squelch level");
-    window.on_squelch_moved(move |_| note());
+    watch_squelch(window, used);
     let note = used.note("auto range");
     let weak = window.as_weak();
     window.on_auto_range_toggled(move |_| {

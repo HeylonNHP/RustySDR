@@ -10,6 +10,7 @@ pub mod chain;
 mod fm;
 pub mod squelch;
 mod ssb;
+mod tail;
 pub mod worker;
 
 /// The rate of the audio every demodulator produces.

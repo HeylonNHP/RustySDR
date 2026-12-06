@@ -1,4 +1,4 @@
-use messages::{Event, Gain};
+use messages::{Event, Gain, ZeroTail};
 
 use super::super::tests::state;
 use messages::CarrierLock;
@@ -221,4 +221,33 @@ fn the_level_is_shown_only_while_receiving() {
     assert!(model.level_text().contains("muted by squelch"));
     model.apply(Event::State(state(false, None)));
     assert_eq!(model.level_text(), "");
+}
+
+#[test]
+fn the_zero_tail_is_switched_and_its_hold_chosen_or_typed() {
+    let mut model = model(|_| {});
+    assert!(!model.tail_on());
+    assert_eq!(
+        (model.hold_index(), model.hold_text().as_str()),
+        (1, "0.25")
+    );
+    assert_eq!(ViewModel::hold_names(), ["0.1", "0.25", "0.5", "1", "2"]);
+    let set = |on, ms| {
+        ZeroTail::new(on, ms).map(|zero_tail| Command::SetZeroTail {
+            vfo: VfoId(0),
+            zero_tail,
+        })
+    };
+    // Each change builds on the one before, answered or not.
+    assert_eq!(model.choose_hold(2), set(false, 500));
+    assert_eq!(model.set_tail_on(true), set(true, 500));
+    assert_eq!(model.submit_hold("0,3"), set(true, 300));
+    assert_eq!(
+        (model.hold_index(), model.hold_text().as_str()),
+        (-1, "0.3")
+    );
+    for refused in ["0.01", "6", "long"] {
+        assert_eq!(model.submit_hold(refused), None);
+        assert!(model.error().contains(refused));
+    }
 }

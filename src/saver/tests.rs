@@ -1,4 +1,5 @@
 use super::*;
+use settings::SavedTail;
 
 #[test]
 fn only_the_newest_of_each_setting_is_written_and_nothing_is_lost_at_the_end() {
@@ -44,6 +45,14 @@ fn what_a_newer_state_does_not_know_is_not_forgotten() {
         tone_am: Some(SavedTone { on: true, db: 7 }),
         tone_usb: Some(SavedTone { on: true, db: 3 }),
         tone_lsb: Some(SavedTone { on: true, db: -3 }),
+        tail_fm_w: None,
+        tail_fm_n: Some(SavedTail {
+            on: true,
+            hold_ms: 300,
+        }),
+        tail_am: None,
+        tail_usb: None,
+        tail_lsb: None,
         ssb_width_hz: Some(2_400),
         ssb_agc: Some("slow".into()),
         gain_db: Some(28.0),
@@ -65,6 +74,14 @@ fn what_a_newer_state_does_not_know_is_not_forgotten() {
         tone_am: Some(SavedTone { on: true, db: 7 }),
         tone_usb: Some(SavedTone { on: true, db: 3 }),
         tone_lsb: Some(SavedTone { on: true, db: -3 }),
+        tail_fm_w: None,
+        tail_fm_n: Some(SavedTail {
+            on: true,
+            hold_ms: 300,
+        }),
+        tail_am: None,
+        tail_usb: None,
+        tail_lsb: None,
         ssb_width_hz: Some(2_400),
         ssb_agc: Some("slow".into()),
         gain_db: Some(28.0),

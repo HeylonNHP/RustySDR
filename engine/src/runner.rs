@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 
 use messages::{
     AgcSpeed, AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    FrameRate, Frequency, Gain, SampleRate, SpectrumFrame, Squelch, Tone, TunerBandwidth,
+    FrameRate, Frequency, Gain, SampleRate, SpectrumFrame, Squelch, Tone, TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -107,6 +107,8 @@ pub struct ListenSettings {
     pub tone: Tone,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
+    /// The zero-tail squelch for the mode in use.
+    pub zero_tail: ZeroTail,
     pub squelch: Option<Squelch>,
     /// Remove the receiver's DC spike before anything else sees the samples.
     pub dc_block: bool,
@@ -299,6 +301,7 @@ impl Session {
                 am_detector: settings.am_detector,
                 tone: settings.tone,
                 agc_speed: settings.agc_speed,
+                zero_tail: settings.zero_tail,
                 squelch: settings.squelch,
                 output_rate_hz: settings.output_rate_hz,
                 offset_hz,
@@ -571,6 +574,24 @@ impl Session {
         if let Some(worker) = &mut self.worker {
             worker.set_squelch(squelch);
         }
+    }
+
+    /// Change the zero-tail squelch. A change rebuilds the demodulator, with a gap.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the demodulator cannot be rebuilt.
+    pub fn set_zero_tail(&mut self, zero_tail: ZeroTail) -> Result<(), RunnerError> {
+        if let Some(worker) = &mut self.worker
+            && worker.settings().zero_tail != zero_tail
+        {
+            worker.reconfigure(DemodSettings {
+                zero_tail,
+                ..worker.settings()
+            })?;
+        }
+        self.settings.zero_tail = zero_tail;
+        Ok(())
     }
 
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {

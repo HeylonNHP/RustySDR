@@ -1047,3 +1047,45 @@ Nothing here was built or tried on a radio; it is from documentation and source.
   nothing in direct sampling. Signals alias about 14.4 MHz.
 - In the `rtlsdrblog` fork, `rtlsdr_set_offset_tuning` on these tuners switches the bias tee:
   never call it.
+
+## Zero-tail squelch decisions (2026-12-06)
+
+Asked for by the user: an optional squelch, for every mode, that closes the moment the signal
+is lost, with no burst of static at all, but plays through a dropout the signal returns from
+within a set time (about 0.25 s, adjustable). The audio being late by that much is accepted.
+
+| | Question | Answer |
+|---|---|---|
+| DE | How is the hold time chosen? | A list (0.1, 0.25, 0.5, 1, 2 s), or typed. |
+| DF | One setting, or one for each mode? | For each mode. 0.25 s, but 1 s in USB and LSB. |
+| DG | Are very short bursts above the threshold ignored? | No: anything above it opens the squelch or keeps it open. |
+| DH | Where do the controls go? | Under the squelch slider, shown only while Squelch is ticked. |
+
+## Zero-tail squelch as built (2026-12-06)
+
+- A "No squelch tail" checkbox and a "Hold s" list and box. Saved as `[session] tail_fm_w`,
+  `tail_fm_n`, `tail_am`, `tail_usb` and `tail_lsb`. Hold times from 0.05 to 5 s.
+- `engine/src/demod/tail.rs` is the last stage of the chain. It measures the channel's power in
+  windows, delays the audio, and lets through each transmission from its first window to a
+  little before its last. Everywhere else the audio is exactly zero. Unticked, or with Squelch
+  off, there is no delay and the squelch is as it was.
+- Tests run the whole demodulator in all five modes on made-up signals: from the time the
+  signal stops there is not one non-zero sample, with the threshold high or about 10 dB above
+  the noise. Not tried on a real radio.
+
+Choices made without asking:
+
+- Windows of 2 ms (wide FM), 4 ms (narrow FM and AM) and 10 ms (SSB). The cut is the last such
+  window and 3 ms more (10 ms in SSB): up to 20 ms of the end of a transmission is lost.
+- 2 ms fades, which end before the cut.
+- The threshold is the slider's own, without the ordinary squelch's 2 dB margin and 50 ms wait.
+  The short windows vary more than the level shown, so the threshold may need to be a little
+  higher. With it too close to the noise, noise keeps opening the squelch (answer DG).
+- The audio is late by the hold time and about 10 to 40 ms more. The spectrum, waterfall and
+  signal level are not delayed, so they run ahead of the sound.
+- "Muted by squelch" follows what is being heard, not what is being received.
+- Tuning, changing mode or width, and moving the centre drop the waiting audio and start again
+  from silence. So does ticking the box or changing the hold time.
+- Changes to tone, de-emphasis and the squelch threshold are heard late by the delay; volume
+  and mute act at once.
+- `--listen` has no zero tail.

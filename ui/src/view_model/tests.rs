@@ -1,6 +1,6 @@
 use messages::{
     ChannelWidth, DeEmphasis, DemodMode, DeviceSettings, FrameRate, Frequency, SampleRate, Squelch,
-    VfoId, VfoSettings, VfoState, Volume,
+    VfoId, VfoSettings, VfoState, Volume, ZeroTail,
 };
 
 use super::*;
@@ -37,6 +37,7 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
                 channel_width: ChannelWidth::WIDE_200_KHZ,
                 am_detector: messages::AmDetector::Envelope,
                 agc_speed: messages::AgcSpeed::Medium,
+                zero_tail: ZeroTail::DEFAULT,
                 tone: messages::Tone::default(),
                 de_emphasis: DeEmphasis::Us50,
                 squelch: None,

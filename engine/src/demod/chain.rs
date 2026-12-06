@@ -3,7 +3,7 @@
 
 use messages::{
     AgcSpeed, AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch,
-    Tone,
+    Tone, ZeroTail,
 };
 use num_complex::Complex32;
 
@@ -11,6 +11,7 @@ use super::am::AmDemod;
 use super::fm::Discriminator;
 use super::squelch::SquelchGate;
 use super::ssb::{self, SsbDemod};
+use super::tail::ZeroTailGate;
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
 use crate::dsp::decimate::Decimator;
 use crate::dsp::deemphasis::Deemphasis;
@@ -75,6 +76,10 @@ pub struct Demodulator {
     resampler: Resampler,
     deemphasis: Deemphasis,
     squelch: SquelchGate,
+    /// The squelch's threshold, whichever gate is applying it.
+    threshold: Option<Squelch>,
+    /// In place of the ordinary gate while there is one and the squelch is on.
+    zero_tail: Option<Box<ZeroTailGate>>,
     tone: ToneFilter,
     shifted: Vec<Complex32>,
     decimated: Vec<Complex32>,
@@ -207,6 +212,8 @@ impl Demodulator {
             resampler,
             deemphasis: Deemphasis::new(fm_only(mode, de_emphasis), f64::from(output_rate_hz)),
             squelch: SquelchGate::new(output_rate_hz),
+            threshold: None,
+            zero_tail: None,
             tone: ToneFilter::new(f64::from(output_rate_hz), tone_turn_hz(mode)),
             shifted: Vec::new(),
             decimated: Vec::new(),
@@ -218,6 +225,10 @@ impl Demodulator {
     /// Move to another channel in the same capture. Nothing is rebuilt, and the audio carries on.
     pub fn set_offset(&mut self, offset_hz: i64) -> Result<(), DemodError> {
         check_offset(offset_hz, self.rate_hz, self.width_hz)?;
+        // What waits to be played was heard on the old channel.
+        if let Some(gate) = &mut self.zero_tail {
+            gate.flush();
+        }
         self.mixer.set_offset(offset_hz as f64 + self.middle_hz);
         Ok(())
     }
@@ -269,9 +280,48 @@ impl Demodulator {
         self.tone.set(tone.on, f32::from(tone.db()));
     }
 
-    /// Set the squelch, or `None` for off. It takes effect on the next block.
+    /// Set the squelch, or `None` for off. It takes effect on the next block, or with the
+    /// zero tail once the delayed audio gets there.
     pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
-        self.squelch.set(squelch);
+        self.threshold = squelch;
+        match &mut self.zero_tail {
+            Some(gate) => {
+                gate.set(squelch);
+                // The ordinary gate only measures.
+                self.squelch.set(None);
+            },
+            None => self.squelch.set(squelch),
+        }
+    }
+
+    /// Switch the zero-tail squelch, which plays the audio late. This allocates, and places the
+    /// gate on the audio's timeline, so do it where the demodulator is built, before any audio.
+    pub fn set_zero_tail(&mut self, zero_tail: ZeroTail) {
+        self.zero_tail = zero_tail.on.then(|| {
+            // SSB's narrow channel needs longer to tell signal from noise, and its filter
+            // smears the loss further.
+            let (window_seconds, guard_seconds) = match self.mode {
+                DemodMode::FmWide => (0.002, 0.0),
+                DemodMode::FmNarrow | DemodMode::Am => (0.004, 0.0),
+                DemodMode::SsbUpper | DemodMode::SsbLower => (0.010, 0.007),
+            };
+            Box::new(ZeroTailGate::new(
+                self.intermediate_hz,
+                self.output_rate_hz,
+                f64::from(zero_tail.hold_ms()) / 1e3,
+                window_seconds,
+                guard_seconds,
+            ))
+        });
+        self.set_squelch(self.threshold);
+    }
+
+    /// How many samples late the audio is made by the zero-tail squelch, as it is set now.
+    pub fn zero_tail_delay(&self) -> usize {
+        match &self.zero_tail {
+            Some(gate) if gate.is_on() => gate.delay(),
+            _ => 0,
+        }
     }
 
     /// The channel's power at the last block, in dB below full scale: the number the squelch
@@ -282,7 +332,10 @@ impl Demodulator {
 
     /// Whether the squelch is passing audio now.
     pub fn squelch_open(&self) -> bool {
-        self.squelch.is_open()
+        match &self.zero_tail {
+            Some(gate) if gate.is_on() => gate.is_open(),
+            _ => self.squelch.is_open(),
+        }
     }
 
     /// Demodulate a block and append the audio to `audio`.
@@ -314,6 +367,10 @@ impl Demodulator {
         self.squelch.process(&self.filtered, &mut audio[start..]);
         // Last, so that switched off the audio is exactly what the receiver made.
         self.tone.process(&mut audio[start..]);
+        // After the tone, so that closed is exactly silent.
+        if let Some(gate) = &mut self.zero_tail {
+            gate.process(&self.filtered, &mut audio[start..]);
+        }
     }
 }
 

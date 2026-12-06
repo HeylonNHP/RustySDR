@@ -179,6 +179,14 @@ export component MainWindow inherits Window {
     in-out property <bool> tone-on;
     in-out property <float> tone-db;
     callback tone-changed(bool, float);
+    in-out property <bool> tail-on;
+    in property <[string]> holds;
+    in-out property <int> hold-index;
+    in-out property <string> hold-text;
+    callback tail-toggled(bool);
+    callback choose-hold(int);
+    callback submit-hold(string);
+    callback abandon-hold();
     callback choose-delay(int);
     in-out property <[string]> filter-widths;
     in-out property <int> filter-index: -1;
@@ -565,6 +573,40 @@ export component MainWindow inherits Window {
                                 text: round(root.squelch-db) + " dB";
                                 min-width: 62px;
                                 vertical-alignment: center;
+                            }
+                        }
+                        if root.squelch-on: CheckBox {
+                            text: "No squelch tail";
+                            checked <=> root.tail-on;
+                            toggled => { root.tail-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            Tooltip {
+                                text: @markdown("Plays the sound late, so the squelch can close before the burst of noise when a signal is lost. A dropout shorter than the hold time is played through. Each mode keeps its own setting.");
+                            }
+                        }
+                        if root.squelch-on: Row {
+                            RowName { text: "Hold s"; }
+                            ComboBox {
+                                width: 90px;
+                                enabled: root.tail-on;
+                                model: root.holds;
+                                current-index <=> root.hold-index;
+                                selected => { root.choose-hold(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                min-width: 50px;
+                                enabled: root.tail-on;
+                                text <=> root.hold-text;
+                                accepted(value) => { root.submit-hold(value); }
+                                changed has-focus => {
+                                    if self.has-focus {
+                                        panel.reveal(self.absolute-position.y, self.height);
+                                    } else {
+                                        root.abandon-hold();
+                                    }
+                                }
                             }
                         }
                         Text {

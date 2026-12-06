@@ -11,6 +11,7 @@ fn active_vfo_is_found_by_id() {
             channel_width: ChannelWidth::WIDE_200_KHZ,
             am_detector: AmDetector::Envelope,
             agc_speed: AgcSpeed::Medium,
+            zero_tail: ZeroTail::DEFAULT,
             tone: Tone::default(),
             de_emphasis: DeEmphasis::Us50,
             squelch: None,

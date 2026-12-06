@@ -128,6 +128,8 @@ struct Shown {
     center_asked: bool,
     width: Option<String>,
     width_asked: bool,
+    hold: Option<String>,
+    hold_asked: bool,
     rate: Option<String>,
     rate_asked: bool,
     sample_rates: Vec<String>,
@@ -160,6 +162,9 @@ impl Shown {
         }
         if std::mem::take(&mut self.width_asked) {
             self.width = None;
+        }
+        if std::mem::take(&mut self.hold_asked) {
+            self.hold = None;
         }
         if std::mem::take(&mut self.rate_asked) {
             self.rate = None;
@@ -242,6 +247,11 @@ impl Link {
             .map(Into::into)
             .collect();
         window.set_modes(ModelRc::new(VecModel::from(modes)));
+        let holds: Vec<SharedString> = ViewModel::hold_names()
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        window.set_holds(ModelRc::new(VecModel::from(holds)));
         link.refresh();
 
         window.on_start_stop({
@@ -306,6 +316,7 @@ impl Link {
             }
         });
         link.connect_channel(window);
+        link.connect_zero_tail(window);
         link.connect_levels(window);
         link.connect_display(window);
         link.connect_frame_rate(window);
@@ -649,6 +660,39 @@ impl Link {
         });
     }
 
+    /// The zero-tail squelch's box and hold time.
+    fn connect_zero_tail(&self, window: &MainWindow) {
+        window.on_tail_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| model.set_tail_on(on))
+        });
+        window.on_choose_hold({
+            let link = self.clone();
+            move |index| {
+                link.shown.borrow_mut().hold_asked = true;
+                link.act(|model| model.choose_hold(index));
+            }
+        });
+        window.on_submit_hold({
+            let link = self.clone();
+            move |text| {
+                let command = link.model.borrow_mut().submit_hold(&text);
+                if let Some(command) = command {
+                    link.shown.borrow_mut().hold_asked = true;
+                    link.send(command);
+                }
+                link.refresh();
+            }
+        });
+        window.on_abandon_hold({
+            let link = self.clone();
+            move || {
+                link.shown.borrow_mut().hold = None;
+                link.refresh();
+            }
+        });
+    }
+
     /// Gain, volume, squelch and the switches.
     fn connect_levels(&self, window: &MainWindow) {
         window.on_gain_moved({
@@ -863,6 +907,7 @@ impl Link {
         window.set_level_text(model.level_text().into());
 
         let width = model.width_text();
+        let hold = model.hold_text();
         let rate = model.frame_rate_text();
         if shown.rate.as_ref() != Some(&rate) {
             window.set_rate_text(rate.as_str().into());
@@ -871,6 +916,11 @@ impl Link {
         if shown.width.as_ref() != Some(&width) {
             window.set_width_text(width.as_str().into());
             shown.width = Some(width);
+        }
+        if shown.hold.as_ref() != Some(&hold) {
+            window.set_hold_text(hold.as_str().into());
+            window.set_hold_index(model.hold_index());
+            shown.hold = Some(hold);
         }
         if shown.awaiting == 0 {
             window.set_mode_index(model.mode_index());
@@ -887,6 +937,8 @@ impl Link {
             window.set_muted(model.muted());
             window.set_tone_on(model.tone_on());
             window.set_tone_db(model.tone_db());
+            window.set_tail_on(model.tail_on());
+            window.set_hold_index(model.hold_index());
             window.set_squelch_on(model.squelch_on());
             window.set_squelch_db(model.squelch_db());
         }

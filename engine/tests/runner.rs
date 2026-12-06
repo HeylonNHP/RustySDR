@@ -9,7 +9,7 @@ use engine::runner::{ListenSettings, Session, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
     AgcSpeed, AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate,
-    Tone,
+    Tone, ZeroTail,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Consumer as _;
@@ -30,6 +30,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
         agc_speed: AgcSpeed::default(),
+        zero_tail: ZeroTail::DEFAULT,
         squelch: None,
         dc_block: true,
         gain: None,

@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::controller::{AudioSink, Backend, Defaults, Sound, Tones, Widths, spawn};
+use engine::controller::{AudioSink, Backend, Defaults, Sound, Tones, Widths, ZeroTails, spawn};
 use engine::device::{
     DeviceError, OpenRadio, Radio, SampleSink, SampleStream, StopHandle, synthetic,
 };
@@ -14,7 +14,7 @@ use engine::spectrum::Window;
 use messages::{
     AgcSpeed, AmDetector, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId,
     DeviceInfo, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, Tone,
-    TunerBandwidth, VfoId, Volume,
+    TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -32,6 +32,7 @@ fn listen() -> ListenSettings {
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
         agc_speed: AgcSpeed::default(),
+        zero_tail: ZeroTail::DEFAULT,
         squelch: None,
         dc_block: false,
         gain: None,
@@ -307,6 +308,7 @@ impl Harness {
                 manual_gain: None,
                 widths: Widths::default(),
                 tones: Tones::default(),
+                zero_tails: ZeroTails::default(),
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
@@ -1160,4 +1162,35 @@ fn the_sidebands_share_a_width_and_keep_the_gain_speed() {
     assert_eq!(set.agc_speed, AgcSpeed::Slow);
     let lsb = settings(mode(DemodMode::SsbLower));
     assert_eq!((lsb.channel_width, lsb.agc_speed), (width, AgcSpeed::Slow));
+}
+
+#[test]
+fn each_mode_keeps_its_own_zero_tail() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let tail = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        state.vfos[0].settings.zero_tail
+    };
+    let mode = |mode| Command::SetMode { vfo, mode };
+    let set = ZeroTail::new(true, 400).expect("tail");
+
+    assert_eq!(tail(mode(DemodMode::FmNarrow)), ZeroTail::DEFAULT);
+    assert_eq!(tail(Command::Start), ZeroTail::DEFAULT);
+    assert_eq!(
+        tail(Command::SetZeroTail {
+            vfo,
+            zero_tail: set
+        }),
+        set
+    );
+    assert_eq!(tail(mode(DemodMode::SsbUpper)), ZeroTail::SSB_DEFAULT);
+    assert_eq!(tail(mode(DemodMode::FmNarrow)), set);
+    assert_eq!(tail(Command::Stop), set);
 }

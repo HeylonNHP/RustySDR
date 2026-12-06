@@ -102,7 +102,7 @@ It waits for Start, and opens as it was left; `--tune MHZ` starts on another sta
   clicking on the spectrum or waterfall.
 - **The side panel** sets the radio (sample rate, tuner filter, an optional delay, gain, DC spike removal), the
   receiver (wide FM, narrow FM, AM, USB or LSB; channel width, tone control, AM detector, SSB
-  levelling, de-emphasis, squelch), the volume, the display and
+  levelling, de-emphasis, squelch with an optional zero tail), the volume, the display and
   verbose logging.
 - A red note under the top bar says when samples are being lost.
 

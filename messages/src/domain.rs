@@ -173,6 +173,40 @@ impl Tone {
     }
 }
 
+/// The zero-tail squelch: whether the audio is played late so that the squelch can cut it where
+/// the signal was lost, and the longest dropout it plays through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct ZeroTail {
+    pub on: bool,
+    hold_ms: u16,
+}
+
+impl ZeroTail {
+    pub const MIN_HOLD_MS: u16 = 50;
+    pub const MAX_HOLD_MS: u16 = 5_000;
+    /// Off, and a quarter of a second when switched on.
+    pub const DEFAULT: Self = Self {
+        on: false,
+        hold_ms: 250,
+    };
+    /// SSB has no carrier, so its pauses between words are dropouts: a longer hold.
+    pub const SSB_DEFAULT: Self = Self {
+        on: false,
+        hold_ms: 1_000,
+    };
+
+    /// Rejects hold times outside 50 ms to 5 s.
+    pub fn new(on: bool, hold_ms: u16) -> Option<Self> {
+        (Self::MIN_HOLD_MS..=Self::MAX_HOLD_MS)
+            .contains(&hold_ms)
+            .then_some(Self { on, hold_ms })
+    }
+
+    pub fn hold_ms(self) -> u16 {
+        self.hold_ms
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DemodMode {
     FmWide,

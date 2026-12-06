@@ -32,6 +32,21 @@ impl Noise {
 /// or with `pilot` off, a mono one; with noise `cnr_db` below the carrier in the channel. `None`
 /// is no noise.
 fn station(left_hz: f64, pilot: bool, cnr_db: Option<f64>, seconds: f64) -> Vec<Complex32> {
+    station_with(left_hz, 0.5, pilot, cnr_db, seconds)
+}
+
+/// A stereo station whose left tone has amplitude `level` of full swing.
+fn station_scaled(level: f64, cnr_db: Option<f64>, seconds: f64) -> Vec<Complex32> {
+    station_with(1_000.0, level, true, cnr_db, seconds)
+}
+
+fn station_with(
+    left_hz: f64,
+    level: f64,
+    pilot: bool,
+    cnr_db: Option<f64>,
+    seconds: f64,
+) -> Vec<Complex32> {
     let rate = f64::from(RATE_HZ);
     let mut noise = Noise(0x2545_f491_4f6c_dd1d);
     let sigma = cnr_db.map_or(0.0, |cnr| {
@@ -43,7 +58,7 @@ fn station(left_hz: f64, pilot: bool, cnr_db: Option<f64>, seconds: f64) -> Vec<
     (0..(seconds * rate) as usize)
         .map(|n| {
             let t = n as f64 / rate;
-            let left = 0.5 * (TAU * left_hz * t).sin();
+            let left = level * (TAU * left_hz * t).sin();
             let w = TAU * 19_000.0 * t;
             let mpx = if pilot {
                 // Right is silent: sum and difference are both half of the left.
@@ -251,4 +266,74 @@ fn a_new_station_after_tuning_starts_in_mono() {
     let mut audio = Vec::new();
     demod.process(&samples[..4_096], &mut audio);
     assert!(demod.stereo_blend().is_some_and(|blend| blend < 0.2));
+}
+
+#[test]
+fn the_programme_loudness_does_not_change_the_blend() {
+    let blend_for = |level: f64| {
+        let samples: Vec<Complex32> = station_scaled(level, Some(19.0), 5.0);
+        let mut demod = demodulator(StereoMode::Auto, 22);
+        run(&mut demod, &samples).2
+    };
+    let (quiet, loud) = (blend_for(0.1), blend_for(0.9));
+    assert!((quiet - loud).abs() < 0.15, "quiet {quiet}, loud {loud}");
+}
+
+#[test]
+fn the_size_of_the_blocks_makes_no_difference() {
+    let samples = station(1_000.0, true, Some(24.0), 3.0);
+    let feed = |size: usize| {
+        let mut demod = demodulator(StereoMode::Auto, 22);
+        let (mut left, mut right) = (Vec::new(), Vec::new());
+        for block in samples.chunks(size) {
+            let before = left.len();
+            demod.process(block, &mut left);
+            if demod.right().is_empty() {
+                right.extend_from_slice(&left[before..]);
+            } else {
+                right.extend_from_slice(demod.right());
+            }
+        }
+        (left, right)
+    };
+    let (a_left, a_right) = feed(1_000);
+    let (b_left, b_right) = feed(16_384);
+    let n = a_left.len().min(b_left.len());
+    assert!(n > 100_000);
+    let worst = |a: &[f32], b: &[f32]| {
+        a[..n]
+            .iter()
+            .zip(&b[..n])
+            .map(|(x, y)| (x - y).abs())
+            .fold(0.0_f32, f32::max)
+    };
+    // The lock and blend target are decided once per block, so the block size moves them a
+    // little (0.003 on a signal of 0.5 here, about -45 dB), never by a step.
+    assert!(worst(&a_left, &b_left) < 0.01, "left");
+    assert!(worst(&a_right, &b_right) < 0.01, "right");
+}
+
+#[test]
+fn moving_the_threshold_makes_no_click() {
+    let samples = station(1_000.0, true, Some(24.0), 8.0);
+    let mut demod = demodulator(StereoMode::Auto, 22);
+    let (first, second) = samples.split_at(samples.len() * 5 / 8);
+    let (left, right, _) = run(&mut demod, first);
+    let steady = |audio: &[f32]| {
+        audio[audio.len() - 24_000..]
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0_f32, f32::max)
+    };
+    let (steady_left, steady_right) = (steady(&left), steady(&right));
+    demod.set_stereo_threshold(StereoThreshold::new(35).expect("threshold"));
+    let (after_left, after_right, _) = run(&mut demod, second);
+    let worst = |audio: &[f32]| {
+        audio
+            .windows(2)
+            .map(|w| (w[1] - w[0]).abs())
+            .fold(0.0_f32, f32::max)
+    };
+    assert!(worst(&after_left) < steady_left * 1.5 + 0.01, "left");
+    assert!(worst(&after_right) < steady_right * 1.5 + 0.01, "right");
 }

@@ -1157,9 +1157,10 @@ SDR++, GNU Radio and SDRangel; no code copied).
 - **Audio path.** The ring and the sound device now carry left and right. Mono modes put the same
   sample in both. See `AUDIO_PLAN.md` section 7.5.
 - **The decoder** (`engine/src/demod/stereo.rs`), fed from the discriminator's multiplex:
-  1. Down to about 128 kHz, with everything above 74 kHz rejected, so the strong noise there does not
+  1. Down to the nearest rate that fits 120 kHz (128 kHz from the usual 512 kHz, 120 kHz from 600 kHz),
+     with everything above the rate minus 54 kHz rejected (74 kHz at 128 kHz), so the strong noise there does not
      fold into the difference band.
-  2. A 232-tap band-pass on the 19 kHz pilot and a second-order loop (20 Hz noise bandwidth,
+  2. A band-pass of about 230 taps (233 at 128 kHz) on the 19 kHz pilot and a second-order loop (20 Hz noise bandwidth,
      damping 0.707) that follows it. The signal is delayed by the band-pass's own delay, so the
      38 kHz carrier is in step with it.
   3. Sum and difference go through the same 15 kHz filter, so they stay in step, to the audio rate.
@@ -1176,6 +1177,9 @@ SDR++, GNU Radio and SDRangel; no code copied).
 - **Click suppressor** (`engine/src/demod/fm.rs`): a multiplex sample beyond 1.7 times the
   75 kHz swing (a station can send about 1.33) is replaced by the last good one, with two more after
   it. Anything within the station's own swing is untouched. Always on in wide FM, in mono too.
+- The lock decision and blend target are made once for each block of audio, not for each sample,
+  so the block size changes the output by a little (about 0.003 on a signal of 0.5, -45 dB, in a
+  test), and never by a step. Doing it for each sample is left until it matters.
 - **A new station starts as mono**: tuning to another channel resets the pilot's lock and the blend.
 - The window shows "stereo", "mono" or "stereo NN%" after the signal level.
 - Saved as `[session] stereo` and `stereo_threshold_db`, once for all, not for each mode.
@@ -1186,7 +1190,7 @@ Choices made without asking:
 - A channel narrower than 140 kHz is decoded as mono, as the difference signal would be cut.
 - The slider runs from 12 to 35 dB. Changing the stereo list rebuilds the demodulator, with a short
   gap; the slider acts at once.
-- The decoder adds about 1 ms to the audio in stereo, which the squelch and zero tail allow for.
+- The decoder adds about 1 ms (116 samples at 128 kHz) to the audio in stereo, which the squelch and zero tail allow for.
 - The first second or so after tuning is mono while the loop locks, and stereo returns over half a
   second more.
 - Only the made-up stations have been tried: nothing on a real radio, and no figures for the

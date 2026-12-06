@@ -469,13 +469,35 @@ pub struct ScannerConfig {
     /// Scan a range (true) or the channel list.
     pub range: bool,
     /// The range's ends, in MHz.
+    #[serde(deserialize_with = "text_or_number")]
     pub from: String,
+    #[serde(deserialize_with = "text_or_number")]
     pub to: String,
     /// The spectrum level a peak must reach, in dB.
     pub threshold_db: f64,
+    #[serde(deserialize_with = "text_or_number")]
     pub settle_ms: String,
+    #[serde(deserialize_with = "text_or_number")]
     pub resume_s: String,
+    #[serde(deserialize_with = "text_or_number")]
     pub hold_s: String,
+}
+
+/// A box's value written by hand as a number, `settle_ms = 20`, is read as the text `"20"`. The
+/// program writes text, and one number in the wrong form would stop the whole config loading.
+fn text_or_number<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<String, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Value {
+        Text(String),
+        Whole(i64),
+        Fraction(f64),
+    }
+    Ok(match Value::deserialize(deserializer)? {
+        Value::Text(text) => text,
+        Value::Whole(number) => number.to_string(),
+        Value::Fraction(number) => number.to_string(),
+    })
 }
 
 impl Default for ScannerConfig {

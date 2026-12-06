@@ -367,3 +367,19 @@ fn a_saved_value_of_the_wrong_type_costs_only_itself() {
         (None, None, None)
     );
 }
+
+#[test]
+fn scanner_boxes_written_as_numbers_by_hand_still_load() {
+    let dir = scratch_dir("scanner_numbers");
+    std::fs::write(
+        dir.join("config.toml"),
+        "[meta]\nversion = 1\n[scanner]\nfrom = 118\nto = 137.5\nsettle_ms = 20\nresume_s = 2.5\nhold_s = \"\"\nthreshold_db = -70\n",
+    )
+    .expect("write");
+    let loaded = config::load_config(&dir).expect("load");
+    assert_eq!(loaded.scanner.from, "118");
+    assert_eq!(loaded.scanner.to, "137.5");
+    assert_eq!(loaded.scanner.settle_ms, "20");
+    assert_eq!(loaded.scanner.resume_s, "2.5");
+    assert!((loaded.scanner.threshold_db + 70.0).abs() < 1e-9);
+}

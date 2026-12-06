@@ -360,3 +360,16 @@ fn every_flac_level_is_lossless_and_higher_levels_make_smaller_files() {
         "the best level is smaller than the fastest: {sizes:?}"
     );
 }
+
+#[test]
+fn a_file_name_already_taken_gets_a_number() {
+    let dir = std::env::temp_dir().join("rustysdr-new-path-test");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("folder");
+    let first = new_path(&dir, 102_300_000, RecordingFormat::Flac);
+    std::fs::write(&first, b"x").expect("taken");
+    let second = new_path(&dir, 102_300_000, RecordingFormat::Flac);
+    assert_ne!(first, second);
+    assert!(!second.exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

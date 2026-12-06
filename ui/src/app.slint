@@ -1118,9 +1118,9 @@ export component MainWindow inherits Window {
 export component ScannerWindow inherits Window {
     title: "RustySDR scanner";
     preferred-width: 520px;
-    preferred-height: 640px;
+    preferred-height: 720px;
     min-width: 420px;
-    min-height: 480px;
+    min-height: 560px;
 
     in-out property <bool> range-mode: true;
     in-out property <string> from-text;
@@ -1270,19 +1270,23 @@ export component ScannerWindow inherits Window {
             font-size: 11px;
         }
         Row {
-            RowName { text: "Settle ms"; }
+            RowName { text: "Settle (ms)"; min-width: 110px; }
             LineEdit {
                 enabled: !root.scanning;
                 text <=> root.settle-text;
                 edited => { root.edit(); }
             }
-            RowName { text: "Resume s"; min-width: 70px; }
+        }
+        Row {
+            RowName { text: "Resume (s)"; min-width: 110px; }
             LineEdit {
                 enabled: !root.scanning;
                 text <=> root.resume-text;
                 edited => { root.edit(); }
             }
-            RowName { text: "Max hold s"; min-width: 80px; }
+        }
+        Row {
+            RowName { text: "Max hold (s)"; min-width: 110px; }
             LineEdit {
                 enabled: !root.scanning;
                 placeholder-text: "none";

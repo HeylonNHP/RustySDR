@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..84 {
+    for _ in 0..92 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -229,7 +229,7 @@ fn the_panel_hides_resizes_and_swaps_sides(
     button_at(480);
     window.set_panel_scroll(-200.0);
     slint::platform::update_timers_and_animations();
-    button_at(1_400);
+    button_at(1_800);
     assert_eq!(window.get_panel_scroll(), 0.0);
     button_at(700);
 
@@ -544,6 +544,13 @@ const EVERY_CONTROL: &[&str] = &[
     "radio",
     "range",
     "receiver",
+    "record",
+    "recording",
+    "recording folder",
+    "recording format",
+    "recording rate",
+    "recording skip",
+    "recording stereo",
     "rtl agc",
     "sample rate",
     "side",
@@ -605,6 +612,23 @@ fn watch_stereo(window: &MainWindow, used: &Rc<Used>) {
     window.on_click_suppressor_toggled(move |_| note());
     let note = used.note("stereo threshold");
     window.on_stereo_threshold_moved(move |_| note());
+}
+
+/// The recording section's controls. Its button works while receiving, so it is made to.
+fn watch_recording(window: &MainWindow, used: &Rc<Used>) {
+    window.set_recording_can_toggle(true);
+    let note = used.note("record");
+    window.on_record_clicked(note);
+    let note = used.note("recording folder");
+    window.on_submit_recording_folder(move |_| note());
+    let note = used.note("recording format");
+    window.on_choose_recording_format(move |_| note());
+    let note = used.note("recording rate");
+    window.on_choose_recording_rate(move |_| note());
+    let note = used.note("recording stereo");
+    window.on_recording_stereo_toggled(move |_| note());
+    let note = used.note("recording skip");
+    window.on_recording_skip_toggled(move |_| note());
 }
 
 /// The audio cuts' two boxes.
@@ -680,6 +704,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
     watch_zero_tail(window, used);
     watch_cuts(window, used);
     watch_stereo(window, used);
+    watch_recording(window, used);
     window.set_mode_index(0);
     window.set_de_emphasis_index(0);
     window.set_width_index(0);
@@ -769,6 +794,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
         ("radio", "radio"),
         ("receiver", "receiver"),
         ("audio", "audio"),
+        ("recording", "recording"),
         ("display", "display"),
         ("diagnostics", "diagnostics"),
         ("side", "side"),
@@ -790,6 +816,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
             window.set_radio_open(true);
             window.set_receiver_open(true);
             window.set_audio_open(true);
+            window.set_recording_open(true);
             window.set_display_open(true);
             window.set_diagnostics_open(true);
         }

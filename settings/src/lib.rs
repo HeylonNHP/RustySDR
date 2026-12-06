@@ -474,6 +474,28 @@ pub struct RecordingConfig {
     /// Sequence width (digits).
     #[serde(default = "recording_seq_width_default")]
     pub seq_width: u32,
+    /// The file format: "flac" or "wav".
+    #[serde(default = "recording_format_default")]
+    pub format: String,
+    /// The recording's sample rate in hertz: 8000, 16000, 22050, 44100 or 48000.
+    #[serde(default = "recording_rate_default")]
+    pub sample_rate: u32,
+    /// Two channels; otherwise one, the two mixed.
+    #[serde(default = "recording_stereo_default")]
+    pub stereo: bool,
+    /// Pause while the squelch is shut.
+    #[serde(default)]
+    pub skip_silence: bool,
+}
+
+fn recording_format_default() -> String {
+    "flac".into()
+}
+fn recording_rate_default() -> u32 {
+    48_000
+}
+fn recording_stereo_default() -> bool {
+    true
 }
 
 fn recording_folder_default() -> String {
@@ -496,6 +518,10 @@ impl Default for RecordingConfig {
             template: recording_template_default(),
             min_duration: recording_min_duration_default(),
             seq_width: recording_seq_width_default(),
+            format: recording_format_default(),
+            sample_rate: recording_rate_default(),
+            stereo: recording_stereo_default(),
+            skip_silence: false,
         }
     }
 }

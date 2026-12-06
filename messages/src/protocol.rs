@@ -1,11 +1,12 @@
 //! What crosses between the user interface and the engine.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
-    TunerBandwidth, VfoId, Volume, ZeroTail,
+    DeviceId, FrameRate, Frequency, Gain, RecordingPhase, RecordingSettings, SampleRate, Squelch,
+    StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -61,6 +62,34 @@ pub struct VfoState {
     pub settings: VfoSettings,
 }
 
+/// Where recordings go and how they are made.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordingSetup {
+    pub settings: RecordingSettings,
+    pub folder: PathBuf,
+    /// A recording is being made.
+    pub active: bool,
+}
+
+/// How a recording is going, sent several times a second while there is one.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecordingReport {
+    pub phase: RecordingPhase,
+    /// The length of the audio in the file.
+    pub seconds: f64,
+    /// The file's size so far.
+    pub bytes: u64,
+    /// Audio lost because the recorder could not keep up.
+    pub dropped_frames: u64,
+    /// Samples too loud for 16 bits.
+    pub clipped: u64,
+    pub path: PathBuf,
+    /// This is the last report: the file is closed.
+    pub ended: bool,
+    /// Why it ended, in plain words, if it went wrong.
+    pub error: Option<String>,
+}
+
 /// The engine's current state, as the user interface sees it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct StateSnapshot {
@@ -71,6 +100,7 @@ pub struct StateSnapshot {
     pub vfos: Vec<VfoState>,
     pub active_vfo: VfoId,
     pub frame_rate: FrameRate,
+    pub recording: RecordingSetup,
 }
 
 impl StateSnapshot {
@@ -181,6 +211,15 @@ pub enum Command {
         muted: bool,
     },
     SetFrameRate(FrameRate),
+    /// How recordings are made. Changing "skip silence" applies to a recording in progress; the
+    /// rest, to the next one.
+    SetRecording(RecordingSettings),
+    /// The folder recordings go in. It is made if it does not exist.
+    SetRecordingFolder(PathBuf),
+    /// Record the audio to a new file. Only while receiving.
+    StartRecording,
+    /// Close the file.
+    StopRecording,
     /// Stop everything: the program is closing.
     Quit,
 }
@@ -238,6 +277,8 @@ pub enum Event {
     Losing(bool),
     /// Sent several times a second while receiving.
     Counts(Counts),
+    /// How the recording is going. The last one of each recording has `ended` set.
+    Recording(RecordingReport),
     /// A problem to show the user, in plain words.
     Error(String),
 }

@@ -684,6 +684,18 @@ impl Session {
         self.radio.filter_widths()
     }
 
+    /// Start copying the audio to a recording, or with `None` stop.
+    pub fn set_tap(&mut self, tap: Option<crate::recorder::Tap>) {
+        if let Some(worker) = &mut self.worker {
+            worker.set_tap(tap);
+        }
+    }
+
+    /// The rate of the audio the receiver makes, which is what a recording starts from.
+    pub fn output_rate_hz(&self) -> u32 {
+        self.settings.output_rate_hz
+    }
+
     pub fn set_dc_block(&mut self, on: bool) {
         self.settings.dc_block = on;
         self.front.set_dc_block(on);

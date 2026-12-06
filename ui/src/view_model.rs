@@ -2,12 +2,13 @@
 //! without a window.
 
 use messages::{
-    CarrierLock, Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, StateSnapshot,
-    TunerBandwidth, ZeroTail,
+    CarrierLock, Command, DemodMode, DeviceId, DeviceInfo, Event, Frequency, Gain, RecordingReport,
+    RecordingSettings, StateSnapshot, TunerBandwidth, ZeroTail,
 };
 
 mod controls;
 mod radio;
+mod recording;
 
 /// The step sizes offered, in hertz (answer BG).
 pub(crate) const STEPS_HZ: [i64; 11] = [
@@ -53,6 +54,10 @@ pub(crate) struct ViewModel {
     /// A zero-tail setting sent and not yet answered, so that a second change builds on it.
     /// The state is left as the engine reported it: what is saved is told from its changes.
     pending_tail: Option<ZeroTail>,
+    /// The same for the recording settings.
+    pending_recording: Option<RecordingSettings>,
+    /// How the last or present recording is going.
+    report: Option<RecordingReport>,
     /// Scrolling not yet amounting to a notch, and over which box.
     scrolled: Option<(Target, f32)>,
 }
@@ -70,8 +75,13 @@ impl ViewModel {
                     self.losing = false;
                 }
                 self.frame_rate = Some(state.frame_rate.per_second());
+                // A new recording begins with a clean report.
+                if state.recording.active && self.report.as_ref().is_some_and(|r| r.ended) {
+                    self.report = None;
+                }
                 self.state = Some(state);
                 self.pending_tail = None;
+                self.pending_recording = None;
             },
             Event::GainSteps(steps) => self.gain_steps = steps,
             Event::Level {
@@ -84,6 +94,7 @@ impl ViewModel {
                 self.carrier = carrier;
                 self.stereo = stereo;
             },
+            Event::Recording(report) => self.report = Some(report),
             Event::Error(message) => self.error = Some(message),
             Event::TunerFilters(filters) => self.filters = filters,
             Event::Losing(losing) => self.losing = losing,

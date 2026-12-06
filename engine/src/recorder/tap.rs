@@ -59,7 +59,8 @@ impl Tap {
             lead_in_full: false,
             tail_left: 0,
             keeping: true,
-            frames: Vec::new(),
+            // Room for a block of either worker size; it grows only if one is ever larger.
+            frames: Vec::with_capacity(32_768),
         }
     }
 

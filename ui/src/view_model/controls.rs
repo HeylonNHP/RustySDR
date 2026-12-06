@@ -553,7 +553,7 @@ impl ViewModel {
 }
 
 /// Where `value` is in `list`, or -1.
-fn index_of<T: PartialEq>(list: &[T], value: Option<T>) -> i32 {
+pub(super) fn index_of<T: PartialEq>(list: &[T], value: Option<T>) -> i32 {
     value
         .and_then(|value| list.iter().position(|item| *item == value))
         .and_then(|index| i32::try_from(index).ok())

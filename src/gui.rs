@@ -1,6 +1,6 @@
 //! The window: connects the interface to the engine's controller and the real hardware.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -13,14 +13,14 @@ use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FrameRate, Frequency, Gain, SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth, Volume,
-    ZeroTail,
+    FrameRate, Frequency, Gain, RecordingRate, RecordingSettings, SampleRate, Squelch,
+    StereoThreshold, Tone, TunerBandwidth, Volume, ZeroTail,
 };
 use settings::{Config, SessionConfig};
 
 use crate::listen::{
     agc_speed_from_config, am_detector_from_config, de_emphasis_from_config, frequency_from_mhz,
-    mode_from_config, spectrum_options, stereo_from_config,
+    mode_from_config, recording_format_from_config, spectrum_options, stereo_from_config,
 };
 use crate::logging::Toggle;
 use crate::measure::{Opened, Receiver};
@@ -151,6 +151,49 @@ fn restored<S: std::fmt::Debug + Clone, T>(
     converted
 }
 
+/// The recorder as it was left, and the folder it records into. A relative folder is inside the
+/// config folder.
+fn recording_defaults(config: &Config, dir: &Path) -> (RecordingSettings, PathBuf) {
+    let recording = &config.recording;
+    let recording_settings = RecordingSettings {
+        format: restored(
+            "recording format",
+            Some(recording.format.as_str()),
+            recording_format_from_config,
+        )
+        .unwrap_or_default(),
+        rate: restored(
+            "recording sample rate",
+            Some(recording.sample_rate),
+            RecordingRate::from_hz,
+        )
+        .unwrap_or_default(),
+        stereo: recording.stereo,
+        skip_silence: recording.skip_silence,
+    };
+    (recording_settings, dir.join(&recording.folder))
+}
+
+/// Each mode's channel width as it was left.
+fn widths(session: &SessionConfig) -> Widths {
+    let mut widths = Widths::default();
+    for (mode, key, saved) in [
+        (DemodMode::FmWide, "wide_width_hz", session.wide_width_hz),
+        (
+            DemodMode::FmNarrow,
+            "narrow_width_hz",
+            session.narrow_width_hz,
+        ),
+        (DemodMode::Am, "am_width_hz", session.am_width_hz),
+        (DemodMode::SsbUpper, "ssb_width_hz", session.ssb_width_hz),
+    ] {
+        if let Some(width) = restored(key, saved, ChannelWidth::from_hz) {
+            widths.remember(mode, width);
+        }
+    }
+    widths
+}
+
 /// Each mode's audio cuts as they were left.
 fn cuts(session: &SessionConfig) -> Cuts {
     let mut cuts = Cuts::default();
@@ -200,7 +243,12 @@ fn zero_tails(session: &SessionConfig) -> ZeroTails {
 }
 
 /// What the receiver starts with: as it was left, and otherwise from the config.
-fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<Defaults> {
+fn defaults(
+    config: &Config,
+    dir: &Path,
+    tune: Option<f64>,
+    frames: FrameQueue,
+) -> Result<Defaults> {
     let session = &config.session;
     let saved_frequency = restored("frequency_hz", session.frequency_hz, Frequency::from_hz);
     let frequency = match tune {
@@ -213,21 +261,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
     let mode = restored("mode", session.mode.as_deref(), mode_from_config)
         .or_else(|| mode_from_config(&config.demod.default_mode))
         .unwrap_or(DemodMode::FmWide);
-    let mut widths = Widths::default();
-    for (mode, key, saved) in [
-        (DemodMode::FmWide, "wide_width_hz", session.wide_width_hz),
-        (
-            DemodMode::FmNarrow,
-            "narrow_width_hz",
-            session.narrow_width_hz,
-        ),
-        (DemodMode::Am, "am_width_hz", session.am_width_hz),
-        (DemodMode::SsbUpper, "ssb_width_hz", session.ssb_width_hz),
-    ] {
-        if let Some(width) = restored(key, saved, ChannelWidth::from_hz) {
-            widths.remember(mode, width);
-        }
-    }
+    let widths = widths(session);
     let width = widths.of(mode);
     let agc_speed =
         restored("ssb_agc", session.ssb_agc.as_deref(), agc_speed_from_config).unwrap_or_default();
@@ -318,7 +352,10 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
     )
     .or_else(|| de_emphasis_from_config(&config.demod.de_emphasis))
     .unwrap_or(DeEmphasis::Off);
+    let (recording_settings, recording_folder) = recording_defaults(config, dir);
     Ok(Defaults {
+        recording: recording_settings,
+        recording_folder,
         frames: Some(frames),
         listen: ListenSettings {
             frequency,
@@ -386,7 +423,7 @@ pub(crate) fn run(
 ) -> Result<()> {
     let queue = FrameQueue::new();
     let frames = queue.frames();
-    let defaults = defaults(config, tune, queue)?;
+    let defaults = defaults(config, dir, tune, queue)?;
     let display = ui::DisplayOptions {
         averaging: config.spectrum.spectrum_averaging,
         history_rows: config.spectrum.waterfall_history,

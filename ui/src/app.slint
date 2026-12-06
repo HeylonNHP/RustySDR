@@ -84,8 +84,28 @@ export component MainWindow inherits Window {
     in-out property <bool> radio-open: true;
     in-out property <bool> receiver-open: true;
     in-out property <bool> audio-open: true;
+    in-out property <bool> recording-open: true;
     in-out property <bool> display-open: true;
     in-out property <bool> diagnostics-open: true;
+
+    // Recording the audio to a file.
+    in-out property <string> recording-folder;
+    in-out property <[string]> recording-rates;
+    in-out property <int> recording-format-index;
+    in-out property <int> recording-rate-index;
+    in-out property <bool> recording-stereo;
+    in-out property <bool> recording-skip;
+    in property <bool> recording-active;
+    in property <bool> recording-can-toggle;
+    in property <string> recording-button-text;
+    in property <string> recording-text;
+    callback submit-recording-folder(string);
+    callback abandon-recording-folder();
+    callback choose-recording-format(int);
+    callback choose-recording-rate(int);
+    callback recording-stereo-toggled(bool);
+    callback recording-skip-toggled(bool);
+    callback record-clicked();
 
     // Detailed logging, for catching a fault without restarting.
     in-out property <bool> verbose;
@@ -738,6 +758,86 @@ export component MainWindow inherits Window {
                             checked <=> root.muted;
                             toggled => { root.muted-toggled(self.checked); }
                             changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+                    }
+
+                    Button {
+                        text: (root.recording-open ? "▾ " : "▸ ") + "Recording";
+                        clicked => {
+                            root.recording-open = !root.recording-open;
+                            root.layout-changed("recording");
+                        }
+                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                    }
+                    if root.recording-open: VerticalLayout {
+                        spacing: 6px;
+                        Row {
+                            RowName { text: "Folder"; }
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                min-width: 50px;
+                                enabled: !root.recording-active;
+                                text <=> root.recording-folder;
+                                accepted(value) => { root.submit-recording-folder(value); }
+                                changed has-focus => {
+                                    if self.has-focus {
+                                        panel.reveal(self.absolute-position.y, self.height);
+                                    } else {
+                                        root.abandon-recording-folder();
+                                    }
+                                }
+                            }
+                        }
+                        Row {
+                            RowName { text: "Format"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                enabled: !root.recording-active;
+                                model: ["FLAC", "WAV"];
+                                current-index <=> root.recording-format-index;
+                                selected => { root.choose-recording-format(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        Row {
+                            RowName { text: "Sample rate"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                enabled: !root.recording-active;
+                                model: root.recording-rates;
+                                current-index <=> root.recording-rate-index;
+                                selected => { root.choose-recording-rate(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        CheckBox {
+                            text: "Stereo";
+                            enabled: !root.recording-active;
+                            checked <=> root.recording-stereo;
+                            toggled => { root.recording-stereo-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            Tooltip {
+                                text: @markdown("Two channels. Off records one channel, the left and right mixed.");
+                            }
+                        }
+                        CheckBox {
+                            text: "Skip silence";
+                            checked <=> root.recording-skip;
+                            toggled => { root.recording-skip-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            Tooltip {
+                                text: @markdown("Pauses the recording while the squelch is shut and carries on in the same file when it opens. It needs the squelch switched on.");
+                            }
+                        }
+                        Button {
+                            text: root.recording-button-text;
+                            enabled: root.recording-can-toggle;
+                            clicked => { root.record-clicked(); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        Text {
+                            text: root.recording-text;
+                            wrap: word-wrap;
                         }
                     }
 

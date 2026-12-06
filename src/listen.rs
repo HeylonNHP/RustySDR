@@ -17,7 +17,8 @@ use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
 use engine::spectrum::Window;
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency,
-    Gain, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, Volume, ZeroTail,
+    Gain, RecordingFormat, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, Volume,
+    ZeroTail,
 };
 use settings::Config;
 
@@ -177,6 +178,20 @@ pub(crate) fn stereo_from_config(name: &str) -> Option<StereoMode> {
     [StereoMode::Mono, StereoMode::Stereo, StereoMode::Auto]
         .into_iter()
         .find(|&stereo| stereo_name(stereo) == name)
+}
+
+/// The config's name for a recording format.
+pub(crate) fn recording_format_name(format: RecordingFormat) -> &'static str {
+    match format {
+        RecordingFormat::Flac => "flac",
+        RecordingFormat::Wav => "wav",
+    }
+}
+
+pub(crate) fn recording_format_from_config(name: &str) -> Option<RecordingFormat> {
+    [RecordingFormat::Flac, RecordingFormat::Wav]
+        .into_iter()
+        .find(|&format| recording_format_name(format) == name)
 }
 
 /// The config's name for SSB's gain speed.

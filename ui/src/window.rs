@@ -130,6 +130,9 @@ struct Shown {
     width_asked: bool,
     hold: Option<String>,
     hold_asked: bool,
+    recording_folder: Option<String>,
+    recording_folder_asked: bool,
+    recording_rates: Vec<String>,
     margin: Option<String>,
     margin_asked: bool,
     rate: Option<String>,
@@ -145,6 +148,32 @@ struct Shown {
 }
 
 impl Shown {
+    /// The recording section, which is written only when it has changed.
+    fn show_recording(&mut self, window: &MainWindow, model: &ViewModel) {
+        let folder = model.recording_folder();
+        if self.recording_folder.as_ref() != Some(&folder) {
+            window.set_recording_folder(folder.as_str().into());
+            self.recording_folder = Some(folder);
+        }
+        let rates = ViewModel::recording_rate_names();
+        if self.recording_rates != rates {
+            window.set_recording_rates(
+                rates
+                    .iter()
+                    .map(SharedString::from)
+                    .collect::<Vec<_>>()
+                    .as_slice()
+                    .into(),
+            );
+            self.recording_rates = rates;
+            window.set_recording_rate_index(model.recording_rate_index());
+        }
+        window.set_recording_active(model.recording_active());
+        window.set_recording_can_toggle(model.recording_can_toggle());
+        window.set_recording_button_text(model.recording_button_text().into());
+        window.set_recording_text(model.recording_text().into());
+    }
+
     /// Something was asked for from a box: rewrite it when the answer comes, even if the
     /// frequency turns out unchanged.
     fn ask(&mut self, target: Target) {
@@ -167,6 +196,9 @@ impl Shown {
         }
         if std::mem::take(&mut self.hold_asked) {
             self.hold = None;
+        }
+        if std::mem::take(&mut self.recording_folder_asked) {
+            self.recording_folder = None;
         }
         if std::mem::take(&mut self.margin_asked) {
             self.margin = None;
@@ -327,6 +359,7 @@ impl Link {
         });
         link.connect_channel(window);
         link.connect_zero_tail(window);
+        link.connect_recording(window);
         link.connect_levels(window);
         link.connect_display(window);
         link.connect_frame_rate(window);
@@ -361,10 +394,11 @@ impl Link {
         window.set_panel_right(layout.panel_on_right);
         window.set_panel_width(layout.panel_width.clamp(260, 520) as f32);
         let open = |name: &str| !layout.folded_sections.iter().any(|folded| folded == name);
-        let [radio, receiver, audio, display, diagnostics] = SECTIONS;
+        let [radio, receiver, audio, recording, display, diagnostics] = SECTIONS;
         window.set_radio_open(open(radio));
         window.set_receiver_open(open(receiver));
         window.set_audio_open(open(audio));
+        window.set_recording_open(open(recording));
         window.set_display_open(open(display));
         window.set_diagnostics_open(open(diagnostics));
 
@@ -421,6 +455,7 @@ impl Link {
                     window.get_radio_open(),
                     window.get_receiver_open(),
                     window.get_audio_open(),
+                    window.get_recording_open(),
                     window.get_display_open(),
                     window.get_diagnostics_open(),
                 ];
@@ -670,6 +705,48 @@ impl Link {
         });
     }
 
+    /// The recording section's controls.
+    fn connect_recording(&self, window: &MainWindow) {
+        window.on_choose_recording_format({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_recording_format(index))
+        });
+        window.on_choose_recording_rate({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_recording_rate(index))
+        });
+        window.on_recording_stereo_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| Some(model.set_recording_stereo(on)))
+        });
+        window.on_recording_skip_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| Some(model.set_recording_skip_silence(on)))
+        });
+        window.on_record_clicked({
+            let link = self.clone();
+            move || link.act(ViewModel::toggle_recording)
+        });
+        window.on_submit_recording_folder({
+            let link = self.clone();
+            move |text| {
+                let command = link.model.borrow_mut().submit_recording_folder(&text);
+                if let Some(command) = command {
+                    link.shown.borrow_mut().recording_folder_asked = true;
+                    link.send(command);
+                }
+                link.refresh();
+            }
+        });
+        window.on_abandon_recording_folder({
+            let link = self.clone();
+            move || {
+                link.shown.borrow_mut().recording_folder = None;
+                link.refresh();
+            }
+        });
+    }
+
     /// The zero-tail squelch's box and hold time.
     fn connect_zero_tail(&self, window: &MainWindow) {
         window.on_tail_toggled({
@@ -848,8 +925,18 @@ impl Link {
     }
 
     fn send(&self, command: Command) {
-        if let Command::SetFrameRate(rate) = command {
-            self.save(Saved::FrameRate(rate));
+        match &command {
+            Command::SetFrameRate(rate) => self.save(Saved::FrameRate(*rate)),
+            Command::SetRecording(settings) => {
+                self.save(Saved::RecordingFormat(settings.format));
+                self.save(Saved::RecordingRate(settings.rate));
+                self.save(Saved::RecordingStereo(settings.stereo));
+                self.save(Saved::RecordingSkipSilence(settings.skip_silence));
+            },
+            Command::SetRecordingFolder(folder) => {
+                self.save(Saved::RecordingFolder(folder.clone()));
+            },
+            _ => {},
         }
         self.shown.borrow_mut().awaiting += 1;
         if self.commands.send(command).is_err() {
@@ -958,6 +1045,13 @@ impl Link {
         }
         if new_widths || shown.awaiting == 0 {
             window.set_width_index(model.width_index());
+        }
+        shown.show_recording(&window, &model);
+        if shown.awaiting == 0 {
+            window.set_recording_format_index(model.recording_format_index());
+            window.set_recording_rate_index(model.recording_rate_index());
+            window.set_recording_stereo(model.recording_stereo());
+            window.set_recording_skip(model.recording_skip_silence());
         }
         window.set_gain_known(model.gain_known());
         window.set_gain_text(model.gain_text().into());

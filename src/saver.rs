@@ -15,7 +15,10 @@ use settings::store::{Setting, save_settings};
 use settings::{SavedCut, SavedTail, SavedTone};
 use ui::Saved;
 
-use crate::listen::{agc_speed_name, am_detector_name, de_emphasis_name, mode_name, stereo_name};
+use crate::listen::{
+    agc_speed_name, am_detector_name, de_emphasis_name, mode_name, recording_format_name,
+    stereo_name,
+};
 
 /// How long without a change before writing.
 const QUIET: Duration = Duration::from_millis(500);
@@ -145,6 +148,15 @@ fn setting(saved: Saved) -> Setting {
         Saved::PanelShown(on) => Setting::PanelShown(on),
         Saved::PanelOnRight(on) => Setting::PanelOnRight(on),
         Saved::PanelWidth(width) => Setting::PanelWidth(width),
+        Saved::RecordingFolder(folder) => {
+            Setting::RecordingFolder(folder.to_string_lossy().into_owned())
+        },
+        Saved::RecordingFormat(format) => {
+            Setting::RecordingFormat(recording_format_name(format).to_owned())
+        },
+        Saved::RecordingRate(rate) => Setting::RecordingRate(rate.hz()),
+        Saved::RecordingStereo(on) => Setting::RecordingStereo(on),
+        Saved::RecordingSkipSilence(on) => Setting::RecordingSkipSilence(on),
         Saved::FoldedSections(names) => {
             Setting::FoldedSections(names.into_iter().map(str::to_owned).collect())
         },

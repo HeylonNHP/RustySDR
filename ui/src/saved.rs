@@ -2,10 +2,22 @@
 //!
 //! The window only says which setting changed; the binary writes it to the config.
 
-use messages::{CaptureDelay, DeviceSettings, FrameRate, SampleRate, TunerBandwidth, VfoSettings};
+use std::path::PathBuf;
+
+use messages::{
+    CaptureDelay, DeviceSettings, FrameRate, RecordingFormat, RecordingRate, SampleRate,
+    TunerBandwidth, VfoSettings,
+};
 
 /// The panel's sections, by the names they are saved under.
-pub(crate) const SECTIONS: [&str; 5] = ["radio", "receiver", "audio", "display", "diagnostics"];
+pub(crate) const SECTIONS: [&str; 6] = [
+    "radio",
+    "receiver",
+    "audio",
+    "recording",
+    "display",
+    "diagnostics",
+];
 
 /// One setting that changed.
 #[derive(Debug, Clone, PartialEq)]
@@ -28,6 +40,11 @@ pub enum Saved {
     PanelShown(bool),
     PanelOnRight(bool),
     PanelWidth(u32),
+    RecordingFolder(PathBuf),
+    RecordingFormat(RecordingFormat),
+    RecordingRate(RecordingRate),
+    RecordingStereo(bool),
+    RecordingSkipSilence(bool),
     /// The names of the sections folded shut.
     FoldedSections(Vec<&'static str>),
     /// How the receiver is set, all together.

@@ -38,6 +38,12 @@ pub enum Setting {
     PanelWidth(u32),
     /// The names of the panel's sections that are folded shut.
     FoldedSections(Vec<String>),
+    /// Where recordings go, as the user typed it.
+    RecordingFolder(String),
+    RecordingFormat(String),
+    RecordingRate(u32),
+    RecordingStereo(bool),
+    RecordingSkipSilence(bool),
     /// How the receiver was left. Values that are `None` stay as they are in the file.
     Session(Box<SessionConfig>),
 }
@@ -113,6 +119,17 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
         Setting::FoldedSections(names) => {
             let names: Array = names.iter().map(String::as_str).collect();
             set(document, "ui", "folded_sections", names.into())
+        },
+        Setting::RecordingFolder(folder) => {
+            set(document, "recording", "folder", folder.as_str().into())
+        },
+        Setting::RecordingFormat(format) => {
+            set(document, "recording", "format", format.as_str().into())
+        },
+        Setting::RecordingRate(hz) => set(document, "recording", "sample_rate", whole(*hz)),
+        Setting::RecordingStereo(on) => set(document, "recording", "stereo", (*on).into()),
+        Setting::RecordingSkipSilence(on) => {
+            set(document, "recording", "skip_silence", (*on).into())
         },
         Setting::Session(session) => save_session(document, session),
     }

@@ -13,6 +13,6 @@ pub use domain::{
     VfoId, Volume, ZeroTail,
 };
 pub use protocol::{
-    Command, Counts, DeviceInfo, DeviceSettings, Event, SpectrumFrame, StateSnapshot, VfoSettings,
-    VfoState,
+    Command, Counts, DeviceInfo, DeviceSettings, Event, RecordingReport, RecordingSetup,
+    SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
 };

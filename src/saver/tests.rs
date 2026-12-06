@@ -136,3 +136,27 @@ fn it_ends_when_asked_even_with_changes_queued_and_the_window_still_there() {
     );
     drop(send);
 }
+
+#[test]
+fn recording_settings_are_written_as_the_config_names_them() {
+    use messages::{RecordingFormat, RecordingRate};
+    let settings = [
+        setting(Saved::RecordingFolder("/srv/radio".into())),
+        setting(Saved::RecordingFormat(RecordingFormat::Wav)),
+        setting(Saved::RecordingRate(
+            RecordingRate::from_hz(22_050).expect("rate"),
+        )),
+        setting(Saved::RecordingStereo(false)),
+        setting(Saved::RecordingSkipSilence(true)),
+    ];
+    assert_eq!(
+        settings,
+        [
+            Setting::RecordingFolder("/srv/radio".into()),
+            Setting::RecordingFormat("wav".into()),
+            Setting::RecordingRate(22_050),
+            Setting::RecordingStereo(false),
+            Setting::RecordingSkipSilence(true),
+        ]
+    );
+}

@@ -284,6 +284,9 @@ impl AudioSink for FakeSink {
 }
 
 struct Harness {
+    reports: std::cell::RefCell<Vec<messages::RecordingReport>>,
+    /// How many of `reports` the tests have gone through.
+    reports_read: std::cell::Cell<usize>,
     commands: flume::Sender<Command>,
     events: flume::Receiver<Event>,
     thread: std::thread::JoinHandle<()>,
@@ -320,12 +323,16 @@ impl Harness {
                 muted: false,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
                 frame_rate: FrameRate::new(30).expect("fps"),
+                recording: messages::RecordingSettings::default(),
+                recording_folder: std::env::temp_dir().join("rustysdr-controller-test"),
             },
             command_rx,
             event_tx,
         )
         .expect("controller");
         Self {
+            reports: std::cell::RefCell::default(),
+            reports_read: std::cell::Cell::new(0),
             commands,
             events,
             thread,
@@ -337,9 +344,15 @@ impl Harness {
     }
 
     fn next(&self) -> Event {
-        self.events
+        let event = self
+            .events
             .recv_timeout(Duration::from_secs(5))
-            .expect("an event")
+            .expect("an event");
+        // Kept, so that a test waiting for a state does not lose a recording's reports.
+        if let Event::Recording(report) = &event {
+            self.reports.borrow_mut().push(report.clone());
+        }
+        event
     }
 
     /// The next state, with any error message that came before it.
@@ -464,6 +477,8 @@ fn quitting_or_closing_the_channel_stops_a_running_receiver() {
         assert!(harness.next_state().0.running);
         let Harness {
             commands,
+            reports: _,
+            reports_read: _,
             events: _events,
             thread,
         } = harness;
@@ -1226,4 +1241,178 @@ fn each_mode_keeps_its_own_audio_cuts() {
     assert_eq!(cut(Command::SetCut { vfo, cut: set }), set);
     assert_eq!(cut(mode(DemodMode::Am)), AudioCut::default());
     assert_eq!(cut(mode(DemodMode::FmNarrow)), set);
+}
+
+/// A new empty folder for a recording test.
+fn recording_dir(name: &str) -> std::path::PathBuf {
+    let dir =
+        std::env::temp_dir().join(format!("rustysdr-controller-{}-{name}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
+
+impl Harness {
+    /// The next recording report, after the last one asked for, that `wanted` accepts.
+    fn recording_report(
+        &self,
+        wanted: impl Fn(&messages::RecordingReport) -> bool,
+    ) -> messages::RecordingReport {
+        let deadline = Instant::now() + Duration::from_secs(8);
+        while Instant::now() < deadline {
+            let found = {
+                let reports = self.reports.borrow();
+                reports
+                    .iter()
+                    .enumerate()
+                    .skip(self.reports_read.get())
+                    .find(|(_, report)| wanted(report))
+                    .map(|(n, report)| (n, report.clone()))
+            };
+            if let Some((n, report)) = found {
+                self.reports_read.set(n + 1);
+                return report;
+            }
+            self.next();
+        }
+        panic!(
+            "no wanted recording report; saw {:?}",
+            self.reports.borrow()
+        );
+    }
+
+    /// A started receiver recording into `dir`, with the recording already running.
+    fn recording(plan: Plan, dir: &std::path::Path) -> Self {
+        let harness = Self::start(plan);
+        harness.next();
+        harness.next_state();
+        harness.send(Command::SetRecordingFolder(dir.to_owned()));
+        assert_eq!(harness.next_state().0.recording.folder, dir);
+        harness.send(Command::Start);
+        harness.next_state();
+        harness.send(Command::StartRecording);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        assert!(state.recording.active);
+        harness
+    }
+}
+
+fn files_in(dir: &std::path::Path) -> Vec<std::path::PathBuf> {
+    let mut files: Vec<_> = std::fs::read_dir(dir)
+        .map(|entries| entries.filter_map(|e| e.ok().map(|e| e.path())).collect())
+        .unwrap_or_default();
+    files.sort();
+    files
+}
+
+#[test]
+fn recording_needs_a_running_receiver() {
+    let dir = recording_dir("needs-running");
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next();
+    harness.next_state();
+    harness.send(Command::SetRecordingFolder(dir.clone()));
+    harness.next_state();
+    harness.send(Command::StartRecording);
+    let (state, error) = harness.next_state();
+    assert!(error.is_some_and(|message| message.contains("Start the receiver")));
+    assert!(!state.recording.active);
+    assert_eq!(files_in(&dir), Vec::<std::path::PathBuf>::new());
+    harness.quit();
+}
+
+#[test]
+fn a_recording_goes_on_through_a_mode_change_and_ends_as_one_file() {
+    let dir = recording_dir("one-file");
+    let harness = Harness::recording(
+        Plan {
+            radios: 1,
+            ..Plan::default()
+        },
+        &dir,
+    );
+    let early = harness.recording_report(|report| report.seconds > 0.3);
+    assert!(!early.ended && early.bytes > 0);
+    harness.send(Command::SetMode {
+        vfo: V0,
+        mode: DemodMode::FmNarrow,
+    });
+    let (state, _) = harness.next_state();
+    assert!(state.recording.active, "a mode change keeps recording");
+    let later = harness.recording_report(|report| report.seconds > early.seconds + 0.3);
+    assert!(!later.ended);
+
+    harness.send(Command::StopRecording);
+    let (state, error) = harness.next_state();
+    assert_eq!(error, None);
+    assert!(!state.recording.active);
+    let last = harness.recording_report(|report| report.ended);
+    assert_eq!(last.error, None);
+    assert!(last.seconds > early.seconds);
+    let files = files_in(&dir);
+    assert_eq!(files, vec![last.path.clone()]);
+    assert!(files[0].extension().is_some_and(|e| e == "flac"));
+    harness.quit();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn stopping_or_restarting_the_receiver_closes_the_file() {
+    let dir = recording_dir("closes");
+    let harness = Harness::recording(
+        Plan {
+            radios: 1,
+            ..Plan::default()
+        },
+        &dir,
+    );
+    harness.recording_report(|report| report.seconds > 0.2);
+    harness.send(Command::SetSampleRate(
+        SampleRate::from_hz(2_048_000).expect("rate"),
+    ));
+    let (state, _) = harness.next_state();
+    assert!(!state.recording.active, "a restart ends the recording");
+    let last = harness.recording_report(|report| report.ended);
+    assert!(last.seconds > 0.1 && last.error.is_none());
+    assert!(std::fs::metadata(&last.path).is_ok_and(|meta| meta.len() > 100));
+
+    harness.send(Command::StartRecording);
+    let (state, _) = harness.next_state();
+    assert!(state.recording.active);
+    harness.recording_report(|report| report.seconds > 0.2);
+    harness.send(Command::Stop);
+    let (state, _) = harness.next_state();
+    assert!(!state.running && !state.recording.active);
+    let second = harness.recording_report(|report| report.ended);
+    assert_ne!(second.path, last.path);
+    assert_eq!(files_in(&dir).len(), 2);
+    harness.quit();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_folder_that_cannot_be_used_is_said_in_words_and_changes_nothing() {
+    let dir = recording_dir("bad-folder");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let file = dir.join("not-a-folder");
+    std::fs::write(&file, b"x").expect("file");
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next();
+    harness.next_state();
+    harness.send(Command::Start);
+    harness.next_state();
+    harness.send(Command::SetRecordingFolder(file.join("inside")));
+    harness.next_state();
+    harness.send(Command::StartRecording);
+    let (state, error) = harness.next_state();
+    assert!(error.is_some_and(|message| message.contains("Recording could not start")));
+    assert!(state.running && !state.recording.active);
+    harness.quit();
+    let _ = std::fs::remove_dir_all(&dir);
 }

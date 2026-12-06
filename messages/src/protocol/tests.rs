@@ -40,6 +40,11 @@ fn active_vfo_is_found_by_id() {
         vfos: vec![vfo(0), vfo(1)],
         active_vfo: VfoId(1),
         frame_rate: FrameRate::new(30).unwrap(),
+        recording: RecordingSetup {
+            settings: RecordingSettings::default(),
+            folder: PathBuf::from("/rec"),
+            active: false,
+        },
     };
     assert_eq!(state.active().map(|v| v.id), Some(VfoId(1)));
     state.active_vfo = VfoId(7);

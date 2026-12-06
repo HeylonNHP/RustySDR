@@ -265,6 +265,11 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         Setting::PanelOnRight(true),
         Setting::PanelWidth(420),
         Setting::FoldedSections(vec!["audio".into()]),
+        Setting::RecordingFolder("/srv/radio".into()),
+        Setting::RecordingFormat("wav".into()),
+        Setting::RecordingRate(16_000),
+        Setting::RecordingStereo(false),
+        Setting::RecordingSkipSilence(true),
         Setting::Session(Box::new(session.clone())),
     ];
     // Neither the directory nor the file is there yet.
@@ -285,6 +290,10 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         assert!(loaded.ui.maximized && !loaded.ui.panel_shown && loaded.ui.panel_on_right);
         assert_eq!(loaded.ui.panel_width, 420);
         assert_eq!(loaded.ui.folded_sections, ["audio"]);
+        assert_eq!(loaded.recording.folder, "/srv/radio");
+        assert_eq!(loaded.recording.format, "wav");
+        assert_eq!(loaded.recording.sample_rate, 16_000);
+        assert!(!loaded.recording.stereo && loaded.recording.skip_silence);
         assert_eq!(loaded.session, session);
     }
     // What is not given stays as it was.

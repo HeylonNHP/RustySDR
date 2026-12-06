@@ -135,6 +135,17 @@ min_duration = 2.0
 # Sequence width (digits).
 seq_width = 3
 
+# What the window's Recording panel remembers. (`template`, `min_duration` and `seq_width` above
+# are not used yet: files are named by date, time and frequency, and none is dropped.)
+# The file format: "flac" or "wav".
+format = "flac"
+# Sample rate in hertz: 8000, 16000, 22050, 44100 or 48000.
+sample_rate = 48000
+# Two channels; otherwise one, the two mixed.
+stereo = true
+# Pause while the squelch is shut.
+skip_silence = false
+
 # ---------------------------------------------------------------
 # Live recording state (NOT config):
 #   - in-progress recording samples  -> output (WAV file on disk)

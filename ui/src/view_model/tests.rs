@@ -52,10 +52,15 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
         }],
         active_vfo: VfoId(0),
         frame_rate: FrameRate::new(30).expect("fps"),
+        recording: messages::RecordingSetup {
+            settings: RecordingSettings::default(),
+            folder: std::path::PathBuf::from("/rec"),
+            active: false,
+        },
     }
 }
 
-fn model(count: usize, state: StateSnapshot) -> ViewModel {
+pub(crate) fn model(count: usize, state: StateSnapshot) -> ViewModel {
     let mut model = ViewModel::default();
     model.apply(Event::DevicesFound(radios(count)));
     model.apply(Event::State(state));

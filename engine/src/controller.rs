@@ -4,21 +4,23 @@
 //! the sound device are opened on that thread, never on the interface's. It reaches the hardware
 //! through [`Backend`], so it is tested with a synthetic radio and no sound card.
 
+use std::path::PathBuf;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
-    DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch,
-    StateSnapshot, StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState,
-    Volume, ZeroTail,
+    DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, RecordingSettings,
+    RecordingSetup, SampleRate, Squelch, StateSnapshot, StereoMode, StereoThreshold, Tone,
+    TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 
 use crate::demod::chain::Demodulator;
 use crate::demod::worker::audio_ring;
 use crate::device::{DeviceError, OpenRadio};
+use crate::recorder::Recording;
 use crate::runner::{FrameQueue, ListenSettings, RunnerError, Session};
 use crate::tuning::{self, Capture, Tuning};
 
@@ -201,6 +203,9 @@ pub struct Defaults {
     /// Where the squelch goes when switched on.
     pub squelch_threshold: Squelch,
     pub frame_rate: FrameRate,
+    /// How recordings are made, and the folder they go in.
+    pub recording: RecordingSettings,
+    pub recording_folder: PathBuf,
     /// Where spectrum frames go while receiving. They are only made if `listen.spectrum` asks.
     pub frames: Option<FrameQueue>,
 }
@@ -269,6 +274,8 @@ struct Running {
     loss_reports: u32,
     flow: Flow,
     started: Instant,
+    /// The recording being made, if any.
+    recording: Option<Recording>,
 }
 
 /// How long samples are counted for before judging whether they are all arriving, and how long
@@ -378,7 +385,7 @@ impl<B: Backend> Controller<B> {
         tracing::info!(event = "controller_stopped", "finished");
     }
 
-    fn handle(&mut self, command: Command) {
+    fn log_command(command: &Command) {
         // A scroll wheel or a slider sends many commands, so those are only logged when
         // debugging.
         if matches!(
@@ -395,9 +402,17 @@ impl<B: Backend> Controller<B> {
         } else {
             tracing::info!(event = "command", command = ?command, "received");
         }
+    }
+
+    fn handle(&mut self, command: Command) {
+        Self::log_command(&command);
         // Every command but Quit is answered with at least one state: the window counts on it
         // to know when its controls are up to date.
         match command {
+            command @ (Command::SetRecording(_)
+            | Command::SetRecordingFolder(_)
+            | Command::StartRecording
+            | Command::StopRecording) => self.handle_recording(command),
             Command::FindDevices => self.find_devices(),
             Command::SelectDevice(id) => self.select(id),
             Command::Start => self.start(),
@@ -1020,6 +1035,7 @@ impl<B: Backend> Controller<B> {
             loss_reports: 0,
             flow: Flow::start(Instant::now()),
             started: Instant::now(),
+            recording: None,
         })
     }
 
@@ -1027,21 +1043,27 @@ impl<B: Backend> Controller<B> {
     fn stop(&mut self) -> bool {
         // Start applies the newest gain.
         self.gain_waiting = false;
-        let Some(Running {
+        let Some(mut running) = self.running.take() else {
+            return false;
+        };
+        let recording = running.recording.take();
+        let Running {
             sound,
             session,
             flow,
             ..
-        }) = self.running.take()
-        else {
-            return false;
-        };
+        } = running;
         if flow.losing {
             self.send(Event::Losing(false));
         }
         let underruns = sound.underruns();
         drop(sound);
-        match session.stop() {
+        let stopped = session.stop();
+        // The file is closed after the receiver, so it has everything the receiver made.
+        if let Some(recording) = recording {
+            self.finish_recording(recording);
+        }
+        match stopped {
             Ok(totals) => {
                 tracing::info!(
                     event = "run_totals",
@@ -1071,6 +1093,10 @@ impl<B: Backend> Controller<B> {
             return;
         };
         let status = running.session.status();
+        self.watch_recording();
+        let Some(running) = &mut self.running else {
+            return;
+        };
         if let Some(db) = status.level_db {
             let _ = self.events.send(Event::Level {
                 db,
@@ -1197,6 +1223,11 @@ impl<B: Backend> Controller<B> {
             }],
             active_vfo: VfoId(0),
             frame_rate: self.defaults.frame_rate,
+            recording: RecordingSetup {
+                settings: self.defaults.recording,
+                folder: self.defaults.recording_folder.clone(),
+                active: self.running.as_ref().is_some_and(|r| r.recording.is_some()),
+            },
         }));
     }
 }
@@ -1267,6 +1298,8 @@ fn device_message(error: &DeviceError) -> String {
         | DeviceError::Io(_) => format!("The radio reported a problem: {error}."),
     }
 }
+
+mod recording;
 
 #[cfg(test)]
 mod tests;

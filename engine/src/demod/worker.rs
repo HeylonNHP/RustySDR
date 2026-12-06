@@ -23,6 +23,7 @@ use super::DemodError;
 use super::chain::{Demodulator, check_offset};
 use crate::device::BLOCK_SAMPLES;
 use crate::fanout::Consumer;
+use crate::recorder::Tap;
 
 /// Samples in the audio ring: half a second at 48 kHz.
 pub const AUDIO_RING_SAMPLES: usize = 24_000;
@@ -134,6 +135,8 @@ enum Control {
     Cut(AudioCut),
     StereoThreshold(StereoThreshold),
     ClickSuppressor(bool),
+    /// Start or stop copying the audio to a recording.
+    Tap(Option<Tap>),
     Squelch(Option<Squelch>),
     /// A demodulator built elsewhere, so the worker thread never plans filters.
     Replace(Box<Demodulator>),
@@ -221,6 +224,11 @@ impl DemodWorker {
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
         self.settings.de_emphasis = de_emphasis;
         self.send(Control::DeEmphasis(de_emphasis));
+    }
+
+    /// Start copying the audio to a recording, or with `None` stop. Without a gap.
+    pub fn set_tap(&mut self, tap: Option<Tap>) {
+        self.send(Control::Tap(tap));
     }
 
     /// Turn the click suppressor on or off, without a gap.
@@ -350,6 +358,7 @@ fn run(
     let mut output: Vec<f32> = Vec::with_capacity(BLOCK_SAMPLES);
     // The same, as frames of left and right.
     let mut frames: Vec<f32> = Vec::with_capacity(2 * BLOCK_SAMPLES);
+    let mut tap: Option<Tap> = None;
     let mut dropping = false;
     let mut dropped_blocks = 0_u64;
     while !stop.load(Ordering::Relaxed) {
@@ -366,6 +375,7 @@ fn run(
                 Control::Cut(cut) => demod.set_cut(cut),
                 Control::StereoThreshold(threshold) => demod.set_stereo_threshold(threshold),
                 Control::ClickSuppressor(on) => demod.set_click_suppressor(on),
+                Control::Tap(new) => tap = new,
                 Control::Squelch(squelch) => demod.set_squelch(squelch),
                 Control::Replace(new) => demod = *new,
             }
@@ -399,9 +409,6 @@ fn run(
         stats
             .carrier_locked
             .store(carrier.is_some_and(|c| c.locked), Ordering::Relaxed);
-        // Whole frames only, left then right: half of one would swap the channels for good.
-        let fit = (audio.vacant_len() / 2).min(output.len());
-        frames.clear();
         // The right channel when there is one; otherwise the left again.
         let right = demod.right();
         let right = if right.len() == output.len() {
@@ -409,6 +416,18 @@ fn run(
         } else {
             &[]
         };
+        // The recording gets everything, even what a full playback ring has to drop.
+        if let Some(tap) = &mut tap {
+            tap.push(
+                &output,
+                right,
+                demod.squelch_open(),
+                demod.zero_tail_delay(),
+            );
+        }
+        // Whole frames only, left then right: half of one would swap the channels for good.
+        let fit = (audio.vacant_len() / 2).min(output.len());
+        frames.clear();
         frames.extend(
             output[..fit]
                 .iter()

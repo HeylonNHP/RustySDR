@@ -1230,8 +1230,8 @@ were the alternatives; `flac-codec` was chosen for its streaming writer. WAV is 
 
 ### Recording as built, part 1: the recorder (2026-12-06)
 
-`engine/src/recorder/`: the tap the demodulation worker feeds, and the thread that writes. Not
-yet connected to the worker or the window.
+`engine/src/recorder/`: the tap the demodulation worker feeds, and the thread that writes. Connected
+to the worker and the window in part 2 below.
 
 - The worker copies each block of audio, before the volume (which is applied in the sound card's
   callback), into its own ring. The recorder thread reads it, mixes down if stereo is off
@@ -1250,3 +1250,32 @@ yet connected to the worker or the window.
 - FLAC uses the encoder's fast channel correlation. In a release build on the development machine,
   60 s of stereo 48 kHz took 0.34 s to encode (about 0.6 % of one core); WAV with resampling 0.16 s.
   Not measured on the Pi or the 2010 laptop.
+
+### Recording as built, part 2: the sidebar panel (2026-12-06)
+
+A "Recording" section in the side panel, between Audio and Display: Folder box (Enter to accept),
+Format (FLAC or WAV), Sample rate (8, 16, 22.05, 44.1, 48 kHz), Stereo and Skip silence boxes, a
+Record / Stop button and a line of status. Commands `SetRecording`, `SetRecordingFolder`,
+`StartRecording`, `StopRecording`; the controller sends `Event::Recording` each watch tick (the last
+one has `ended` set), and `StateSnapshot.recording` carries the settings, folder and whether it is
+active. The settings are saved in `[recording]` of `config.toml` (`format`, `sample_rate`, `stereo`,
+`skip_silence`, `folder`).
+
+Choices made without asking:
+
+- The default folder is `recordings` inside the config directory (not "Recordings"). A typed
+  relative folder is relative to the program's working directory; a relative folder in the config
+  file is relative to the config directory. The folder is made if missing, when recording starts.
+- One file for each Record press. The Record button works only while the receiver is running.
+  Stopping the receiver, or changing the sample rate or the capture delay (which restart it), ends
+  the recording and closes the file; a mode or channel change does not.
+- Format, rate, folder and Stereo are disabled while recording; Skip silence can be changed live.
+- Lead-in 100 ms, tail = zero-tail delay + 300 ms, WAV checkpoint every 5 s, WAV limit 4 GB, FLAC
+  fast channel correlation, 16-bit scale 32,768, file times from `jiff` (`chrono` is rejected by
+  the advisory RUSTSEC-2026-0543).
+- A recorder error (full disk, folder not usable) stops the recording, closes the file and says so
+  in the status line and as an error message.
+- `template`, `min_duration` and `seq_width` in the config's `[recording]` are not used.
+
+Tested with made-up audio only: not yet by ear on a real radio, and CPU use on the Pi or the 2010
+laptop is not measured.

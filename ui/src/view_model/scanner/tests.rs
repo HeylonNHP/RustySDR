@@ -164,3 +164,13 @@ fn what_was_kept_comes_back_and_a_bad_list_is_said() {
     assert_eq!(model.scanner().threshold_db, ScanThreshold::MIN_DB);
     assert!(model.scanner().message.contains("not used"));
 }
+
+#[test]
+fn a_file_of_megahertz_is_refused_not_read_as_empty() {
+    let error = parse_channels("121.5\n").unwrap_err();
+    assert!(error.contains("hertz"));
+    assert!(
+        parse_channels("Frequency\n121500000\n").is_ok(),
+        "a word is a header"
+    );
+}

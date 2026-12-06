@@ -49,6 +49,17 @@ pub fn run(
     link.restore(&window, layout, save);
     let verbose = Rc::new(verbose);
     link.connect_verbose(&window, &verbose);
+    // The scanner's window is shown on its own; left open it would keep the program running
+    // after the main window is closed.
+    window.window().on_close_requested({
+        let link = link.clone();
+        move || {
+            if let Some(scanner) = link.scanner.borrow().as_ref() {
+                let _ = scanner.hide();
+            }
+            slint::CloseRequestResponse::HideWindow
+        }
+    });
     let mut watch = WindowWatch::new(layout);
     let link_for_meter = link.clone();
 

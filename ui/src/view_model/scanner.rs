@@ -357,8 +357,16 @@ pub(crate) fn parse_channels(text: &str) -> Result<Vec<Channel>, String> {
         }
         let fields = split_line(line);
         let Ok(hz) = fields[0].trim().parse::<u64>() else {
-            if number == 0 {
+            // A first line that is a number of another kind is not a header: say so.
+            let is_number = fields[0].trim().replace(',', ".").parse::<f64>().is_ok();
+            if number == 0 && !is_number {
                 continue;
+            }
+            if is_number {
+                return Err(format!(
+                    "Line {} is not a whole number of hertz. Frequencies in a file are in hertz, not MHz.",
+                    number + 1
+                ));
             }
             return Err(format!(
                 "Line {} does not start with a frequency in hertz.",

@@ -85,9 +85,9 @@ impl FrameQueue {
     fn push(&self, frame: SpectrumFrame) -> bool {
         // The scanner's copy; it too throws the oldest away. Nobody reading it costs only the
         // copy.
-        if self.scan_sender.try_send(frame.clone()).is_err() {
+        if let Err(flume::TrySendError::Full(frame)) = self.scan_sender.try_send(frame.clone()) {
             let _ = self.scan_frames.try_recv();
-            let _ = self.scan_sender.try_send(frame.clone());
+            let _ = self.scan_sender.try_send(frame);
         }
         match self.sender.try_send(frame) {
             Ok(()) => true,

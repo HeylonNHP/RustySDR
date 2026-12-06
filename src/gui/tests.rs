@@ -1,5 +1,5 @@
 use settings::SessionConfig;
-use settings::{SavedTail, SavedTone};
+use settings::{SavedCut, SavedTail, SavedTone};
 
 use super::*;
 
@@ -26,6 +26,14 @@ fn the_receiver_starts_as_it_was_left() {
         tone_am: Some(SavedTone { on: true, db: 7 }),
         tone_usb: None,
         tone_lsb: None,
+        cut_fm_w: None,
+        cut_fm_n: Some(SavedCut {
+            high_pass: true,
+            low_pass: false,
+        }),
+        cut_am: None,
+        cut_usb: None,
+        cut_lsb: None,
         tail_fm_w: None,
         tail_fm_n: Some(SavedTail {
             on: true,

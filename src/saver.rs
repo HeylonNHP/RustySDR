@@ -12,7 +12,7 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{CaptureDelay, DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
 use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
-use settings::{SavedTail, SavedTone};
+use settings::{SavedCut, SavedTail, SavedTone};
 use ui::Saved;
 
 use crate::listen::{agc_speed_name, am_detector_name, de_emphasis_name, mode_name};
@@ -103,6 +103,11 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
                 new.tone_am = new.tone_am.or(old.tone_am);
                 new.tone_usb = new.tone_usb.or(old.tone_usb);
                 new.tone_lsb = new.tone_lsb.or(old.tone_lsb);
+                new.cut_fm_w = new.cut_fm_w.or(old.cut_fm_w);
+                new.cut_fm_n = new.cut_fm_n.or(old.cut_fm_n);
+                new.cut_am = new.cut_am.or(old.cut_am);
+                new.cut_usb = new.cut_usb.or(old.cut_usb);
+                new.cut_lsb = new.cut_lsb.or(old.cut_lsb);
                 new.tail_fm_w = new.tail_fm_w.or(old.tail_fm_w);
                 new.tail_fm_n = new.tail_fm_n.or(old.tail_fm_n);
                 new.tail_am = new.tail_am.or(old.tail_am);
@@ -153,6 +158,12 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
             db: i64::from(vfo.tone.db()),
         })
     };
+    let cut_if = |mode| {
+        (vfo.mode == mode).then_some(SavedCut {
+            high_pass: vfo.cut.high_pass,
+            low_pass: vfo.cut.low_pass,
+        })
+    };
     let tail_if = |mode| {
         (vfo.mode == mode).then(|| SavedTail {
             on: vfo.zero_tail.on,
@@ -175,6 +186,11 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         tone_am: tone_if(DemodMode::Am),
         tone_usb: tone_if(DemodMode::SsbUpper),
         tone_lsb: tone_if(DemodMode::SsbLower),
+        cut_fm_w: cut_if(DemodMode::FmWide),
+        cut_fm_n: cut_if(DemodMode::FmNarrow),
+        cut_am: cut_if(DemodMode::Am),
+        cut_usb: cut_if(DemodMode::SsbUpper),
+        cut_lsb: cut_if(DemodMode::SsbLower),
         tail_fm_w: tail_if(DemodMode::FmWide),
         tail_fm_n: tail_if(DemodMode::FmNarrow),
         tail_am: tail_if(DemodMode::Am),

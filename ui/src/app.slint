@@ -179,6 +179,10 @@ export component MainWindow inherits Window {
     in-out property <bool> tone-on;
     in-out property <float> tone-db;
     callback tone-changed(bool, float);
+    in-out property <bool> high-pass-on;
+    in-out property <bool> low-pass-on;
+    callback high-pass-toggled(bool, bool);
+    callback low-pass-toggled(bool, bool);
     in-out property <bool> tail-on;
     in property <[string]> holds;
     in-out property <int> hold-index;
@@ -534,6 +538,24 @@ export component MainWindow inherits Window {
                                 text: "Treble " + (round(root.tone-db) > 0 ? "+" : "") + round(root.tone-db) + " dB";
                                 min-width: 90px;
                                 vertical-alignment: center;
+                            }
+                        }
+                        CheckBox {
+                            text: "High-pass 300 Hz";
+                            checked <=> root.high-pass-on;
+                            toggled => { root.high-pass-toggled(self.checked, root.low-pass-on); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            Tooltip {
+                                text: @markdown("Cuts the sub-tones sent with FM, and rumble. Tones up to 254 Hz are at least 30 dB down; the voice above 350 Hz is not changed. Each mode keeps its own setting.");
+                            }
+                        }
+                        CheckBox {
+                            text: "Low-pass 3 kHz";
+                            checked <=> root.low-pass-on;
+                            toggled => { root.low-pass-toggled(root.high-pass-on, self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            Tooltip {
+                                text: @markdown("Cuts treble hiss: 3 dB down at 3 kHz and 24 dB down at 6 kHz. Each mode keeps its own setting.");
                             }
                         }
                         Row {

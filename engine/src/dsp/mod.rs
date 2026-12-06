@@ -12,6 +12,7 @@ pub mod fir;
 pub mod mixer;
 pub mod resample;
 pub mod sideband;
+pub mod speech_cut;
 pub mod tone;
 
 #[cfg(test)]

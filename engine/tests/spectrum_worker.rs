@@ -11,8 +11,8 @@ use engine::fanout::{Fanout, FanoutControl};
 use engine::spectrum::Window;
 use engine::spectrum::worker::{SpectrumSettings, SpectrumWorker};
 use messages::{
-    AgcSpeed, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate, SpectrumFrame,
-    Tone, ZeroTail,
+    AgcSpeed, AudioCut, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate,
+    SpectrumFrame, Tone, ZeroTail,
 };
 use ringbuf::traits::Consumer as _;
 
@@ -123,6 +123,7 @@ fn a_slow_spectrum_loses_only_its_own_samples_and_the_audio_loses_nothing() {
             de_emphasis: DeEmphasis::Off,
             am_detector: messages::AmDetector::Envelope,
             tone: Tone::default(),
+            cut: AudioCut::default(),
             agc_speed: AgcSpeed::default(),
             zero_tail: ZeroTail::DEFAULT,
             squelch: None,

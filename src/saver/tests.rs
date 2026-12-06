@@ -1,5 +1,5 @@
 use super::*;
-use settings::SavedTail;
+use settings::{SavedCut, SavedTail};
 
 #[test]
 fn only_the_newest_of_each_setting_is_written_and_nothing_is_lost_at_the_end() {
@@ -45,6 +45,14 @@ fn what_a_newer_state_does_not_know_is_not_forgotten() {
         tone_am: Some(SavedTone { on: true, db: 7 }),
         tone_usb: Some(SavedTone { on: true, db: 3 }),
         tone_lsb: Some(SavedTone { on: true, db: -3 }),
+        cut_fm_w: None,
+        cut_fm_n: Some(SavedCut {
+            high_pass: true,
+            low_pass: false,
+        }),
+        cut_am: None,
+        cut_usb: None,
+        cut_lsb: None,
         tail_fm_w: None,
         tail_fm_n: Some(SavedTail {
             on: true,
@@ -75,6 +83,14 @@ fn what_a_newer_state_does_not_know_is_not_forgotten() {
         tone_am: Some(SavedTone { on: true, db: 7 }),
         tone_usb: Some(SavedTone { on: true, db: 3 }),
         tone_lsb: Some(SavedTone { on: true, db: -3 }),
+        cut_fm_w: None,
+        cut_fm_n: Some(SavedCut {
+            high_pass: true,
+            low_pass: false,
+        }),
+        cut_am: None,
+        cut_usb: None,
+        cut_lsb: None,
         tail_fm_w: None,
         tail_fm_n: Some(SavedTail {
             on: true,

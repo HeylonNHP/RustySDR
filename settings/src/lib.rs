@@ -153,6 +153,17 @@ pub struct SessionConfig {
     pub tone_usb: Option<SavedTone>,
     #[serde(deserialize_with = "lenient")]
     pub tone_lsb: Option<SavedTone>,
+    /// Each mode's audio cuts.
+    #[serde(deserialize_with = "lenient")]
+    pub cut_fm_w: Option<SavedCut>,
+    #[serde(deserialize_with = "lenient")]
+    pub cut_fm_n: Option<SavedCut>,
+    #[serde(deserialize_with = "lenient")]
+    pub cut_am: Option<SavedCut>,
+    #[serde(deserialize_with = "lenient")]
+    pub cut_usb: Option<SavedCut>,
+    #[serde(deserialize_with = "lenient")]
+    pub cut_lsb: Option<SavedCut>,
     /// Each mode's zero-tail squelch.
     #[serde(deserialize_with = "lenient")]
     pub tail_fm_w: Option<SavedTail>,
@@ -189,6 +200,13 @@ pub struct SessionConfig {
 pub struct SavedTone {
     pub on: bool,
     pub db: i64,
+}
+
+/// The audio cuts as they were left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SavedCut {
+    pub high_pass: bool,
+    pub low_pass: bool,
 }
 
 /// A zero-tail squelch as it was left.

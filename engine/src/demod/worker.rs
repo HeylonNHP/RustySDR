@@ -11,8 +11,8 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use messages::{
-    AgcSpeed, AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch,
-    Tone, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate,
+    Squelch, Tone, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::traits::{Producer as _, Split};
@@ -43,6 +43,7 @@ pub struct DemodSettings {
     /// Used while the mode is AM.
     pub am_detector: AmDetector,
     pub tone: Tone,
+    pub cut: AudioCut,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
     pub zero_tail: ZeroTail,
@@ -67,6 +68,7 @@ impl DemodSettings {
         demod.set_am_detector(self.am_detector);
         demod.set_agc_speed(self.agc_speed);
         demod.set_tone(self.tone);
+        demod.set_cut(self.cut);
         demod.set_zero_tail(self.zero_tail);
         demod.set_squelch(self.squelch);
         Ok(demod)
@@ -120,6 +122,7 @@ enum Control {
     Offset(i64),
     DeEmphasis(DeEmphasis),
     Tone(Tone),
+    Cut(AudioCut),
     Squelch(Option<Squelch>),
     /// A demodulator built elsewhere, so the worker thread never plans filters.
     Replace(Box<Demodulator>),
@@ -205,6 +208,12 @@ impl DemodWorker {
     pub fn set_de_emphasis(&mut self, de_emphasis: DeEmphasis) {
         self.settings.de_emphasis = de_emphasis;
         self.send(Control::DeEmphasis(de_emphasis));
+    }
+
+    /// Change the audio cuts, without a gap.
+    pub fn set_cut(&mut self, cut: AudioCut) {
+        self.settings.cut = cut;
+        self.send(Control::Cut(cut));
     }
 
     /// Change the tone control, without a gap.
@@ -321,6 +330,7 @@ fn run(
                 },
                 Control::DeEmphasis(de_emphasis) => demod.set_de_emphasis(de_emphasis),
                 Control::Tone(tone) => demod.set_tone(tone),
+                Control::Cut(cut) => demod.set_cut(cut),
                 Control::Squelch(squelch) => demod.set_squelch(squelch),
                 Control::Replace(new) => demod = *new,
             }

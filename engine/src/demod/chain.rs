@@ -2,8 +2,8 @@
 //! resample, then treat the audio.
 
 use messages::{
-    AgcSpeed, AmDetector, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate, Squelch,
-    Tone, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate,
+    Squelch, Tone, ZeroTail,
 };
 use num_complex::Complex32;
 
@@ -19,6 +19,7 @@ use crate::dsp::design::{STOPBAND_DB, lowpass};
 use crate::dsp::fir::OverlapAdd;
 use crate::dsp::mixer::Mixer;
 use crate::dsp::resample::Resampler;
+use crate::dsp::speech_cut::SpeechCut;
 use crate::dsp::tone::ToneFilter;
 
 /// Audio bandwidth of broadcast FM, in hertz.
@@ -81,6 +82,7 @@ pub struct Demodulator {
     /// In place of the ordinary gate while there is one and the squelch is on.
     zero_tail: Option<Box<ZeroTailGate>>,
     tone: ToneFilter,
+    cut: SpeechCut,
     shifted: Vec<Complex32>,
     decimated: Vec<Complex32>,
     filtered: Vec<Complex32>,
@@ -215,6 +217,7 @@ impl Demodulator {
             threshold: None,
             zero_tail: None,
             tone: ToneFilter::new(f64::from(output_rate_hz), tone_turn_hz(mode)),
+            cut: SpeechCut::new(f64::from(output_rate_hz)),
             shifted: Vec::new(),
             decimated: Vec::new(),
             filtered: Vec::new(),
@@ -273,6 +276,11 @@ impl Demodulator {
             Detector::Am(am) => am.carrier(),
             Detector::Fm(_) | Detector::Ssb(_) => None,
         }
+    }
+
+    /// Set the audio cuts. They take effect on the next block, without a click.
+    pub fn set_cut(&mut self, cut: AudioCut) {
+        self.cut.set(cut.high_pass, cut.low_pass);
     }
 
     /// Set the tone control. It takes effect on the next block, without a click.
@@ -363,6 +371,8 @@ impl Demodulator {
         let start = audio.len();
         self.resampler.process(&self.baseband, audio);
         self.deemphasis.process(&mut audio[start..]);
+        // Before the squelch, so that nothing is left ringing after it closes.
+        self.cut.process(&mut audio[start..]);
         self.squelch.process(&self.filtered, &mut audio[start..]);
         // Last, so that switched off the audio is exactly what the receiver made.
         self.tone.process(&mut audio[start..]);

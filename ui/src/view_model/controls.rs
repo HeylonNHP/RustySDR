@@ -1,8 +1,8 @@
 //! The part of the view model for mode, width, gain, volume and squelch.
 
 use messages::{
-    AgcSpeed, AmDetector, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings, FrameRate,
-    Squelch, Tone, VfoId, VfoSettings, Volume, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
+    FrameRate, Squelch, Tone, VfoId, VfoSettings, Volume, ZeroTail,
 };
 
 use super::ViewModel;
@@ -312,6 +312,24 @@ impl ViewModel {
 
     pub(crate) fn set_muted(&mut self, muted: bool) -> Option<Command> {
         self.for_vfo(|vfo| Command::SetMuted { vfo, muted })
+    }
+
+    pub(crate) fn high_pass_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.cut.high_pass)
+    }
+
+    pub(crate) fn low_pass_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.cut.low_pass)
+    }
+
+    /// One of the audio cuts' boxes changed. Both come from the window, which may be ahead of
+    /// the last state received.
+    pub(crate) fn set_cut(&mut self, high_pass: bool, low_pass: bool) -> Option<Command> {
+        let cut = AudioCut {
+            high_pass,
+            low_pass,
+        };
+        self.for_vfo(|vfo| Command::SetCut { vfo, cut })
     }
 
     pub(crate) fn tone_on(&self) -> bool {

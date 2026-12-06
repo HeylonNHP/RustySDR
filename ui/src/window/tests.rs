@@ -91,7 +91,7 @@ fn the_window_works_by_keyboard_alone() {
 
     // Tab goes round the controls. At each, find out what the keys do.
     let mut looked_at = false;
-    for _ in 0..78 {
+    for _ in 0..80 {
         press(&window, Key::Tab);
         let steps_before = stepped.borrow().len();
         let chosen_before = chosen_step.get();
@@ -530,8 +530,10 @@ const EVERY_CONTROL: &[&str] = &[
     "frame rate stepped",
     "frame rate typed",
     "gain",
+    "high-pass",
     "hold",
     "hold typed",
+    "low-pass",
     "margin",
     "margin typed",
     "mode",
@@ -588,6 +590,14 @@ fn watch_squelch(window: &MainWindow, used: &Rc<Used>) {
     });
     let note = used.note("squelch level");
     window.on_squelch_moved(move |_| note());
+}
+
+/// The audio cuts' two boxes.
+fn watch_cuts(window: &MainWindow, used: &Rc<Used>) {
+    let note = used.note("high-pass");
+    window.on_high_pass_toggled(move |_, _| note());
+    let note = used.note("low-pass");
+    window.on_low_pass_toggled(move |_, _| note());
 }
 
 /// The zero-tail squelch's box and hold time.
@@ -653,6 +663,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
     });
     window.set_squelch_on(true);
     watch_zero_tail(window, used);
+    watch_cuts(window, used);
     window.set_mode_index(0);
     window.set_de_emphasis_index(0);
     window.set_width_index(0);

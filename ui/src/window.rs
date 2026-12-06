@@ -758,6 +758,14 @@ impl Link {
             let link = self.clone();
             move |on, db| link.act(|model| model.set_tone(on, db))
         });
+        window.on_high_pass_toggled({
+            let link = self.clone();
+            move |high, low| link.act(|model| model.set_cut(high, low))
+        });
+        window.on_low_pass_toggled({
+            let link = self.clone();
+            move |high, low| link.act(|model| model.set_cut(high, low))
+        });
         window.on_squelch_toggled({
             let link = self.clone();
             move |on| link.act(|model| model.set_squelch_on(on))
@@ -976,6 +984,8 @@ impl Link {
             window.set_gain_position(model.gain_index() as f32);
             window.set_volume(model.volume_percent());
             window.set_muted(model.muted());
+            window.set_high_pass_on(model.high_pass_on());
+            window.set_low_pass_on(model.low_pass_on());
             window.set_tone_on(model.tone_on());
             window.set_tone_db(model.tone_db());
             window.set_tail_on(model.tail_on());

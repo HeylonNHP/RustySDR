@@ -5,16 +5,18 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use engine::controller::{AudioSink, Backend, Defaults, Sound, Tones, Widths, ZeroTails, spawn};
+use engine::controller::{
+    AudioSink, Backend, Cuts, Defaults, Sound, Tones, Widths, ZeroTails, spawn,
+};
 use engine::device::{
     DeviceError, OpenRadio, Radio, SampleSink, SampleStream, StopHandle, synthetic,
 };
 use engine::runner::{FrameQueue, ListenSettings, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
-    AgcSpeed, AmDetector, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId,
-    DeviceInfo, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot, Tone,
-    TunerBandwidth, VfoId, Volume, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode,
+    DeviceId, DeviceInfo, Event, FrameRate, Frequency, Gain, SampleRate, Squelch, StateSnapshot,
+    Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Observer as _;
@@ -31,6 +33,7 @@ fn listen() -> ListenSettings {
         de_emphasis: DeEmphasis::Us50,
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
+        cut: AudioCut::default(),
         agc_speed: AgcSpeed::default(),
         zero_tail: ZeroTail::DEFAULT,
         squelch: None,
@@ -308,6 +311,7 @@ impl Harness {
                 manual_gain: None,
                 widths: Widths::default(),
                 tones: Tones::default(),
+                cuts: Cuts::default(),
                 zero_tails: ZeroTails::default(),
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
@@ -1193,4 +1197,30 @@ fn each_mode_keeps_its_own_zero_tail() {
     assert_eq!(tail(mode(DemodMode::SsbUpper)), ZeroTail::SSB_DEFAULT);
     assert_eq!(tail(mode(DemodMode::FmNarrow)), set);
     assert_eq!(tail(Command::Stop), set);
+}
+
+#[test]
+fn each_mode_keeps_its_own_audio_cuts() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let cut = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        state.vfos[0].settings.cut
+    };
+    let mode = |mode| Command::SetMode { vfo, mode };
+    let set = AudioCut {
+        high_pass: true,
+        low_pass: false,
+    };
+    assert_eq!(cut(mode(DemodMode::FmNarrow)), AudioCut::default());
+    assert_eq!(cut(Command::Start), AudioCut::default());
+    assert_eq!(cut(Command::SetCut { vfo, cut: set }), set);
+    assert_eq!(cut(mode(DemodMode::Am)), AudioCut::default());
+    assert_eq!(cut(mode(DemodMode::FmNarrow)), set);
 }

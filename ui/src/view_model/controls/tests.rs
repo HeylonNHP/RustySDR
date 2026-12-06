@@ -1,4 +1,4 @@
-use messages::{Event, Gain, ZeroTail};
+use messages::{AudioCut, Event, Gain, ZeroTail};
 
 use super::super::tests::state;
 use messages::CarrierLock;
@@ -290,4 +290,18 @@ fn the_zero_tail_margin_is_chosen_or_typed_and_keeps_the_rest() {
         assert_eq!(model.submit_margin(refused), None);
         assert!(model.error().contains(refused));
     }
+}
+
+#[test]
+fn the_audio_cuts_are_sent_together() {
+    let mut model = model(|_| {});
+    assert!(!model.high_pass_on() && !model.low_pass_on());
+    let cut = AudioCut {
+        high_pass: true,
+        low_pass: true,
+    };
+    assert_eq!(
+        model.set_cut(true, true),
+        Some(Command::SetCut { vfo: VfoId(0), cut })
+    );
 }

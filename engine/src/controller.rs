@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
-    AgcSpeed, AmDetector, CaptureDelay, ChannelWidth, Command, Counts, DemodMode, DeviceId,
-    DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch,
+    AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
+    DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, SampleRate, Squelch,
     StateSnapshot, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
@@ -93,12 +93,27 @@ impl<T: Copy> PerMode<T> {
 
 /// Each mode's tone control.
 pub type Tones = PerMode<Tone>;
+/// Each mode's audio cuts.
+pub type Cuts = PerMode<AudioCut>;
 /// Each mode's zero-tail squelch.
 pub type ZeroTails = PerMode<ZeroTail>;
 
 impl Default for Tones {
     fn default() -> Self {
         let off = Tone::default();
+        Self {
+            wide_fm: off,
+            narrow_fm: off,
+            am: off,
+            usb: off,
+            lsb: off,
+        }
+    }
+}
+
+impl Default for Cuts {
+    fn default() -> Self {
+        let off = AudioCut::default();
         Self {
             wide_fm: off,
             narrow_fm: off,
@@ -176,6 +191,8 @@ pub struct Defaults {
     pub widths: Widths,
     /// The tone controls; `listen.tone` is replaced by the mode's at the start.
     pub tones: Tones,
+    /// The audio cuts; `listen.cut` is replaced by the mode's at the start.
+    pub cuts: Cuts,
     /// The zero-tail squelches; `listen.zero_tail` is replaced by the mode's at the start.
     pub zero_tails: ZeroTails,
     pub volume: Volume,
@@ -203,6 +220,7 @@ pub fn spawn<B: Backend>(
 ) -> std::io::Result<JoinHandle<()>> {
     let mut defaults = defaults;
     defaults.listen.tone = defaults.tones.of(defaults.listen.mode);
+    defaults.listen.cut = defaults.cuts.of(defaults.listen.mode);
     defaults.listen.zero_tail = defaults.zero_tails.of(defaults.listen.mode);
     let listen = &mut defaults.listen;
     if listen.center.is_none() {
@@ -450,14 +468,8 @@ impl<B: Backend> Controller<B> {
                     self.send_state();
                 }
             },
-            Command::SetTone { vfo, tone } => {
-                if self.known(vfo) {
-                    let mode = self.defaults.listen.mode;
-                    self.defaults.tones.set(mode, tone);
-                    self.apply_tone(tone);
-                    self.send_state();
-                }
-            },
+            Command::SetTone { vfo, tone } => self.set_tone(vfo, tone),
+            Command::SetCut { vfo, cut } => self.set_cut(vfo, cut),
             Command::SetZeroTail { vfo, zero_tail } => {
                 if self.known(vfo) {
                     let mode = self.defaults.listen.mode;
@@ -708,6 +720,7 @@ impl<B: Backend> Controller<B> {
             self.defaults.listen.center = Some(new.center);
             self.widths.remember(mode, width);
             self.apply_tone(self.defaults.tones.of(mode));
+            self.apply_cut(self.defaults.cuts.of(mode));
             self.apply_zero_tail(self.defaults.zero_tails.of(mode));
         }
         self.send_state();
@@ -724,6 +737,31 @@ impl<B: Backend> Controller<B> {
         }
         self.defaults.listen.zero_tail = zero_tail;
         true
+    }
+
+    fn set_cut(&mut self, vfo: VfoId, cut: AudioCut) {
+        if self.known(vfo) {
+            let mode = self.defaults.listen.mode;
+            self.defaults.cuts.set(mode, cut);
+            self.apply_cut(cut);
+            self.send_state();
+        }
+    }
+
+    fn set_tone(&mut self, vfo: VfoId, tone: Tone) {
+        if self.known(vfo) {
+            let mode = self.defaults.listen.mode;
+            self.defaults.tones.set(mode, tone);
+            self.apply_tone(tone);
+            self.send_state();
+        }
+    }
+
+    fn apply_cut(&mut self, cut: AudioCut) {
+        self.defaults.listen.cut = cut;
+        if let Some(running) = &mut self.running {
+            running.session.set_cut(cut);
+        }
     }
 
     fn apply_tone(&mut self, tone: Tone) {
@@ -1100,6 +1138,7 @@ impl<B: Backend> Controller<B> {
                     agc_speed: listen.agc_speed,
                     de_emphasis: listen.de_emphasis,
                     tone: listen.tone,
+                    cut: listen.cut,
                     zero_tail: listen.zero_tail,
                     squelch: listen.squelch,
                     squelch_threshold: self.defaults.squelch_threshold,

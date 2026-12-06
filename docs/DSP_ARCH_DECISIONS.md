@@ -1104,3 +1104,35 @@ Asked for by the user: the safety margin as a setting, shown, like the hold time
   shorter than about a level window and the margin together may not be heard.
 - Measured on made-up signals with no margin, over 14 stop times: nothing got through in wide
   FM; sound ran past the stop by up to 0.7 ms in narrow FM, 1.1 ms in AM and 8.5 ms in SSB.
+
+## Audio cut decisions (2026-12-06)
+
+Asked for by the user: two checkboxes in the receiver section, "High-pass 300 Hz" to remove the
+sub-tones used with FM (and sometimes other modes), and "Low-pass 3 kHz" as a treble hiss cut,
+for every mode.
+
+| | Question | Answer |
+|---|---|---|
+| DI | One setting, or one for each mode? | For each mode. |
+| DJ | How steep? | Both 24 dB per octave was chosen, but see DL. |
+| DK | Where in the audio path? | After de-emphasis, before the tone control. |
+| DL | Plain 24 dB/octave high-pass, or a sharp one? | Sharp, near 260 Hz. A plain one is only 14 dB down at 203.5 Hz and 7 dB at 254 Hz, so most sub-tones would only be reduced. |
+
+## Audio cuts as built (2026-12-06)
+
+- `engine/src/dsp/speech_cut.rs`. The high-pass is a 7th-order Chebyshev type II: at least 30 dB
+  down at and below 254.1 Hz (the highest standard sub-tone), 3 dB down at 300 Hz, within about
+  0.2 dB of flat from 350 Hz. The low-pass is a 4th-order Butterworth, 3 dB down at 3 kHz and 24
+  dB down at 6 kHz. The tests check these at 8, 44.1 and 48 kHz.
+- Switching is cross-faded over 10 ms; off, the audio is bit-exact. Saved as `[session] cut_fm_w`,
+  `cut_fm_n`, `cut_am`, `cut_usb` and `cut_lsb`.
+- The cuts sit before the squelch, so nothing rings after it closes, and the zero tail is still
+  the last stage, so closed is still exactly zero (tested in all five modes with both on).
+
+Choices made without asking:
+
+- The cutoffs are fixed; there is no setting for them.
+- The high-pass rings for a few milliseconds after a sudden change in the audio, as any sharp
+  filter does. It has no effect on the squelch or the level display, which are measured before.
+- In SSB the audio is already limited to its own passband, so the low-pass mostly affects
+  the 3.3 and 4 kHz widths.

@@ -8,8 +8,8 @@ use engine::device::synthetic;
 use engine::runner::{ListenSettings, Session, SpectrumOptions, tuning};
 use engine::spectrum::Window;
 use messages::{
-    AgcSpeed, AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, SampleRate,
-    Tone, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency,
+    SampleRate, Tone, ZeroTail,
 };
 use ringbuf::HeapCons;
 use ringbuf::traits::Consumer as _;
@@ -29,6 +29,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         de_emphasis: DeEmphasis::Off,
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
+        cut: AudioCut::default(),
         agc_speed: AgcSpeed::default(),
         zero_tail: ZeroTail::DEFAULT,
         squelch: None,

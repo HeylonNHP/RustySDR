@@ -173,6 +173,14 @@ impl Tone {
     }
 }
 
+/// The two audio cuts: a high-pass at 300 Hz, which removes the sub-tones sent with FM, and a
+/// low-pass at 3 kHz, which takes off treble hiss. Off, the audio is left exactly as it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub struct AudioCut {
+    pub high_pass: bool,
+    pub low_pass: bool,
+}
+
 /// The zero-tail squelch: whether the audio is played late so that the squelch can cut it where
 /// the signal was lost, the longest dropout it plays through, and how much more it cuts than it
 /// must, for safety.

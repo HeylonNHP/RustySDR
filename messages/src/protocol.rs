@@ -3,8 +3,9 @@
 use std::time::Duration;
 
 use crate::domain::{
-    AgcSpeed, AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, DeviceId,
-    FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
+    DeviceId, FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, VfoId, Volume,
+    ZeroTail,
 };
 
 /// Settings of the radio itself, shared by every VFO.
@@ -37,6 +38,8 @@ pub struct VfoSettings {
     pub de_emphasis: DeEmphasis,
     /// The current mode's; each mode keeps its own.
     pub tone: Tone,
+    /// The current mode's; each mode keeps its own.
+    pub cut: AudioCut,
     /// The current mode's; each mode keeps its own. It acts only while the squelch is on.
     pub zero_tail: ZeroTail,
     /// `None` is off: the audio is never muted for a weak signal.
@@ -134,6 +137,11 @@ pub enum Command {
     SetTone {
         vfo: VfoId,
         tone: Tone,
+    },
+    /// Set the current mode's audio cuts.
+    SetCut {
+        vfo: VfoId,
+        cut: AudioCut,
     },
     /// Set the current mode's zero-tail squelch.
     SetZeroTail {

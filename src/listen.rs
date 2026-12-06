@@ -16,8 +16,8 @@ use engine::device::{self, OpenRadio, synthetic};
 use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
 use engine::spectrum::Window;
 use messages::{
-    AgcSpeed, AmDetector, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency, Gain,
-    SampleRate, Squelch, Tone, Volume, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency,
+    Gain, SampleRate, Squelch, Tone, Volume, ZeroTail,
 };
 use settings::Config;
 
@@ -299,6 +299,7 @@ fn listen_settings(
         de_emphasis,
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
+        cut: AudioCut::default(),
         agc_speed: AgcSpeed::default(),
         zero_tail: ZeroTail::DEFAULT,
         squelch,

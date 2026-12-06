@@ -7,13 +7,13 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
 use engine::controller::Sound;
-use engine::controller::{AudioSink, Backend, Defaults, Tones, Widths, ZeroTails};
+use engine::controller::{AudioSink, Backend, Cuts, Defaults, Tones, Widths, ZeroTails};
 use engine::device::{self, DeviceError, OpenRadio};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
-    CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo, FrameRate,
-    Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, Volume, ZeroTail,
+    AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
+    FrameRate, Frequency, Gain, SampleRate, Squelch, Tone, TunerBandwidth, Volume, ZeroTail,
 };
 use settings::{Config, SessionConfig};
 
@@ -150,6 +150,29 @@ fn restored<S: std::fmt::Debug + Clone, T>(
     converted
 }
 
+/// Each mode's audio cuts as they were left.
+fn cuts(session: &SessionConfig) -> Cuts {
+    let mut cuts = Cuts::default();
+    for (mode, key, saved) in [
+        (DemodMode::FmWide, "cut_fm_w", session.cut_fm_w),
+        (DemodMode::FmNarrow, "cut_fm_n", session.cut_fm_n),
+        (DemodMode::Am, "cut_am", session.cut_am),
+        (DemodMode::SsbUpper, "cut_usb", session.cut_usb),
+        (DemodMode::SsbLower, "cut_lsb", session.cut_lsb),
+    ] {
+        let cut = restored(key, saved, |saved| {
+            Some(AudioCut {
+                high_pass: saved.high_pass,
+                low_pass: saved.low_pass,
+            })
+        });
+        if let Some(cut) = cut {
+            cuts.set(mode, cut);
+        }
+    }
+    cuts
+}
+
 /// Each mode's zero-tail squelch as it was left.
 fn zero_tails(session: &SessionConfig) -> ZeroTails {
     let mut zero_tails = ZeroTails::default();
@@ -208,6 +231,8 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
     let agc_speed =
         restored("ssb_agc", session.ssb_agc.as_deref(), agc_speed_from_config).unwrap_or_default();
     let zero_tails = zero_tails(session);
+    let cuts = cuts(session);
+    let cut = cuts.of(mode);
     // Replaced by the controller with the mode's.
     let zero_tail = zero_tails.of(mode);
     let mut tones = Tones::default();
@@ -298,6 +323,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
             de_emphasis,
             am_detector,
             tone: Tone::default(),
+            cut,
             agc_speed,
             zero_tail,
             squelch: session.squelch_on.unwrap_or(false).then_some(threshold),
@@ -312,6 +338,7 @@ fn defaults(config: &Config, tune: Option<f64>, frames: FrameQueue) -> Result<De
         manual_gain,
         widths,
         tones,
+        cuts,
         zero_tails,
         volume,
         muted: session.muted.unwrap_or(false),

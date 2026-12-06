@@ -242,3 +242,24 @@ fn the_usual_margins_are_enough_wherever_the_signal_stops() {
         }
     }
 }
+
+#[test]
+fn the_audio_cuts_act_in_every_mode_and_leave_the_zero_tail_exact() {
+    use messages::AudioCut;
+    let cut = AudioCut {
+        high_pass: true,
+        low_pass: true,
+    };
+    for (mode, width) in MODES {
+        let samples = signal(mode, &[(0.5, 1.5)], 2.5);
+        let mut demod = demodulator(mode, width, true);
+        demod.set_cut(cut);
+        let delay = demod.zero_tail_delay();
+        let audio = run(&mut demod, &samples);
+        assert_eq!(peak(&audio[at(1.5) + delay..]), 0.0, "{mode:?}");
+        assert!(
+            peak(&audio[at(1.45) + delay..at(1.46) + delay]) > 0.01,
+            "{mode:?}"
+        );
+    }
+}

@@ -215,6 +215,14 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         tone_usb: None,
         tone_lsb: Some(config::SavedTone { on: true, db: -4 }),
         ssb_width_hz: Some(2_400),
+        cut_fm_w: None,
+        cut_fm_n: Some(config::SavedCut {
+            high_pass: true,
+            low_pass: false,
+        }),
+        cut_am: None,
+        cut_usb: None,
+        cut_lsb: None,
         tail_fm_w: None,
         tail_fm_n: Some(config::SavedTail {
             on: true,

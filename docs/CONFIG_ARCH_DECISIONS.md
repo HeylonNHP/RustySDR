@@ -373,6 +373,8 @@ folded_sections = []     # any of "radio", "receiver", "audio", "display", "diag
 # tone_fm_w = { on = false, db = 0 }
 # tone_usb = { on = false, db = 0 }
 # tone_lsb = { on = false, db = 0 }
+# The audio cuts, one for each mode: a high-pass at 300 Hz and a low-pass at 3 kHz.
+# cut_fm_n = { high_pass = true, low_pass = false }   # also cut_fm_w, cut_am, cut_usb, cut_lsb
 # The zero-tail squelch, one for each mode; hold_ms is 50 to 5000, margin_ms 0 to 100.
 # tail_fm_n = { on = true, hold_ms = 250, margin_ms = 3 }    # also tail_fm_w, tail_am
 # tail_usb = { on = false, hold_ms = 1000, margin_ms = 10 }  # also tail_lsb

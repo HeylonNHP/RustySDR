@@ -39,6 +39,7 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
                 agc_speed: messages::AgcSpeed::Medium,
                 zero_tail: ZeroTail::DEFAULT,
                 tone: messages::Tone::default(),
+                cut: messages::AudioCut::default(),
                 de_emphasis: DeEmphasis::Us50,
                 squelch: None,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),

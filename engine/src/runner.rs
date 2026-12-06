@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::thread::JoinHandle;
 
 use messages::{
-    AgcSpeed, AmDetector, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
+    AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
     FrameRate, Frequency, Gain, SampleRate, SpectrumFrame, Squelch, Tone, TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
@@ -105,6 +105,8 @@ pub struct ListenSettings {
     pub am_detector: AmDetector,
     /// The tone control for the mode in use.
     pub tone: Tone,
+    /// The audio cuts for the mode in use.
+    pub cut: AudioCut,
     /// Used while the mode is SSB.
     pub agc_speed: AgcSpeed,
     /// The zero-tail squelch for the mode in use.
@@ -300,6 +302,7 @@ impl Session {
                 de_emphasis: settings.de_emphasis,
                 am_detector: settings.am_detector,
                 tone: settings.tone,
+                cut: settings.cut,
                 agc_speed: settings.agc_speed,
                 zero_tail: settings.zero_tail,
                 squelch: settings.squelch,
@@ -494,6 +497,14 @@ impl Session {
         self.settings.width = width;
         self.settings.center = Some(center);
         Ok(())
+    }
+
+    /// Change the audio cuts while receiving.
+    pub fn set_cut(&mut self, cut: AudioCut) {
+        if let Some(worker) = &mut self.worker {
+            worker.set_cut(cut);
+        }
+        self.settings.cut = cut;
     }
 
     /// Change the tone control while receiving.

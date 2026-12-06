@@ -13,6 +13,7 @@ fn active_vfo_is_found_by_id() {
             agc_speed: AgcSpeed::Medium,
             zero_tail: ZeroTail::DEFAULT,
             tone: Tone::default(),
+            cut: AudioCut::default(),
             de_emphasis: DeEmphasis::Us50,
             squelch: None,
             squelch_threshold: Squelch::from_db(-60.0).unwrap(),

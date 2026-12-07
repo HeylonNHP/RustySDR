@@ -226,6 +226,7 @@ export component MainWindow inherits Window {
     out property <length> waterfall-height: root.show-waterfall ? pictures.height - pictures.plot-height - 16px : 0px;
     // A click on the pictures, from 0 at their left edge to 1 at their right.
     callback picture-clicked(float);
+    callback picture-dragged(float);
     in property <image> plot-image;
     in property <image> waterfall-image;
     in property <bool> show-waterfall: true;
@@ -1104,14 +1105,24 @@ export component MainWindow inherits Window {
             }
 
             // The spectrum over the waterfall, sharing one frequency axis and the station's marker.
-            // A click tunes to that place, and the scroll wheel steps the station.
+            // A click tunes to that place, dragging moves the station with the pointer, and the scroll wheel steps the station.
             pictures := TouchArea {
                 x: root.panel-right ? 0px : area.panel-space;
                 y: 0px;
                 width: parent.width - area.panel-space;
                 height: parent.height;
                 mouse-cursor: crosshair;
-                clicked => { root.picture-clicked(self.mouse-x / self.width); }
+                // Tune on the press, then follow the pointer while it is held down.
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        root.picture-clicked(self.mouse-x / self.width);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.picture-dragged(self.mouse-x / self.width);
+                    }
+                }
 
                 scroll-event(event) => {
                     root.scroll-frequency(false, event.delta-y / 1px);

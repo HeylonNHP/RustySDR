@@ -395,15 +395,33 @@ impl Link {
         link.connect_display(window);
         link.connect_frame_rate(window);
         link.connect_capture(window);
+        // The last tuning sent from the pictures, so a drag sends only when the frequency changes.
+        let last = Rc::new(RefCell::new(None));
         window.on_picture_clicked({
             let link = link.clone();
+            let last = last.clone();
             move |across| {
                 let command = link.model.borrow_mut().click(across);
-                if let Some(command) = command {
+                if let Some(command) = command.clone() {
                     link.shown.borrow_mut().ask(Target::Station);
                     link.send(command);
                 }
+                *last.borrow_mut() = command;
                 link.refresh();
+            }
+        });
+        window.on_picture_dragged({
+            let link = link.clone();
+            move |across| {
+                let command = link.model.borrow_mut().click(across);
+                if command.is_some() && *last.borrow() != command {
+                    link.shown.borrow_mut().ask(Target::Station);
+                    if let Some(command) = command.clone() {
+                        link.send(command);
+                    }
+                    *last.borrow_mut() = command;
+                    link.refresh();
+                }
             }
         });
         link.meter.borrow_mut().new_rows_only(display.new_rows_only);

@@ -162,6 +162,7 @@ fn setting(saved: Saved) -> Setting {
         Saved::PanelShown(on) => Setting::PanelShown(on),
         Saved::PanelOnRight(on) => Setting::PanelOnRight(on),
         Saved::PanelWidth(width) => Setting::PanelWidth(width),
+        Saved::PlotPercent(percent) => Setting::PlotPercent(percent),
         Saved::RecordingFolder(folder) => {
             Setting::RecordingFolder(folder.to_string_lossy().into_owned())
         },

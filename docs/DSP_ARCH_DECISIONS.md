@@ -1407,3 +1407,11 @@ tunes). Changing one while receiving tunes the same centre again.
   bias tee's power could not be measured without a load. Offset tuning was refused, as said.
 - **Not checked:** what direct sampling shows on a dongle without the Blog V4's own upconverter,
   and the display's frequency scale while it is on.
+
+### Dragging the split between spectrum and waterfall (2026-12-07)
+
+The strip with the frequency axis, between the spectrum and the waterfall, is a handle: the
+pointer becomes a vertical resize arrow over it and a drag moves the split. The spectrum takes
+15% to 85% of the height, and the share is saved as `[ui] plot_percent` (default 33, which is the
+old fixed third) when the button is let go. The panel's edge is dragged the same way. A click on
+the strip does not tune.

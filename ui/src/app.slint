@@ -122,6 +122,8 @@ export component MainWindow inherits Window {
     in-out property <bool> panel-shown: true;
     in-out property <bool> panel-right;
     in-out property <length> panel-width: 300px;
+    // The share of the pictures' height the spectrum takes; the waterfall has the rest.
+    in-out property <float> plot-share: 0.33;
     // How far the panel is scrolled: 0, or negative.
     in-out property <length> panel-scroll;
     in-out property <bool> radio-open: true;
@@ -1116,9 +1118,9 @@ export component MainWindow inherits Window {
                     accept
                 }
 
-                // Placed by hand: a third of the height for the plot and the rest for the waterfall.
-                // A layout would size them by their pictures.
-                property <length> plot-height: (self.height - 16px) / (root.show-waterfall ? 3 : 1);
+                // Placed by hand: a share of the height for the plot (dragged at the axis) and the
+                // rest for the waterfall. A layout would size them by their pictures.
+                property <length> plot-height: root.show-waterfall ? (self.height - 16px) * clamp(root.plot-share, 0.15, 0.85) : self.height - 16px;
 
                 Rectangle {
                     y: 0;
@@ -1157,6 +1159,27 @@ export component MainWindow inherits Window {
                     source: root.waterfall-image;
                     image-fit: fill;
                     image-rendering: pixelated;
+                }
+
+                // The strip with the axis is a handle: drag it to give the spectrum more or less.
+                // Over it a click does not tune.
+                if root.show-waterfall: TouchArea {
+                    y: pictures.plot-height;
+                    height: 16px;
+                    mouse-cursor: ns-resize;
+                    property <length> grabbed;
+                    pointer-event(event) => {
+                        if event.kind == PointerEventKind.down {
+                            self.grabbed = self.mouse-y;
+                        } else if event.kind == PointerEventKind.up {
+                            root.layout-changed("split");
+                        }
+                    }
+                    moved => {
+                        if self.pressed {
+                            root.plot-share = clamp((pictures.plot-height + self.mouse-y - self.grabbed) / (pictures.height - 16px), 0.15, 0.85);
+                        }
+                    }
                 }
 
                 // The channel, shaded, and the tuned frequency.

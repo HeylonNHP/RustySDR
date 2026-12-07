@@ -8,6 +8,7 @@ fn layout() -> Layout {
         panel_shown: true,
         panel_on_right: false,
         panel_width: 300,
+        plot_percent: 33,
         folded_sections: Vec::new(),
         scanner: ScannerStart {
             settings: ScannerSaved {

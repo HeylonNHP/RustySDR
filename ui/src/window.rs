@@ -424,6 +424,7 @@ impl Link {
         window.set_panel_shown(layout.panel_shown);
         window.set_panel_right(layout.panel_on_right);
         window.set_panel_width(layout.panel_width.clamp(260, 520) as f32);
+        window.set_plot_share(layout.plot_percent.clamp(15, 85) as f32 / 100.0);
         let open = |name: &str| !layout.folded_sections.iter().any(|folded| folded == name);
         let [radio, receiver, audio, recording, display, diagnostics] = SECTIONS;
         window.set_radio_open(open(radio));
@@ -481,6 +482,7 @@ impl Link {
             "panel" => Saved::PanelShown(window.get_panel_shown()),
             "side" => Saved::PanelOnRight(window.get_panel_right()),
             "width" => Saved::PanelWidth(window.get_panel_width().round() as u32),
+            "split" => Saved::PlotPercent((window.get_plot_share() * 100.0).round() as u32),
             // A section was folded or opened.
             _ => {
                 let open = [

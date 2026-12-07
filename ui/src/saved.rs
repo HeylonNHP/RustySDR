@@ -60,6 +60,8 @@ pub enum Saved {
     PanelShown(bool),
     PanelOnRight(bool),
     PanelWidth(u32),
+    /// The share of the pictures' height the spectrum takes, in percent.
+    PlotPercent(u32),
     RecordingFolder(PathBuf),
     RecordingFormat(RecordingFormat),
     RecordingRate(RecordingRate),
@@ -88,6 +90,8 @@ pub struct Layout {
     pub panel_shown: bool,
     pub panel_on_right: bool,
     pub panel_width: u32,
+    /// The share of the pictures' height the spectrum takes, in percent.
+    pub plot_percent: u32,
     pub folded_sections: Vec<String>,
     pub scanner: ScannerStart,
 }

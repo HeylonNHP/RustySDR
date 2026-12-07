@@ -364,6 +364,7 @@ geometry = { x = 100, y = 100, width = 1280, height = 720 }
 panel_shown = true
 panel_on_right = false
 panel_width = 300        # logical pixels
+plot_percent = 33        # the spectrum's share of the height; drag the axis strip to change
 folded_sections = []     # any of "radio", "receiver", "audio", "display", "diagnostics"
 
 # ---------------------------------------------------------------------------

@@ -468,6 +468,7 @@ pub(crate) fn run(
         panel_shown: config.ui.panel_shown,
         panel_on_right: config.ui.panel_on_right,
         panel_width: config.ui.panel_width,
+        plot_percent: config.ui.plot_percent,
         folded_sections: config.ui.folded_sections.clone(),
         scanner: ui::ScannerStart {
             settings: ui::ScannerSaved {

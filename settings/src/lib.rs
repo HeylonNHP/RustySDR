@@ -621,6 +621,10 @@ pub struct UiConfig {
     pub panel_on_right: bool,
     #[serde(default = "ui_panel_width_default")]
     pub panel_width: u32,
+    /// How much of the pictures' height the spectrum takes, in percent; the waterfall has the
+    /// rest.
+    #[serde(default = "ui_plot_percent_default")]
+    pub plot_percent: u32,
     /// Names of the panel's sections that are folded shut.
     #[serde(default)]
     pub folded_sections: Vec<String>,
@@ -650,6 +654,9 @@ fn ui_panel_shown_default() -> bool {
 fn ui_panel_width_default() -> u32 {
     300
 }
+fn ui_plot_percent_default() -> u32 {
+    33
+}
 
 impl Default for UiConfig {
     fn default() -> Self {
@@ -663,6 +670,7 @@ impl Default for UiConfig {
             panel_shown: ui_panel_shown_default(),
             panel_on_right: false,
             panel_width: ui_panel_width_default(),
+            plot_percent: ui_plot_percent_default(),
             folded_sections: Vec::new(),
         }
     }

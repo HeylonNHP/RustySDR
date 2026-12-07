@@ -219,6 +219,56 @@ fn the_panel_hides_resizes_and_swaps_sides(
     assert_eq!(tunes_at(1_000.0, 600.0), None);
     window.set_panel_right(false);
 
+    // The strip between the spectrum and the waterfall is dragged to share the height. Where it
+    // is in the window is found by trying: a drag that starts on it moves the split, and one
+    // that starts anywhere else does not.
+    {
+        window.set_plot_share(0.33);
+        window
+            .window()
+            .set_size(slint::PhysicalSize::new(1_100, 700));
+        slint::platform::update_timers_and_animations();
+        let drag = |from: f32, by: f32| {
+            let at = |y| slint::LogicalPosition::new(700.0, y);
+            for event in [
+                WindowEvent::PointerMoved { position: at(from) },
+                WindowEvent::PointerPressed {
+                    position: at(from),
+                    button,
+                },
+                WindowEvent::PointerMoved {
+                    position: at(from + by),
+                },
+                WindowEvent::PointerReleased {
+                    position: at(from + by),
+                    button,
+                },
+            ] {
+                window.window().dispatch_event(event);
+            }
+            slint::platform::update_timers_and_animations();
+        };
+        let start = window.get_plot_height();
+        let grabbed = (40..400)
+            .map(|y| y as f32)
+            .find(|&y| {
+                drag(y, 40.0);
+                (window.get_plot_share() - 0.33).abs() > 0.001
+            })
+            .expect("a strip to drag");
+        let wider = window.get_plot_height();
+        assert!(wider > start + 20.0, "{start} to {wider}");
+        // Back up by the same amount, then far beyond either end.
+        drag(grabbed + 40.0, -40.0);
+        assert!((window.get_plot_height() - start).abs() < 2.0);
+        drag(grabbed, 2_000.0);
+        assert_eq!(window.get_plot_share(), 0.85);
+        // The strip is lower now by as much as the spectrum has grown.
+        drag(grabbed + (window.get_plot_height() - start), -4_000.0);
+        assert_eq!(window.get_plot_share(), 0.15);
+        window.set_plot_share(1.0 / 3.0);
+    }
+
     // A panel scrolled to its end does not stay there once it all fits.
     let button_at = |height| {
         window
@@ -307,6 +357,7 @@ fn the_window_is_restored_and_changes_are_reported_for_saving(window: &MainWindo
         panel_shown: true,
         panel_on_right: true,
         panel_width: 9_999,
+        plot_percent: 90,
         folded_sections: vec!["audio".to_owned(), "unknown".to_owned()],
         scanner: crate::saved::ScannerStart {
             settings: crate::saved::ScannerSaved {
@@ -334,6 +385,13 @@ fn the_window_is_restored_and_changes_are_reported_for_saving(window: &MainWindo
     scale(1.0);
     assert!(window.get_panel_right() && window.get_panel_shown());
     assert_eq!(window.get_panel_width(), 520.0);
+    assert_eq!(
+        window.get_plot_share(),
+        0.85,
+        "kept within what leaves a waterfall"
+    );
+    // The next part of the test expects exactly a third.
+    window.set_plot_share(1.0 / 3.0);
     assert!(window.get_radio_open() && !window.get_audio_open());
     assert!(!window.get_auto_range());
     assert!(window.get_new_rows_only());

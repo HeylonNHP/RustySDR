@@ -36,6 +36,8 @@ pub enum Setting {
     PanelShown(bool),
     PanelOnRight(bool),
     PanelWidth(u32),
+    /// The spectrum's share of the pictures' height, in percent.
+    PlotPercent(u32),
     /// The names of the panel's sections that are folded shut.
     FoldedSections(Vec<String>),
     /// Where recordings go, as the user typed it.
@@ -130,6 +132,7 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
         Setting::PanelShown(on) => set(document, "ui", "panel_shown", (*on).into()),
         Setting::PanelOnRight(on) => set(document, "ui", "panel_on_right", (*on).into()),
         Setting::PanelWidth(width) => set(document, "ui", "panel_width", whole(*width)),
+        Setting::PlotPercent(percent) => set(document, "ui", "plot_percent", whole(*percent)),
         Setting::FoldedSections(names) => {
             let names: Array = names.iter().map(String::as_str).collect();
             set(document, "ui", "folded_sections", names.into())

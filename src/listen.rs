@@ -16,9 +16,9 @@ use engine::device::{self, OpenRadio, synthetic};
 use engine::runner::{ListenSettings, Session, SpectrumOptions, Status, tuning};
 use engine::spectrum::Window;
 use messages::{
-    AgcSpeed, AmDetector, AudioCut, ChannelWidth, DeEmphasis, DemodMode, FrameRate, Frequency,
-    Gain, RecordingFormat, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, Volume,
-    ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, ChannelWidth, DeEmphasis, DemodMode, DirectSampling, FrameRate,
+    Frequency, Gain, Hardware, RecordingFormat, SampleRate, Squelch, StereoMode, StereoThreshold,
+    Tone, Volume, ZeroTail,
 };
 use settings::Config;
 
@@ -163,6 +163,25 @@ pub(crate) fn am_detector_from_config(name: &str) -> Option<AmDetector> {
     ]
     .into_iter()
     .find(|&detector| am_detector_name(detector) == name)
+}
+
+/// The config's name for a direct sampling setting.
+pub(crate) fn direct_sampling_name(mode: DirectSampling) -> &'static str {
+    match mode {
+        DirectSampling::Off => "off",
+        DirectSampling::IBranch => "i",
+        DirectSampling::QBranch => "q",
+    }
+}
+
+pub(crate) fn direct_sampling_from_config(name: &str) -> Option<DirectSampling> {
+    [
+        DirectSampling::Off,
+        DirectSampling::IBranch,
+        DirectSampling::QBranch,
+    ]
+    .into_iter()
+    .find(|&mode| direct_sampling_name(mode) == name)
 }
 
 /// The config's name for wide FM's stereo setting.
@@ -339,6 +358,7 @@ fn listen_settings(
         dc_block: args.dc_block || config.device.dc_block,
         gain,
         rtl_agc: false,
+        hardware: Hardware::default(),
         output_rate_hz,
         spectrum: args
             .spectrum

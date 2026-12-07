@@ -33,6 +33,10 @@ unsafe extern "C" {
     pub(super) fn rtlsdr_get_tuner_type(dev: *mut Dev) -> c_int;
     /// Zero makes the filter follow the sample rate.
     pub(super) fn rtlsdr_set_tuner_bandwidth(dev: *mut Dev, bandwidth: u32) -> c_int;
+    pub(super) fn rtlsdr_set_freq_correction(dev: *mut Dev, ppm: c_int) -> c_int;
+    pub(super) fn rtlsdr_set_direct_sampling(dev: *mut Dev, mode: c_int) -> c_int;
+    pub(super) fn rtlsdr_set_offset_tuning(dev: *mut Dev, on: c_int) -> c_int;
+    pub(super) fn rtlsdr_set_bias_tee(dev: *mut Dev, on: c_int) -> c_int;
     pub(super) fn rtlsdr_reset_buffer(dev: *mut Dev) -> c_int;
     pub(super) fn rtlsdr_read_async(
         dev: *mut Dev,

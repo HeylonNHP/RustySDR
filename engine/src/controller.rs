@@ -11,9 +11,9 @@ use std::time::{Duration, Instant};
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
-    DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, RecordingSettings,
-    RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot, StereoMode, StereoThreshold, Tone,
-    TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
+    DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, Hardware,
+    RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot, StereoMode,
+    StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 
@@ -468,6 +468,10 @@ impl<B: Backend> Controller<B> {
             },
             Command::SetTunerAgc(on) => self.set_gain(on, self.manual_gain),
             Command::SetRtlAgc(on) => self.set_rtl_agc(on),
+            command @ (Command::SetFrequencyCorrection(_)
+            | Command::SetDirectSampling(_)
+            | Command::SetOffsetTuning(_)
+            | Command::SetBiasTee(_)) => self.handle_hardware(command),
             Command::SetDcBlock(on) => {
                 self.defaults.listen.dc_block = on;
                 if let Some(running) = &mut self.running {
@@ -622,6 +626,54 @@ impl<B: Backend> Controller<B> {
             self.report("The radio would not change its automatic gain.".to_owned());
         } else {
             self.defaults.listen.rtl_agc = on;
+        }
+        self.send_state();
+    }
+
+    fn handle_hardware(&mut self, command: Command) {
+        match command {
+            Command::SetFrequencyCorrection(correction) => self.set_hardware(
+                "frequency correction",
+                |hardware| hardware.correction = correction,
+                |session| session.set_frequency_correction(correction),
+            ),
+            Command::SetDirectSampling(mode) => self.set_hardware(
+                "direct sampling",
+                |hardware| hardware.direct_sampling = mode,
+                |session| session.set_direct_sampling(mode),
+            ),
+            Command::SetOffsetTuning(on) => self.set_hardware(
+                "offset tuning",
+                |hardware| hardware.offset_tuning = on,
+                |session| session.set_offset_tuning(on),
+            ),
+            Command::SetBiasTee(on) => self.set_hardware(
+                "the bias tee",
+                |hardware| hardware.bias_tee = on,
+                |session| session.set_bias_tee(on),
+            ),
+            _ => unreachable!("only front-end commands are sent here"),
+        }
+    }
+
+    /// Change one of the radio's front-end settings. While receiving, the radio must accept it
+    /// first; otherwise the user is told and the setting stays as it was.
+    fn set_hardware(
+        &mut self,
+        name: &str,
+        change: impl FnOnce(&mut Hardware),
+        apply: impl FnOnce(&mut Session) -> Result<(), RunnerError>,
+    ) {
+        match self
+            .running
+            .as_mut()
+            .map(|running| apply(&mut running.session))
+        {
+            Some(Err(error)) => {
+                tracing::warn!(event = "hardware_setting_failed", setting = name, %error);
+                self.report(format!("The radio would not change {name}: {error}."));
+            },
+            _ => change(&mut self.defaults.listen.hardware),
         }
         self.send_state();
     }
@@ -1227,6 +1279,7 @@ impl<B: Backend> Controller<B> {
                 tuner_agc: self.tuner_agc,
                 rtl_agc: listen.rtl_agc,
                 dc_block: listen.dc_block,
+                hardware: listen.hardware,
             },
             vfos: vec![VfoState {
                 id: VfoId(0),

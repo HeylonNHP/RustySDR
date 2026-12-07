@@ -12,7 +12,10 @@ use std::ptr::{self, NonNull};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
-use messages::{DeviceId, DeviceInfo, Frequency, Gain, SampleRate, TunerBandwidth};
+use messages::{
+    DeviceId, DeviceInfo, DirectSampling, Frequency, FrequencyCorrection, Gain, SampleRate,
+    TunerBandwidth,
+};
 use num_complex::Complex32;
 
 use super::{
@@ -36,6 +39,11 @@ const R82XX_FILTERS_HZ: [u32; 19] = [
 const BUFFER_BYTES: u32 = BLOCK_SAMPLES as u32 * 2;
 /// The rate assumed until one is set.
 const USUAL_RATE_HZ: u32 = 2_048_000;
+
+/// What `rtlsdr_set_freq_correction` answers for a value already in use.
+const ALREADY_SET: c_int = -2;
+/// What `rtlsdr_set_offset_tuning` answers for a tuner without it.
+const NOT_SUPPORTED: c_int = -2;
 
 // libusb error codes that `rtlsdr_open` passes through.
 const LIBUSB_ERROR_ACCESS: c_int = -3;
@@ -292,6 +300,52 @@ impl Radio for RtlRadio {
         // SAFETY: the device is open while `handle` lives.
         check("set RTL AGC", unsafe {
             ffi::rtlsdr_set_agc_mode(self.handle.ptr(), c_int::from(on))
+        })
+    }
+
+    fn set_frequency_correction(
+        &mut self,
+        correction: FrequencyCorrection,
+    ) -> Result<(), DeviceError> {
+        // SAFETY: the device is open while `handle` lives.
+        let code = unsafe { ffi::rtlsdr_set_freq_correction(self.handle.ptr(), correction.ppm()) };
+        // The library answers -2 when the value is the one already set.
+        if code == ALREADY_SET {
+            return Ok(());
+        }
+        check("set frequency correction", code)
+    }
+
+    fn set_direct_sampling(&mut self, mode: DirectSampling) -> Result<(), DeviceError> {
+        let branch = match mode {
+            DirectSampling::Off => 0,
+            DirectSampling::IBranch => 1,
+            DirectSampling::QBranch => 2,
+        };
+        // SAFETY: the device is open while `handle` lives.
+        check("set direct sampling", unsafe {
+            ffi::rtlsdr_set_direct_sampling(self.handle.ptr(), branch)
+        })
+    }
+
+    fn set_offset_tuning(&mut self, on: bool) -> Result<(), DeviceError> {
+        // SAFETY: the device is open while `handle` lives.
+        let code = unsafe { ffi::rtlsdr_set_offset_tuning(self.handle.ptr(), c_int::from(on)) };
+        // The library answers -2 for a tuner that cannot do it (the R820T).
+        if code == NOT_SUPPORTED {
+            return if on {
+                Err(DeviceError::Unsupported("offset tuning on this tuner"))
+            } else {
+                Ok(())
+            };
+        }
+        check("set offset tuning", code)
+    }
+
+    fn set_bias_tee(&mut self, on: bool) -> Result<(), DeviceError> {
+        // SAFETY: the device is open while `handle` lives.
+        check("set bias tee", unsafe {
+            ffi::rtlsdr_set_bias_tee(self.handle.ptr(), c_int::from(on))
         })
     }
 }

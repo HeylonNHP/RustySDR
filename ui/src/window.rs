@@ -143,6 +143,8 @@ struct Shown {
     center_asked: bool,
     width: Option<String>,
     width_asked: bool,
+    ppm: Option<String>,
+    ppm_asked: bool,
     hold: Option<String>,
     hold_asked: bool,
     recording_folder: Option<String>,
@@ -209,6 +211,9 @@ impl Shown {
         }
         if std::mem::take(&mut self.width_asked) {
             self.width = None;
+        }
+        if std::mem::take(&mut self.ppm_asked) {
+            self.ppm = None;
         }
         if std::mem::take(&mut self.hold_asked) {
             self.hold = None;
@@ -711,6 +716,36 @@ impl Link {
                 link.shown.borrow_mut().width_asked = true;
                 link.act(|model| model.choose_width(index));
             }
+        });
+        window.on_submit_ppm({
+            let link = self.clone();
+            move |text| {
+                let command = link.model.borrow_mut().submit_ppm(&text);
+                if let Some(command) = command {
+                    link.shown.borrow_mut().ppm_asked = true;
+                    link.send(command);
+                }
+                link.refresh();
+            }
+        });
+        window.on_abandon_ppm({
+            let link = self.clone();
+            move || {
+                link.shown.borrow_mut().ppm = None;
+                link.refresh();
+            }
+        });
+        window.on_choose_direct_sampling({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_direct_sampling(index))
+        });
+        window.on_offset_tuning_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| Some(model.set_offset_tuning(on)))
+        });
+        window.on_bias_tee_toggled({
+            let link = self.clone();
+            move |on| link.act(|model| Some(model.set_bias_tee(on)))
         });
         window.on_submit_width({
             let link = self.clone();
@@ -1228,6 +1263,11 @@ impl Link {
             window.set_rate_text(rate.as_str().into());
             shown.rate = Some(rate);
         }
+        let ppm = model.ppm_text();
+        if shown.ppm.as_ref() != Some(&ppm) {
+            window.set_ppm_text(ppm.as_str().into());
+            shown.ppm = Some(ppm);
+        }
         if shown.width.as_ref() != Some(&width) {
             window.set_width_text(width.as_str().into());
             shown.width = Some(width);
@@ -1253,6 +1293,9 @@ impl Link {
             window.set_tuner_agc(model.tuner_agc());
             window.set_rtl_agc(model.rtl_agc());
             window.set_dc_block(model.dc_block());
+            window.set_direct_sampling_index(model.direct_sampling_index());
+            window.set_offset_tuning(model.offset_tuning());
+            window.set_bias_tee(model.bias_tee());
             // The end of the slider before its position, and never the same as its start.
             window.set_gain_last(model.gain_last().max(1) as f32);
             window.set_gain_position(model.gain_index() as f32);

@@ -212,7 +212,7 @@ fn tail(tail: SavedTail) -> Value {
 
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 36] = [
+    let values: [(&str, Option<Value>); 40] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
@@ -260,6 +260,13 @@ fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(
         ("tuner_agc", session.tuner_agc.map(Value::from)),
         ("rtl_agc", session.rtl_agc.map(Value::from)),
         ("dc_block", session.dc_block.map(Value::from)),
+        ("ppm", session.ppm.map(Value::from)),
+        (
+            "direct_sampling",
+            session.direct_sampling.as_deref().map(Value::from),
+        ),
+        ("offset_tuning", session.offset_tuning.map(Value::from)),
+        ("bias_tee", session.bias_tee.map(Value::from)),
         ("squelch_on", session.squelch_on.map(Value::from)),
         ("squelch_db", session.squelch_db.map(Value::from)),
         ("volume", session.volume.map(Value::from)),

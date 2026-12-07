@@ -2,7 +2,8 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
-    FrameRate, Squelch, StereoMode, StereoThreshold, Tone, VfoId, VfoSettings, Volume, ZeroTail,
+    DirectSampling, FrameRate, FrequencyCorrection, Squelch, StereoMode, StereoThreshold, Tone,
+    VfoId, VfoSettings, Volume, ZeroTail,
 };
 
 use super::ViewModel;
@@ -23,6 +24,12 @@ const DETECTORS: [AmDetector; 4] = [
     AmDetector::Synchronous,
     AmDetector::SynchronousUpper,
     AmDetector::SynchronousLower,
+];
+/// The direct sampling choices, in the order of the list in the window.
+const DIRECT_SAMPLINGS: [DirectSampling; 3] = [
+    DirectSampling::Off,
+    DirectSampling::IBranch,
+    DirectSampling::QBranch,
 ];
 /// The stereo choices, in the order of the list in the window.
 const STEREOS: [StereoMode; 3] = [StereoMode::Mono, StereoMode::Stereo, StereoMode::Auto];
@@ -296,6 +303,61 @@ impl ViewModel {
 
     pub(crate) fn set_dc_block(&mut self, on: bool) -> Command {
         self.for_device(Command::SetDcBlock(on))
+    }
+
+    /// The crystal correction in parts per million, as shown in its box.
+    pub(crate) fn ppm_text(&self) -> String {
+        self.device()
+            .map(|device| device.hardware.correction.ppm().to_string())
+            .unwrap_or_default()
+    }
+
+    /// A correction was typed and Enter pressed.
+    pub(crate) fn submit_ppm(&mut self, text: &str) -> Option<Command> {
+        let ppm = text
+            .trim()
+            .trim_start_matches('+')
+            .parse::<i32>()
+            .ok()
+            .and_then(FrequencyCorrection::from_ppm);
+        let Some(ppm) = ppm else {
+            self.error = Some(format!(
+                "\u{201c}{text}\u{201d} is not a correction from {} to {} ppm.",
+                FrequencyCorrection::PPM.start(),
+                FrequencyCorrection::PPM.end()
+            ));
+            return None;
+        };
+        Some(self.for_device(Command::SetFrequencyCorrection(ppm)))
+    }
+
+    pub(crate) fn direct_sampling_index(&self) -> i32 {
+        index_of(
+            &DIRECT_SAMPLINGS,
+            self.device().map(|device| device.hardware.direct_sampling),
+        )
+    }
+
+    pub(crate) fn choose_direct_sampling(&mut self, index: i32) -> Option<Command> {
+        let mode = *DIRECT_SAMPLINGS.get(usize::try_from(index).ok()?)?;
+        Some(self.for_device(Command::SetDirectSampling(mode)))
+    }
+
+    pub(crate) fn offset_tuning(&self) -> bool {
+        self.device()
+            .is_some_and(|device| device.hardware.offset_tuning)
+    }
+
+    pub(crate) fn set_offset_tuning(&mut self, on: bool) -> Command {
+        self.for_device(Command::SetOffsetTuning(on))
+    }
+
+    pub(crate) fn bias_tee(&self) -> bool {
+        self.device().is_some_and(|device| device.hardware.bias_tee)
+    }
+
+    pub(crate) fn set_bias_tee(&mut self, on: bool) -> Command {
+        self.for_device(Command::SetBiasTee(on))
     }
 
     /// Whether the radio has said what its gain steps are.

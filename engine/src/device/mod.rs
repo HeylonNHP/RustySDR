@@ -13,7 +13,10 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use messages::{DeviceId, DeviceInfo, Frequency, Gain, SampleRate, TunerBandwidth};
+use messages::{
+    DeviceId, DeviceInfo, DirectSampling, Frequency, FrequencyCorrection, Gain, SampleRate,
+    TunerBandwidth,
+};
 use num_complex::Complex32;
 use thiserror::Error;
 
@@ -64,6 +67,29 @@ pub trait Radio: Send + fmt::Debug {
     fn set_gain(&mut self, gain: Gain) -> Result<(), DeviceError>;
     fn set_tuner_agc(&mut self, on: bool) -> Result<(), DeviceError>;
     fn set_rtl_agc(&mut self, on: bool) -> Result<(), DeviceError>;
+
+    /// Correct the crystal's error. Takes effect at the next [`set_center_frequency`](Self::set_center_frequency).
+    fn set_frequency_correction(
+        &mut self,
+        _correction: FrequencyCorrection,
+    ) -> Result<(), DeviceError> {
+        Err(DeviceError::Unsupported("frequency correction"))
+    }
+
+    /// Read the converter directly. Set the centre frequency again afterwards.
+    fn set_direct_sampling(&mut self, _mode: DirectSampling) -> Result<(), DeviceError> {
+        Err(DeviceError::Unsupported("direct sampling"))
+    }
+
+    /// Move the tuner's oscillator away from the centre. Set the centre frequency again after.
+    fn set_offset_tuning(&mut self, _on: bool) -> Result<(), DeviceError> {
+        Err(DeviceError::Unsupported("offset tuning"))
+    }
+
+    /// Power the antenna through its cable.
+    fn set_bias_tee(&mut self, _on: bool) -> Result<(), DeviceError> {
+        Err(DeviceError::Unsupported("a bias tee"))
+    }
 
     /// The tuner chip's name, where the source has one.
     fn tuner_name(&self) -> Option<&'static str> {

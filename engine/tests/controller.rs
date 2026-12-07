@@ -41,6 +41,7 @@ fn listen() -> ListenSettings {
         zero_tail: ZeroTail::DEFAULT,
         squelch: None,
         dc_block: false,
+        hardware: messages::Hardware::default(),
         gain: None,
         rtl_agc: false,
         output_rate_hz: 48_000,
@@ -1539,5 +1540,39 @@ fn tuning_by_hand_or_stopping_the_receiver_ends_a_scan() {
     harness.send(Command::Stop);
     let stopped = harness.scan_report(|r| r.phase == messages::ScanPhase::Stopped);
     assert_eq!(stopped.reason, Some(messages::ScanEnd::ReceiverStopped));
+    harness.quit();
+}
+
+#[test]
+fn front_end_settings_are_kept_whether_or_not_the_radio_has_them() {
+    use messages::{DirectSampling, FrequencyCorrection};
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next();
+    harness.next_state();
+
+    // Before Start.
+    let ppm = FrequencyCorrection::from_ppm(-23).expect("ppm");
+    harness.send(Command::SetFrequencyCorrection(ppm));
+    assert_eq!(harness.next_state().0.device.hardware.correction, ppm);
+    harness.send(Command::SetBiasTee(true));
+    assert!(harness.next_state().0.device.hardware.bias_tee);
+
+    // The fake radio has none of them, which is not an error, and they are kept.
+    harness.send(Command::Start);
+    harness.next_state();
+    harness.send(Command::SetDirectSampling(DirectSampling::QBranch));
+    let hardware = harness.next_state().0.device.hardware;
+    assert_eq!(hardware.direct_sampling, DirectSampling::QBranch);
+    assert_eq!(hardware.correction, ppm);
+    assert!(hardware.bias_tee);
+    // Offset tuning is the exception: asking for it from a radio that cannot is said, and not
+    // kept, so the box does not show something that is not so.
+    harness.send(Command::SetOffsetTuning(true));
+    let (state, error) = harness.next_state();
+    assert!(error.is_some());
+    assert!(!state.device.hardware.offset_tuning);
     harness.quit();
 }

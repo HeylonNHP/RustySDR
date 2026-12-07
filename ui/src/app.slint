@@ -185,6 +185,10 @@ export component MainWindow inherits Window {
     in-out property <bool> tuner-agc;
     in-out property <bool> rtl-agc;
     in-out property <bool> dc-block;
+    in-out property <string> ppm-text;
+    in-out property <int> direct-sampling-index;
+    in-out property <bool> offset-tuning;
+    in-out property <bool> bias-tee;
     in property <bool> gain-known;
     in property <float> gain-last: 1;
     in-out property <float> gain-position;
@@ -204,6 +208,11 @@ export component MainWindow inherits Window {
     callback tuner-agc-toggled(bool);
     callback rtl-agc-toggled(bool);
     callback dc-block-toggled(bool);
+    callback submit-ppm(string);
+    callback abandon-ppm();
+    callback choose-direct-sampling(int);
+    callback offset-tuning-toggled(bool);
+    callback bias-tee-toggled(bool);
     callback volume-moved(float);
     callback muted-toggled(bool);
     callback squelch-toggled(bool);
@@ -535,6 +544,48 @@ export component MainWindow inherits Window {
                             text: "Remove DC spike";
                             checked <=> root.dc-block;
                             toggled => { root.dc-block-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        Row {
+                            RowName { text: "Correction"; }
+                            LineEdit {
+                                horizontal-stretch: 1;
+                                min-width: 50px;
+                                text <=> root.ppm-text;
+                                accepted(value) => { root.submit-ppm(value); }
+                                changed has-focus => {
+                                    if self.has-focus {
+                                        panel.reveal(self.absolute-position.y, self.height);
+                                    } else {
+                                        root.abandon-ppm();
+                                    }
+                                }
+                            }
+                            Text {
+                                text: "ppm";
+                                vertical-alignment: center;
+                            }
+                        }
+                        Row {
+                            RowName { text: "Input"; }
+                            ComboBox {
+                                horizontal-stretch: 1;
+                                model: ["Tuner", "Direct (I)", "Direct (Q)"];
+                                current-index <=> root.direct-sampling-index;
+                                selected => { root.choose-direct-sampling(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+                        CheckBox {
+                            text: "Offset tuning";
+                            checked <=> root.offset-tuning;
+                            toggled => { root.offset-tuning-toggled(self.checked); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+                        CheckBox {
+                            text: "Bias tee";
+                            checked <=> root.bias-tee;
+                            toggled => { root.bias-tee-toggled(self.checked); }
                             changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                         }
                     }

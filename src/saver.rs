@@ -16,8 +16,8 @@ use settings::{SavedCut, SavedTail, SavedTone};
 use ui::Saved;
 
 use crate::listen::{
-    agc_speed_name, am_detector_name, de_emphasis_name, mode_name, recording_format_name,
-    stereo_name,
+    agc_speed_name, am_detector_name, de_emphasis_name, direct_sampling_name, mode_name,
+    recording_format_name, stereo_name,
 };
 
 /// How long without a change before writing.
@@ -246,6 +246,10 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         tuner_agc: Some(device.tuner_agc),
         rtl_agc: Some(device.rtl_agc),
         dc_block: Some(device.dc_block),
+        ppm: Some(i64::from(device.hardware.correction.ppm())),
+        direct_sampling: Some(direct_sampling_name(device.hardware.direct_sampling).to_owned()),
+        offset_tuning: Some(device.hardware.offset_tuning),
+        bias_tee: Some(device.hardware.bias_tee),
         squelch_on: Some(vfo.squelch.is_some()),
         squelch_db: Some(tidy(vfo.squelch_threshold.db(), 10.0)),
         volume: Some(tidy(vfo.volume.level(), 1_000.0)),

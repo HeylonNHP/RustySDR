@@ -13,14 +13,15 @@ use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FlacLevel, FrameRate, Frequency, Gain, RecordingRate, RecordingSettings, SampleRate, Squelch,
-    StereoThreshold, Tone, TunerBandwidth, Volume, ZeroTail,
+    FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, RecordingRate, RecordingSettings,
+    SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth, Volume, ZeroTail,
 };
 use settings::{Config, SessionConfig};
 
 use crate::listen::{
-    agc_speed_from_config, am_detector_from_config, de_emphasis_from_config, frequency_from_mhz,
-    mode_from_config, recording_format_from_config, spectrum_options, stereo_from_config,
+    agc_speed_from_config, am_detector_from_config, de_emphasis_from_config,
+    direct_sampling_from_config, frequency_from_mhz, mode_from_config,
+    recording_format_from_config, spectrum_options, stereo_from_config,
 };
 use crate::logging::Toggle;
 use crate::measure::{Opened, Receiver};
@@ -249,6 +250,24 @@ fn zero_tails(session: &SessionConfig) -> ZeroTails {
 }
 
 /// What the receiver starts with: as it was left, and otherwise from the config.
+/// The radio's front-end settings as the session left them.
+fn hardware_from(session: &SessionConfig) -> messages::Hardware {
+    messages::Hardware {
+        correction: session
+            .ppm
+            .and_then(|ppm| i32::try_from(ppm).ok())
+            .and_then(FrequencyCorrection::from_ppm)
+            .unwrap_or_default(),
+        direct_sampling: session
+            .direct_sampling
+            .as_deref()
+            .and_then(direct_sampling_from_config)
+            .unwrap_or_default(),
+        offset_tuning: session.offset_tuning.unwrap_or(false),
+        bias_tee: session.bias_tee.unwrap_or(false),
+    }
+}
+
 fn defaults(
     config: &Config,
     dir: &Path,
@@ -384,6 +403,7 @@ fn defaults(
             dc_block: session.dc_block.unwrap_or(config.device.dc_block),
             gain: None,
             rtl_agc: session.rtl_agc.unwrap_or(false),
+            hardware: hardware_from(session),
             // Replaced with the sound device's rate at Start.
             output_rate_hz: 48_000,
             spectrum: Some(spectrum_options(config)?),

@@ -113,6 +113,50 @@ impl CaptureDelay {
     }
 }
 
+/// How far the radio's crystal is out, in parts per million. Cheap dongles are a few ppm off,
+/// which moves every station by that much of its frequency; this is added back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct FrequencyCorrection(i16);
+
+impl FrequencyCorrection {
+    /// The most either way. Real crystals are within about 100; this leaves room.
+    pub const PPM: std::ops::RangeInclusive<i32> = -1_000..=1_000;
+
+    pub fn from_ppm(ppm: i32) -> Option<Self> {
+        i16::try_from(ppm)
+            .ok()
+            .filter(|ppm| Self::PPM.contains(&i32::from(*ppm)))
+            .map(Self)
+    }
+
+    pub fn ppm(self) -> i32 {
+        i32::from(self.0)
+    }
+}
+
+/// Reading the radio's converter directly, which reaches below the tuner's range (HF).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum DirectSampling {
+    /// The tuner is used.
+    #[default]
+    Off,
+    /// The converter's I input.
+    IBranch,
+    /// The converter's Q input.
+    QBranch,
+}
+
+/// Settings of the radio's front end that only some radios have. A radio without one ignores it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Hardware {
+    pub correction: FrequencyCorrection,
+    pub direct_sampling: DirectSampling,
+    /// Move the tuner's oscillator off the centre, away from the DC spike.
+    pub offset_tuning: bool,
+    /// Power an active antenna or amplifier through the antenna cable.
+    pub bias_tee: bool,
+}
+
 /// Audio volume from silent (0.0) to full (1.0).
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
 pub struct Volume(f32);

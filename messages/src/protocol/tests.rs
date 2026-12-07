@@ -36,6 +36,7 @@ fn active_vfo_is_found_by_id() {
             tuner_agc: false,
             rtl_agc: false,
             dc_block: false,
+            hardware: Hardware::default(),
         },
         vfos: vec![vfo(0), vfo(1)],
         active_vfo: VfoId(1),

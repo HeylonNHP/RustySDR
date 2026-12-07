@@ -5,8 +5,9 @@ use std::time::Duration;
 
 use crate::domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DeviceId, FrameRate, Frequency, Gain, RecordingPhase, RecordingSettings, SampleRate, Squelch,
-    StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
+    DeviceId, DirectSampling, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware,
+    RecordingPhase, RecordingSettings, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 use crate::scan::{ScanReport, ScanSetup};
 
@@ -25,6 +26,8 @@ pub struct DeviceSettings {
     pub rtl_agc: bool,
     /// Remove the constant the receiver adds at its centre frequency.
     pub dc_block: bool,
+    /// The front-end settings that only some radios have.
+    pub hardware: Hardware,
 }
 
 /// Settings of one VFO.
@@ -145,6 +148,12 @@ pub enum Command {
     SetTunerAgc(bool),
     SetRtlAgc(bool),
     SetDcBlock(bool),
+    /// Correct the radio's crystal error. Retunes the radio, which is heard as a click.
+    SetFrequencyCorrection(FrequencyCorrection),
+    /// Read the converter directly, or use the tuner. Retunes, and the display jumps.
+    SetDirectSampling(DirectSampling),
+    SetOffsetTuning(bool),
+    SetBiasTee(bool),
     SetVfoFrequency {
         vfo: VfoId,
         frequency: Frequency,

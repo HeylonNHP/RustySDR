@@ -37,6 +37,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         zero_tail: ZeroTail::DEFAULT,
         squelch: None,
         dc_block: true,
+        hardware: messages::Hardware::default(),
         gain: None,
         rtl_agc: false,
         output_rate_hz,

@@ -28,6 +28,7 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
             tuner_agc: true,
             rtl_agc: false,
             dc_block: false,
+            hardware: messages::Hardware::default(),
         },
         vfos: vec![VfoState {
             id: VfoId(0),
@@ -286,4 +287,29 @@ fn the_frame_rate_is_typed_or_stepped_within_its_limits() {
         assert_eq!(model.submit_frame_rate(wrong), None, "{wrong}");
     }
     assert_eq!(model.frame_rate_text(), "5");
+}
+
+#[test]
+fn a_typed_correction_is_checked_and_the_choices_are_sent() {
+    use messages::{DirectSampling, FrequencyCorrection};
+    let mut model = ViewModel::default();
+    for (text, ppm) in [("12", 12), (" +7 ", 7), ("-100", -100), ("0", 0)] {
+        assert_eq!(
+            model.submit_ppm(text),
+            Some(Command::SetFrequencyCorrection(
+                FrequencyCorrection::from_ppm(ppm).expect("ppm")
+            )),
+            "{text}"
+        );
+    }
+    for text in ["", "abc", "1.5", "1001", "-1001"] {
+        assert_eq!(model.submit_ppm(text), None, "{text}");
+        assert!(!model.error().is_empty(), "{text}");
+    }
+    assert_eq!(
+        model.choose_direct_sampling(2),
+        Some(Command::SetDirectSampling(DirectSampling::QBranch))
+    );
+    assert_eq!(model.choose_direct_sampling(3), None);
+    assert_eq!(model.choose_direct_sampling(-1), None);
 }

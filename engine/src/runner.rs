@@ -14,8 +14,8 @@ use std::thread::JoinHandle;
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    FrameRate, Frequency, Gain, SampleRate, SpectrumFrame, Squelch, StereoMode, StereoThreshold,
-    Tone, TunerBandwidth, ZeroTail,
+    DirectSampling, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware, SampleRate,
+    SpectrumFrame, Squelch, StereoMode, StereoThreshold, Tone, TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -145,6 +145,8 @@ pub struct ListenSettings {
     pub gain: Option<Gain>,
     /// The demodulator chip's own automatic gain, separate from the tuner's.
     pub rtl_agc: bool,
+    /// The front-end settings that only some radios have.
+    pub hardware: Hardware,
     /// The rate of the audio ring, which is the sound device's rate.
     pub output_rate_hz: u32,
     /// `None` costs nothing: no consumer and no thread.
@@ -236,6 +238,20 @@ fn allow_unsupported(result: Result<(), DeviceError>) -> Result<(), DeviceError>
     }
 }
 
+/// Write the front-end settings, skipping what the radio does not have. A bias tee or offset
+/// tuning that is off is the radio's state already, so only a request to turn one on is sent.
+fn apply_hardware(radio: &mut dyn Radio, hardware: Hardware) -> Result<(), DeviceError> {
+    allow_unsupported(radio.set_frequency_correction(hardware.correction))?;
+    allow_unsupported(radio.set_direct_sampling(hardware.direct_sampling))?;
+    if hardware.offset_tuning {
+        allow_unsupported(radio.set_offset_tuning(true))?;
+    }
+    if hardware.bias_tee {
+        allow_unsupported(radio.set_bias_tee(true))?;
+    }
+    Ok(())
+}
+
 /// A fixed tuner gain, or `None` for the tuner's own automatic gain. A source with no gain
 /// control (a recording, a synthetic station) is not an error.
 fn apply_gain(radio: &mut dyn Radio, gain: Option<Gain>) -> Result<(), DeviceError> {
@@ -311,6 +327,8 @@ impl Session {
             None => tuning(settings.frequency, settings.sample_rate)?,
         };
         radio.set_sample_rate(settings.sample_rate)?;
+        // Before the centre: each of these changes how the centre is tuned.
+        apply_hardware(radio.as_mut(), settings.hardware)?;
         radio.set_center_frequency(center)?;
         // After the centre: the library retunes when the filter changes. A new radio follows the
         // rate already.
@@ -639,6 +657,65 @@ impl Session {
     pub fn set_rtl_agc(&mut self, on: bool) -> Result<(), RunnerError> {
         allow_unsupported(self.radio.set_rtl_agc(on))?;
         self.settings.rtl_agc = on;
+        Ok(())
+    }
+
+    /// Correct the radio's crystal error while receiving. The centre is tuned again, so the
+    /// correction is used at once.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the radio rejects it.
+    pub fn set_frequency_correction(
+        &mut self,
+        correction: FrequencyCorrection,
+    ) -> Result<(), RunnerError> {
+        allow_unsupported(self.radio.set_frequency_correction(correction))?;
+        self.settings.hardware.correction = correction;
+        self.tune_again()
+    }
+
+    /// Read the converter directly, or use the tuner, while receiving.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the radio rejects it.
+    pub fn set_direct_sampling(&mut self, mode: DirectSampling) -> Result<(), RunnerError> {
+        allow_unsupported(self.radio.set_direct_sampling(mode))?;
+        self.settings.hardware.direct_sampling = mode;
+        self.tune_again()
+    }
+
+    /// Move the tuner's oscillator off the centre, while receiving.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the tuner cannot do it.
+    pub fn set_offset_tuning(&mut self, on: bool) -> Result<(), RunnerError> {
+        self.radio.set_offset_tuning(on)?;
+        self.settings.hardware.offset_tuning = on;
+        self.tune_again()
+    }
+
+    /// Power the antenna through its cable, while receiving.
+    ///
+    /// # Errors
+    ///
+    /// Returns a [`RunnerError`] if the radio rejects it.
+    pub fn set_bias_tee(&mut self, on: bool) -> Result<(), RunnerError> {
+        self.radio.set_bias_tee(on)?;
+        self.settings.hardware.bias_tee = on;
+        Ok(())
+    }
+
+    /// Tune to the centre it already has: the library applies these settings when it tunes.
+    fn tune_again(&mut self) -> Result<(), RunnerError> {
+        if let Some(center) = self.settings.center {
+            self.radio.set_center_frequency(center)?;
+            if let Some(delay) = &self.delay {
+                delay.flush();
+            }
+        }
         Ok(())
     }
 

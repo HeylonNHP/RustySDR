@@ -229,7 +229,7 @@ fn the_panel_hides_resizes_and_swaps_sides(
     button_at(480);
     window.set_panel_scroll(-200.0);
     slint::platform::update_timers_and_animations();
-    button_at(1_800);
+    button_at(2_400);
     assert_eq!(window.get_panel_scroll(), 0.0);
     button_at(700);
 

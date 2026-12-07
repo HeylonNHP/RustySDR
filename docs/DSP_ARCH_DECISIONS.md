@@ -1388,3 +1388,22 @@ saving. Choices made without asking:
   platform cannot open a second window. A frame rate of 10 or less makes scanning slow, as the
   scanner sees at most one frame per frame period. The spectrum looks at only about a quarter of
   the samples (EI).
+
+### Radio front-end settings (2026-12-07)
+
+The radio's frequency correction (ppm), direct sampling (off, I or Q branch), offset tuning and
+bias tee are in the Radio section of the panel. They are one `Hardware` value in `messages`, saved
+in `[session]` as `ppm`, `direct_sampling`, `offset_tuning` and `bias_tee`, and written to the
+radio at every Start, before the centre is tuned (the library applies the first three when it
+tunes). Changing one while receiving tunes the same centre again.
+
+- A radio that has none of them (a recording, the synthetic source) ignores the setting. **Offset
+  tuning is the exception:** a radio that cannot (the R820T and R828D, which is most dongles)
+  refuses it, the user is told, and the box goes back off.
+- Tried on an RTL-SDR Blog V4 (R828D) with `engine/tests/rtlsdr_hardware.rs`
+  (`cargo test -p engine --features rtlsdr --test rtlsdr_hardware -- --ignored --test-threads=1`).
+  A correction of +60 ppm at 98 MHz moved the received spectrum 164 bins of 36.6 Hz, where 161
+  were expected. Direct sampling and the bias tee were accepted, and samples kept coming; the
+  bias tee's power could not be measured without a load. Offset tuning was refused, as said.
+- **Not checked:** what direct sampling shows on a dongle without the Blog V4's own upconverter,
+  and the display's frequency scale while it is on.

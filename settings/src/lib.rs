@@ -195,6 +195,16 @@ pub struct SessionConfig {
     pub rtl_agc: Option<bool>,
     #[serde(deserialize_with = "lenient")]
     pub dc_block: Option<bool>,
+    /// Crystal correction in parts per million.
+    #[serde(deserialize_with = "lenient")]
+    pub ppm: Option<i64>,
+    /// `off`, `i` or `q`.
+    #[serde(deserialize_with = "lenient")]
+    pub direct_sampling: Option<String>,
+    #[serde(deserialize_with = "lenient")]
+    pub offset_tuning: Option<bool>,
+    #[serde(deserialize_with = "lenient")]
+    pub bias_tee: Option<bool>,
     #[serde(deserialize_with = "lenient")]
     pub squelch_on: Option<bool>,
     #[serde(deserialize_with = "lenient")]

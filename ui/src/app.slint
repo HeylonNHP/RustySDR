@@ -82,13 +82,19 @@ component Section inherits VerticalLayout {
         }
         changed has-focus => { if self.has-focus { root.focused(self.absolute-position.y, self.height); } }
     }
-    // `@children` cannot sit inside an `if`, so a shut section keeps its controls but hides them
-    // and takes no height.
-    VerticalLayout {
-        spacing: 6px;
+    // `@children` cannot sit inside an `if`, so the controls stay and the box around them is
+    // given the height of the controls while open and none when shut. A set height is a fixed
+    // size to the layout, so what follows moves up. Hidden controls are skipped by Tab.
+    Rectangle {
+        clip: true;
         visible: root.open;
-        max-height: root.open ? 100000px : 0px;
-        @children
+        height: root.open ? body.preferred-height : 0px;
+
+        body := VerticalLayout {
+            y: 0px;
+            spacing: 6px;
+            @children
+        }
     }
 }
 

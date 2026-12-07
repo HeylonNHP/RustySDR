@@ -63,6 +63,35 @@ component FrequencyBox inherits TouchArea {
     }
 }
 
+// A part of the side panel that folds shut: a heading button, and the controls given to it
+// while it is open. Whoever uses it keeps the open state (`open <=> ...`) and hears of a change
+// through `toggled`; `focused` gives the heading's place when it takes the keyboard focus, so
+// the scrolling panel can bring it into view.
+component Section inherits VerticalLayout {
+    in property <string> title;
+    in-out property <bool> open: true;
+    callback toggled();
+    callback focused(length, length);
+    spacing: 6px;
+
+    Button {
+        text: (root.open ? "▾ " : "▸ ") + root.title;
+        clicked => {
+            root.open = !root.open;
+            root.toggled();
+        }
+        changed has-focus => { if self.has-focus { root.focused(self.absolute-position.y, self.height); } }
+    }
+    // `@children` cannot sit inside an `if`, so a shut section keeps its controls but hides them
+    // and takes no height.
+    VerticalLayout {
+        spacing: 6px;
+        visible: root.open;
+        max-height: root.open ? 100000px : 0px;
+        @children
+    }
+}
+
 // A line of controls.
 component Row inherits HorizontalLayout {
     spacing: 6px;
@@ -411,16 +440,11 @@ export component MainWindow inherits Window {
                     padding-right: 12px;
                     spacing: 6px;
 
-                    Button {
-                        text: (root.radio-open ? "▾ " : "▸ ") + "Radio";
-                        clicked => {
-                            root.radio-open = !root.radio-open;
-                            root.layout-changed("radio");
-                        }
-                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                    }
-                    if root.radio-open: VerticalLayout {
-                        spacing: 6px;
+                    Section {
+                        title: "Radio";
+                        open <=> root.radio-open;
+                        toggled => { root.layout-changed("radio"); }
+                        focused(y, height) => { panel.reveal(y, height); }
                         ComboBox {
                             model: root.devices;
                             current-index <=> root.selected-device;
@@ -501,16 +525,11 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Button {
-                        text: (root.receiver-open ? "▾ " : "▸ ") + "Receiver";
-                        clicked => {
-                            root.receiver-open = !root.receiver-open;
-                            root.layout-changed("receiver");
-                        }
-                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                    }
-                    if root.receiver-open: VerticalLayout {
-                        spacing: 6px;
+                    Section {
+                        title: "Receiver";
+                        open <=> root.receiver-open;
+                        toggled => { root.layout-changed("receiver"); }
+                        focused(y, height) => { panel.reveal(y, height); }
                         Row {
                             RowName { text: "Mode"; }
                             ComboBox {
@@ -736,16 +755,11 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Button {
-                        text: (root.audio-open ? "▾ " : "▸ ") + "Audio";
-                        clicked => {
-                            root.audio-open = !root.audio-open;
-                            root.layout-changed("audio");
-                        }
-                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                    }
-                    if root.audio-open: VerticalLayout {
-                        spacing: 6px;
+                    Section {
+                        title: "Audio";
+                        open <=> root.audio-open;
+                        toggled => { root.layout-changed("audio"); }
+                        focused(y, height) => { panel.reveal(y, height); }
                         Row {
                             RowName { text: "Volume"; }
                             Slider {
@@ -775,16 +789,11 @@ export component MainWindow inherits Window {
                         changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                     }
 
-                    Button {
-                        text: (root.recording-open ? "▾ " : "▸ ") + "Recording";
-                        clicked => {
-                            root.recording-open = !root.recording-open;
-                            root.layout-changed("recording");
-                        }
-                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                    }
-                    if root.recording-open: VerticalLayout {
-                        spacing: 6px;
+                    Section {
+                        title: "Recording";
+                        open <=> root.recording-open;
+                        toggled => { root.layout-changed("recording"); }
+                        focused(y, height) => { panel.reveal(y, height); }
                         Row {
                             RowName { text: "Folder"; }
                             LineEdit {
@@ -874,16 +883,11 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Button {
-                        text: (root.display-open ? "▾ " : "▸ ") + "Display";
-                        clicked => {
-                            root.display-open = !root.display-open;
-                            root.layout-changed("display");
-                        }
-                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                    }
-                    if root.display-open: VerticalLayout {
-                        spacing: 6px;
+                    Section {
+                        title: "Display";
+                        open <=> root.display-open;
+                        toggled => { root.layout-changed("display"); }
+                        focused(y, height) => { panel.reveal(y, height); }
                         CheckBox {
                             text: "Automatic range";
                             checked <=> root.auto-range;
@@ -979,16 +983,11 @@ export component MainWindow inherits Window {
                         }
                     }
 
-                    Button {
-                        text: (root.diagnostics-open ? "▾ " : "▸ ") + "Diagnostics";
-                        clicked => {
-                            root.diagnostics-open = !root.diagnostics-open;
-                            root.layout-changed("diagnostics");
-                        }
-                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                    }
-                    if root.diagnostics-open: VerticalLayout {
-                        spacing: 6px;
+                    Section {
+                        title: "Diagnostics";
+                        open <=> root.diagnostics-open;
+                        toggled => { root.layout-changed("diagnostics"); }
+                        focused(y, height) => { panel.reveal(y, height); }
                         CheckBox {
                             text: "Verbose logging";
                             checked <=> root.verbose;

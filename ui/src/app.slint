@@ -67,33 +67,41 @@ component FrequencyBox inherits TouchArea {
 // while it is open. Whoever uses it keeps the open state (`open <=> ...`) and hears of a change
 // through `toggled`; `focused` gives the heading's place when it takes the keyboard focus, so
 // the scrolling panel can bring it into view.
-component Section inherits VerticalLayout {
+component Section inherits Rectangle {
     in property <string> title;
     in-out property <bool> open: true;
     callback toggled();
     callback focused(length, length);
-    spacing: 6px;
 
-    Button {
-        text: (root.open ? "▾ " : "▸ ") + root.title;
-        clicked => {
-            root.open = !root.open;
-            root.toggled();
+    // A faint tint of grey, so it shows on a light or a dark theme and marks what is inside.
+    background: #80808026;
+    border-radius: 8px;
+
+    VerticalLayout {
+        padding: 4px;
+        spacing: 6px;
+
+        Button {
+            text: (root.open ? "▾ " : "▸ ") + root.title;
+            clicked => {
+                root.open = !root.open;
+                root.toggled();
+            }
+            changed has-focus => { if self.has-focus { root.focused(self.absolute-position.y, self.height); } }
         }
-        changed has-focus => { if self.has-focus { root.focused(self.absolute-position.y, self.height); } }
-    }
-    // `@children` cannot sit inside an `if`, so the controls stay and the box around them is
-    // given the height of the controls while open and none when shut. A set height is a fixed
-    // size to the layout, so what follows moves up. Hidden controls are skipped by Tab.
-    Rectangle {
-        clip: true;
-        visible: root.open;
-        height: root.open ? body.preferred-height : 0px;
+        // `@children` cannot sit inside an `if`, so the controls stay and the box around them is
+        // given the height of the controls while open and none when shut. A set height is a fixed
+        // size to the layout, so what follows moves up. Hidden controls are skipped by Tab.
+        Rectangle {
+            clip: true;
+            visible: root.open;
+            height: root.open ? body.preferred-height : 0px;
 
-        body := VerticalLayout {
-            y: 0px;
-            spacing: 6px;
-            @children
+            body := VerticalLayout {
+                y: 0px;
+                spacing: 6px;
+                @children
+            }
         }
     }
 }

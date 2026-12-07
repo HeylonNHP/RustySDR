@@ -94,6 +94,9 @@ impl SquelchGate {
                 if self.below_for >= HOLD_S * self.audio_rate_hz {
                     self.open = false;
                 }
+            } else {
+                // Close to the threshold again: the time below it starts over.
+                self.below_for = 0.0;
             }
         }
         let target = if self.open { 1.0 } else { 0.0 };

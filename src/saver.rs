@@ -6,7 +6,7 @@
 use std::mem::discriminant;
 use std::path::PathBuf;
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{CaptureDelay, DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
@@ -22,6 +22,9 @@ use crate::listen::{
 
 /// How long without a change before writing.
 const QUIET: Duration = Duration::from_millis(500);
+/// The longest a change waits, however busy it is. A scan that retunes every few milliseconds
+/// never goes quiet, and its settings would otherwise be written only when it ended.
+const LONGEST_WAIT: Duration = Duration::from_secs(5);
 
 /// The writer thread. Dropping it without [`finish`](Self::finish) may lose the last changes.
 pub(crate) struct Saver {
@@ -71,15 +74,26 @@ fn run(changes: &Receiver<Saved>, stopped: &Receiver<()>, mut write: impl FnMut(
     let mut waiting: Vec<Setting> = Vec::new();
     // Once asked to end it stays asked: the question is only in the channel once.
     let mut finishing = false;
+    // When the oldest change now waiting arrived.
+    let mut since: Option<Instant> = None;
     loop {
         finishing |= !matches!(stopped.try_recv(), Err(flume::TryRecvError::Empty));
         match changes.recv_timeout(QUIET) {
-            Ok(change) => keep(&mut waiting, setting(change)),
+            Ok(change) => {
+                keep(&mut waiting, setting(change));
+                let first = *since.get_or_insert_with(Instant::now);
+                if first.elapsed() >= LONGEST_WAIT {
+                    write(&waiting);
+                    waiting.clear();
+                    since = None;
+                }
+            },
             Err(error) => {
                 if !waiting.is_empty() {
                     write(&waiting);
                     waiting.clear();
                 }
+                since = None;
                 // Asked to end before this last, empty wait; or nothing more can arrive.
                 if finishing || error == RecvTimeoutError::Disconnected {
                     return;

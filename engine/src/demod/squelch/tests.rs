@@ -105,3 +105,16 @@ fn the_level_is_measured_with_the_squelch_off_and_kept_over_an_empty_block() {
     gate.process(&[], &mut []);
     assert_eq!(gate.level_db(), Some(seen));
 }
+
+#[test]
+fn dips_below_the_closing_level_do_not_add_up_across_readings_near_the_threshold() {
+    let mut gate = gate(-50.0);
+    run(&mut gate, -40.0, 480);
+    // Three short dips (1,200 samples each, 3,600 in all, over the 2,400 hold), with a reading
+    // just under the threshold between them: the time below never reaches the hold in one go.
+    for _ in 0..3 {
+        run(&mut gate, -70.0, 1_200);
+        run(&mut gate, -51.0, 480);
+    }
+    assert!(gate.is_open());
+}

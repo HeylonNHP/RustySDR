@@ -164,3 +164,33 @@ fn recording_settings_are_written_as_the_config_names_them() {
         ]
     );
 }
+
+#[test]
+fn a_change_that_never_goes_quiet_is_still_written_after_the_longest_wait() {
+    let (send, changes) = flume::unbounded();
+    let (_stop, stopped) = flume::bounded(1);
+    let (wrote, written) = flume::unbounded();
+    let thread = std::thread::spawn(move || {
+        run(&changes, &stopped, |waiting| {
+            wrote.send(waiting.to_vec()).expect("test listening");
+        });
+    });
+    // A change every 100 ms, so the quiet wait is never reached.
+    let started = Instant::now();
+    let mut width = 300;
+    let first = loop {
+        send.send(Saved::PanelWidth(width)).expect("send");
+        width += 1;
+        if let Ok(write) = written.recv_timeout(Duration::from_millis(100)) {
+            break write;
+        }
+        assert!(
+            started.elapsed() < Duration::from_secs(8),
+            "nothing written"
+        );
+    };
+    assert!(started.elapsed() >= LONGEST_WAIT);
+    assert_eq!(first.len(), 1);
+    drop(send);
+    thread.join().expect("ended");
+}

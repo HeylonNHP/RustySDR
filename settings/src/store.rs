@@ -78,6 +78,16 @@ pub fn save_settings(config_dir: &Path, settings: &[Setting]) -> Result<(), Conf
         Err(error) => return Err(error.into()),
     };
     let mut document: DocumentMut = text.parse().map_err(ConfigError::Edit)?;
+    // A file started here is the current version. One that exists without a version is left
+    // without one, so it is still migrated from the first version.
+    if text.trim().is_empty() {
+        set(
+            &mut document,
+            "meta",
+            "version",
+            Value::from(i64::from(crate::version::CURRENT_VERSION)),
+        )?;
+    }
     for setting in settings {
         if let Setting::ScannerChannels(csv) = setting {
             std::fs::create_dir_all(config_dir)?;
@@ -325,7 +335,7 @@ fn put(
     Ok(())
 }
 
-fn replace(path: &Path, text: &str) -> Result<(), ConfigError> {
+pub(crate) fn replace(path: &Path, text: &str) -> Result<(), ConfigError> {
     let mut temporary = path.as_os_str().to_owned();
     temporary.push(".new");
     let temporary = Path::new(&temporary);

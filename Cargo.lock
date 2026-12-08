@@ -3994,6 +3994,7 @@ dependencies = [
 name = "settings"
 version = "0.1.0"
 dependencies = [
+ "messages",
  "serde",
  "toml",
  "toml_edit",

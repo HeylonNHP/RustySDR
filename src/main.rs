@@ -82,8 +82,18 @@ fn main() -> ExitCode {
 }
 
 fn run(cli: &Cli, dir: &std::path::Path, verbose: logging::Toggle) -> Result<()> {
-    let config = settings::load_or_create(dir)
+    let loaded = settings::load_or_create(dir)
         .with_context(|| format!("loading the config in {}", dir.display()))?;
+    for warning in &loaded.warnings {
+        tracing::warn!(
+            event = "config_value_ignored",
+            key = %warning.key,
+            value = %warning.value,
+            reason = %warning.reason,
+            "{warning}",
+        );
+    }
+    let config = loaded.config;
     tracing::info!(
         event = "startup",
         version = env!("CARGO_PKG_VERSION"),

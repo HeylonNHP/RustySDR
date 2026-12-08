@@ -21,12 +21,15 @@
 pub mod dir;
 pub mod files;
 pub mod geometry;
+pub mod load;
 pub mod store;
 pub mod version;
 
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+
+pub use load::{ConfigWarning, Loaded};
 
 // ---- errors ----
 
@@ -44,6 +47,11 @@ pub enum ConfigError {
     Edit(toml_edit::TomlError),
     /// Something other than a table is where a table of settings should be.
     NotATable(&'static str),
+    /// A name that cannot be used for a file, and why.
+    BadName {
+        name: String,
+        why: &'static str,
+    },
 }
 
 impl std::fmt::Display for ConfigError {
@@ -58,6 +66,9 @@ impl std::fmt::Display for ConfigError {
             ConfigError::NotFound(p) => write!(f, "config file not found: {p}"),
             ConfigError::Edit(e) => write!(f, "TOML parse error: {e}"),
             ConfigError::NotATable(name) => write!(f, "`{name}` in the config is not a table"),
+            ConfigError::BadName { name, why } => {
+                write!(f, "\"{name}\" cannot be used as a name: {why}")
+            },
         }
     }
 }
@@ -88,7 +99,8 @@ impl From<toml::de::Error> for ConfigError {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)] // uses Default impl when fields are missing
 pub struct Config {
-    #[serde(rename = "meta")]
+    /// A file with no `[meta]` predates versioning, so it is version 1 and is migrated.
+    #[serde(rename = "meta", default = "Meta::unversioned")]
     pub meta: Meta,
     #[serde(rename = "device")]
     pub device: DeviceConfig,
@@ -254,8 +266,16 @@ pub struct Meta {
     pub version: u32,
 }
 
+impl Meta {
+    fn unversioned() -> Self {
+        Self {
+            version: version::UNVERSIONED,
+        }
+    }
+}
+
 fn meta_version_default() -> u32 {
-    version::CURRENT_VERSION
+    version::UNVERSIONED
 }
 
 /// Device configuration.
@@ -764,49 +784,46 @@ pub fn config_dir(cli_override: Option<&Path>) -> PathBuf {
     dir::platform_default()
 }
 
-/// Load the config. If the file doesn't exist, create a default config and save it.
-pub fn load_or_create(config_dir: &Path) -> Result<Config, ConfigError> {
+/// The commented example config, written as `config.toml` on the first run.
+pub const EXAMPLE: &str = include_str!("../../examples_config/config.toml");
+
+/// Load the config. If there is none, write the commented example first.
+///
+/// A value that cannot be used, or a file that cannot be parsed at all, does not stop the
+/// loading: see [`load`] and [`Loaded::warnings`].
+///
+/// # Errors
+///
+/// Returns [`ConfigError`] if the file exists but cannot be read, or the first-run file cannot
+/// be written.
+pub fn load_or_create(config_dir: &Path) -> Result<Loaded, ConfigError> {
     let path = config_dir.join("config.toml");
     if path.exists() {
         load_config_file(&path)
     } else {
-        let conf = Config::default();
-        save_config(&conf, config_dir)?;
-        Ok(conf)
+        // On first run the directory does not exist yet.
+        std::fs::create_dir_all(config_dir)?;
+        store::replace(&path, EXAMPLE)?;
+        Ok(load::parse(EXAMPLE))
     }
 }
 
-/// Load a config file.
-pub fn load_config(config_dir: &Path) -> Result<Config, ConfigError> {
-    let path = config_dir.join("config.toml");
-    load_config_file(&path)
+/// Load `config.toml` from `config_dir`.
+///
+/// # Errors
+///
+/// Returns [`ConfigError::NotFound`] if there is no file, or [`ConfigError::Io`] if it cannot be
+/// read.
+pub fn load_config(config_dir: &Path) -> Result<Loaded, ConfigError> {
+    load_config_file(&config_dir.join("config.toml"))
 }
 
-fn load_config_file(path: &Path) -> Result<Config, ConfigError> {
+fn load_config_file(path: &Path) -> Result<Loaded, ConfigError> {
     if !path.exists() {
         return Err(ConfigError::NotFound(path.to_string_lossy().into()));
     }
     let contents = std::fs::read_to_string(path)?;
-    let mut conf: Config = toml::from_str(&contents)?;
-    version::migrate(&mut conf);
-    Ok(conf)
-}
-
-/// Save the config.
-pub fn save_config(config: &Config, config_dir: &Path) -> Result<(), ConfigError> {
-    let path = config_dir.join("config.toml");
-    let text = toml::to_string_pretty(config)?;
-    // On first run the directory does not exist yet.
-    std::fs::create_dir_all(config_dir)?;
-    std::fs::write(path, text)?;
-    Ok(())
-}
-
-/// Reset to built-in defaults and save.
-pub fn reset_config(config_dir: &Path) -> Result<Config, ConfigError> {
-    let conf = Config::default();
-    save_config(&conf, config_dir)?;
-    Ok(conf)
+    Ok(load::parse(&contents))
 }
 
 /// Get the path to the bookmarks file.

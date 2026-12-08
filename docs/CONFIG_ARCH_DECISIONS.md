@@ -458,8 +458,8 @@ port = 7356
 
 ## 16. Where the config code lives (decided 2026-11-30)
 
-**A separate `settings` library crate that only the binary depends on.** Phase 1 is done; phases 2 to
-4 are not.
+**A separate `settings` library crate that only the binary depends on.** Phases 1 and 2 are done, apart
+from the empty `RUSTYSDR_CONFIG_DIR`; phases 3 and 4 are in part.
 
 ```
 RustySDR (binary) ──> settings ──> messages
@@ -507,15 +507,41 @@ Each keeps the build and tests passing.
    inherit `rust-version`, license and lints, and extend the CI dependency check and spelling paths.
 2. **Correctness fixes**, each with a test: reject preset names that leave the presets folder; treat
    a missing `[meta]` as version 1; treat an empty `RUSTYSDR_CONFIG_DIR` as unset; do not let one bad
-   value stop startup.
+   value stop startup. *Done 2026-12-08 except the empty `RUSTYSDR_CONFIG_DIR`: preset names are a
+   checked `files::PresetName`; a file with no `[meta]` or no `version` is `version::UNVERSIONED`
+   (1), and a file started by `store::save_settings` is given the current version; loading is
+   `settings/src/load.rs` (below).*
 3. **Typed values**, added as each MVP step first needs them. A test must still prove every key in
    the example config is read.
 4. **Saving** (MVP step 7e): the `toml_edit` store for frame rate and window geometry, document
    migration, and a first run that writes the commented example. Window geometry checking moves to
    `ui`. *The store is built (`settings/src/store.rs`): it edits only the values named and replaces
-   the file in one step. Document migration, the commented first-run file and moving the geometry
-   check are not done.* *Since then the store also writes the sample rate, tuner filter and
+   the file in one step. The first run writes `examples_config/config.toml` (`settings::EXAMPLE`,
+   built in) and `save_config` and `reset_config` are gone. Document migration and moving the
+   geometry check are not done.* *Since then the store also writes the sample rate, tuner filter and
    `[session]`.*
+
+### How loading tolerates bad values (built 2026-12-08)
+
+`settings::load::parse` reads in two passes. The text is parsed as TOML first; if that fails,
+every setting has its default, the file is left alone, and saving a setting into it fails with an
+error until it is fixed. Otherwise the file's values are put over the defaults one key at a time
+(per key inside each section), and each is kept only if the whole config still reads, so a value
+of the wrong type costs itself and nothing else. The migration then runs, and last a range check
+puts back the default of any value that reads but cannot be used: `fft_rate` outside 1 to 120,
+`fft_size` not a power of two from 64 to 65,536, a non-finite or impossible sample rate, volume,
+squelch, gain or level, a capture delay that is neither 0 nor 50 to 5,000 ms, a recording rate
+not offered, a FLAC level above 8. The limits come from the `messages` types where there is one,
+so `settings` now depends on `messages`, as the diagram above allows.
+
+Each value not used is a `ConfigWarning` (key, value, reason) in `Loaded::warnings`; the binary
+logs each as `config_value_ignored`. Nothing is written back. Values the window already clamps
+(panel width, plot share, the dB scale) are not checked again.
+
+Chosen over a `deserialize_with` wrapper on every field (`serde_with::DefaultOnError` or our own
+`lenient`): those drop the value silently and could only report it through global state.
+`[session]` keeps its `lenient` fields, which never fail, so its values of the wrong type are
+still dropped without a warning.
 
 ### Alternatives not chosen
 
@@ -529,14 +555,15 @@ The cost is one more crate with one user, and conversion code between file value
 
 ### Defects noticed during this review
 
-Found by reading, not run. Phase 2 and 4 cover the first group.
+Found by reading, not run. Phase 2 and 4 cover the first group; all four are fixed (2026-12-08).
 
-- Preset names are not checked: `../config` would overwrite or delete `config.toml`.
-- A file with no `[meta]` is treated as the current version, so it would never be migrated.
-- One invalid value stops the whole load; there are no range checks (`fft_rate = 0` is accepted).
-- Saving drops comments and unknown keys and is not atomic. *(Fixed for single settings by
-  `store::save_settings`; `save_config` still rewrites the whole file and is used only to create or
-  reset it.)*
+- ~~Preset names are not checked: `../config` would overwrite or delete `config.toml`.~~
+- ~~A file with no `[meta]` is treated as the current version, so it would never be migrated.~~
+- ~~One invalid value stops the whole load; there are no range checks (`fft_rate = 0` is
+  accepted).~~
+- ~~Saving drops comments and unknown keys and is not atomic.~~ Single settings are saved by
+  `store::save_settings`, and the first run writes the commented example.
 
-Also noted, not yet scheduled: one bad preset or band plan aborts the whole list; a partial
-`geometry` table fails the load; bookmark saving has the same problems as config saving.
+Also noted, not yet scheduled: one bad preset or band plan aborts the whole list (a preset file
+whose name would be refused is now skipped); bookmark saving has the same problems as config
+saving. A partial `geometry` table no longer fails the load.

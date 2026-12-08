@@ -1,6 +1,10 @@
 /// Current config version.
 pub const CURRENT_VERSION: u32 = 1;
 
+/// The version of a file that does not say which version it is: it was written before
+/// `[meta] version` existed, so it is the first.
+pub const UNVERSIONED: u32 = 1;
+
 /// Run the migration chain for a config.
 ///
 /// Each migration: `v(n-1) -> v(n)`. Format: function that mutates the config.

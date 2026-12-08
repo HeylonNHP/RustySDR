@@ -166,15 +166,11 @@ WAV file opened in a player. CPU use of the recorder on the Pi and the 2010 lapt
 
 ## Also outstanding
 
-**Config fixes** ([CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30),
-phases 2 to 4). The window now saves settings, so the third matters more than it did.
-
-- A preset named `../config` would overwrite or delete `config.toml`.
-- A file with no `[meta]` section is treated as the current version.
-- One invalid value stops the whole config loading, except in `[session]`; there are few range
-  checks.
-- `save_config` rewrites the whole file, dropping comments. It is only used to create or reset the
-  config; settings changed in the window are written one by one without disturbing the rest.
+**Config fixes** ([CONFIG_ARCH_DECISIONS.md §16](CONFIG_ARCH_DECISIONS.md#16-where-the-config-code-lives-decided-2026-11-30)).
+The four found in review were fixed on 2026-12-08 (preset names, a missing `[meta]`, one bad value
+stopping the load, and the first run writing the commented example). Still open: an empty
+`RUSTYSDR_CONFIG_DIR` is not treated as unset, document migration, and moving the geometry check
+to `ui`.
 
 **Other loose ends**
 

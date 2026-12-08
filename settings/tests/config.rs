@@ -18,30 +18,40 @@ fn examples() -> PathBuf {
 }
 
 #[test]
-fn first_run_writes_a_default_config_that_loads_again() {
+fn first_run_writes_the_commented_example_that_loads_again() {
     let dir = scratch_dir("first_run");
-    config::load_or_create(&dir).expect("create default config");
-    let mut changed = config::load_config(&dir).expect("reload default config");
-    assert_eq!(changed.spectrum.fft_rate, 30);
+    let first = config::load_or_create(&dir).expect("create default config");
+    assert!(first.warnings.is_empty(), "{:?}", first.warnings);
+    let written = std::fs::read_to_string(dir.join("config.toml")).expect("read");
+    assert_eq!(written, config::EXAMPLE);
+    assert!(written.contains("# RustySDR"), "the comments are kept");
 
-    changed.spectrum.fft_rate = 15;
-    changed.device.device_gain_db = 12.5;
-    changed.bookmarks_file = "other.toml".into();
-    changed.bandplan = "airband".into();
-    changed.bandplan_enabled = false;
-    config::save_config(&changed, &dir).expect("save");
-    let loaded = config::load_config(&dir).expect("reload");
+    save_settings(&dir, &[Setting::FrameRate(15)]).expect("save");
+    let loaded = config::load_config(&dir).expect("reload").config;
     assert_eq!(loaded.spectrum.fft_rate, 15);
-    assert!((loaded.device.device_gain_db - 12.5).abs() < f64::EPSILON);
-    assert_eq!(loaded.bookmarks_file, "other.toml");
-    assert_eq!(loaded.bandplan, "airband");
-    assert!(!loaded.bandplan_enabled);
+    let text = std::fs::read_to_string(dir.join("config.toml")).expect("read");
+    assert!(
+        text.contains("# RustySDR"),
+        "saving a setting keeps the comments"
+    );
+}
+
+#[test]
+fn the_example_config_is_the_defaults_at_the_current_version() {
+    let example: Config = toml::from_str(config::EXAMPLE).expect("example parses");
+    assert_eq!(
+        toml::Table::try_from(&example).expect("example as TOML"),
+        toml::Table::try_from(Config::default()).expect("defaults as TOML"),
+    );
+    assert_eq!(example.meta.version, config::version::CURRENT_VERSION);
 }
 
 #[test]
 fn example_files_load() {
     let dir = examples();
-    let cfg = config::load_config(&dir).expect("example config.toml");
+    let cfg = config::load_config(&dir)
+        .expect("example config.toml")
+        .config;
     let bookmarks = files::load_bookmarks(&dir, &cfg).expect("example bookmarks");
     assert!(!bookmarks.bookmarks.is_empty());
     assert_eq!(
@@ -76,7 +86,9 @@ fn every_example_config_key_is_read() {
 
     let text = std::fs::read_to_string(examples().join("config.toml")).expect("read example");
     let example: toml::Table = toml::from_str(&text).expect("parse example");
-    let cfg = config::load_config(&examples()).expect("load example");
+    let cfg = config::load_config(&examples())
+        .expect("load example")
+        .config;
     let read = toml::Table::try_from(cfg).expect("serialize config");
 
     let mut out = Vec::new();
@@ -96,12 +108,13 @@ fn preset_without_gain_round_trips() {
         filter: 200_000.0,
         squelch: -60.0,
     };
-    files::save_preset(&dir, &cfg, "no_gain", &preset).expect("save preset");
+    let name = files::PresetName::new("no_gain").expect("good name");
+    files::save_preset(&dir, &cfg, &name, &preset).expect("save preset");
     let loaded = files::load_presets(&dir, &cfg).expect("load presets");
     assert_eq!(loaded.len(), 1);
     assert_eq!(loaded[0].name, "no_gain");
     assert!(loaded[0].preset.gain.is_none());
-    files::delete_preset(&dir, &cfg, "no_gain").expect("delete preset");
+    files::delete_preset(&dir, &cfg, &name).expect("delete preset");
     assert!(files::load_presets(&dir, &cfg).expect("reload").is_empty());
 }
 
@@ -153,17 +166,26 @@ fn absurd_window_size_on_a_left_hand_monitor_does_not_overflow() {
 fn a_newer_config_version_is_not_overwritten() {
     let dir = scratch_dir("newer_version");
     std::fs::write(dir.join("config.toml"), "[meta]\nversion = 99\n").expect("write config");
-    let loaded = config::load_or_create(&dir).expect("load newer config");
+    let loaded = config::load_or_create(&dir)
+        .expect("load newer config")
+        .config;
     assert_eq!(loaded.meta.version, 99);
-    config::save_config(&loaded, &dir).expect("save");
-    assert_eq!(config::load_config(&dir).expect("reload").meta.version, 99);
+    save_settings(&dir, &[Setting::FrameRate(20)]).expect("save");
+    assert_eq!(
+        config::load_config(&dir)
+            .expect("reload")
+            .config
+            .meta
+            .version,
+        99
+    );
 }
 
 #[test]
 fn an_older_config_version_is_brought_up_to_date() {
     let dir = scratch_dir("older_version");
     std::fs::write(dir.join("config.toml"), "[meta]\nversion = 0\n").expect("write config");
-    let loaded = config::load_config(&dir).expect("load older config");
+    let loaded = config::load_config(&dir).expect("load older config").config;
     assert_eq!(loaded.meta.version, config::version::CURRENT_VERSION);
 }
 
@@ -291,7 +313,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
     // Neither the directory nor the file is there yet.
     for _ in 0..2 {
         save_settings(&dir, &all).expect("save");
-        let loaded = config::load_config(&dir).expect("load");
+        let loaded = config::load_config(&dir).expect("load").config;
         assert_eq!(loaded.spectrum.fft_rate, 20);
         assert!((loaded.device.sample_rate - 250_000.0).abs() < 1e-9);
         assert!((loaded.device.tuner_bandwidth - 1_200_000.0).abs() < 1e-9);
@@ -332,7 +354,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         ..config::SessionConfig::default()
     };
     save_settings(&dir, &[Setting::Session(Box::new(partial))]).expect("save");
-    let loaded = config::load_config(&dir).expect("load");
+    let loaded = config::load_config(&dir).expect("load").config;
     assert_eq!(loaded.session.wide_width_hz, Some(150_000));
     assert_eq!(loaded.session.narrow_width_hz, Some(25_000));
     assert_eq!(loaded.session.am_width_hz, Some(8_000));
@@ -366,7 +388,7 @@ fn a_saved_value_of_the_wrong_type_costs_only_itself() {
     let mut full = std::fs::read_to_string(examples().join("config.toml")).expect("example");
     full.push_str(text);
     std::fs::write(dir.join("config.toml"), full).expect("write");
-    let session = config::load_config(&dir).expect("load").session;
+    let session = config::load_config(&dir).expect("load").config.session;
     assert_eq!(session.volume, Some(0.5));
     assert_eq!(
         (session.frequency_hz, session.center_hz, session.muted),
@@ -382,10 +404,182 @@ fn scanner_boxes_written_as_numbers_by_hand_still_load() {
         "[meta]\nversion = 1\n[scanner]\nfrom = 118\nto = 137.5\nsettle_ms = 20\nresume_s = 2.5\nhold_s = \"\"\nthreshold_db = -70\n",
     )
     .expect("write");
-    let loaded = config::load_config(&dir).expect("load");
+    let loaded = config::load_config(&dir).expect("load").config;
     assert_eq!(loaded.scanner.from, "118");
     assert_eq!(loaded.scanner.to, "137.5");
     assert_eq!(loaded.scanner.settle_ms, "20");
     assert_eq!(loaded.scanner.resume_s, "2.5");
     assert!((loaded.scanner.threshold_db + 70.0).abs() < 1e-9);
+}
+
+#[test]
+fn preset_names_that_could_leave_the_presets_folder_are_refused() {
+    let long = "a".repeat(files::PRESET_NAME_MAX + 1);
+    for bad in [
+        "../config",
+        "..",
+        "a/b",
+        "a\\b",
+        "C:x",
+        "/abs",
+        ".hidden",
+        "x.",
+        "x ",
+        " x",
+        "CON",
+        "con.txt",
+        "NUL",
+        "com1",
+        "LPT9",
+        "a\0b",
+        "",
+        &long,
+    ] {
+        assert!(files::PresetName::new(bad).is_err(), "{bad:?} was accepted");
+    }
+    for good in [
+        "Air band 118.0",
+        "FM (local)",
+        "no_gain",
+        "Rock & roll",
+        "Ünïcode",
+        "COM10",
+    ] {
+        assert!(files::PresetName::new(good).is_ok(), "{good:?} was refused");
+    }
+}
+
+#[test]
+fn a_preset_file_with_a_refused_name_is_skipped_on_load() {
+    let dir = scratch_dir("preset_bad_file");
+    let cfg = Config::default();
+    let presets = dir.join(&cfg.presets_dir);
+    std::fs::create_dir_all(&presets).expect("presets dir");
+    let text =
+        "[preset]\nfreq = 1.0\nmode = \"am\"\nbandwidth = 1.0\nfilter = 1.0\nsquelch = 0.0\n";
+    std::fs::write(presets.join(".hidden.toml"), text).expect("write bad");
+    std::fs::write(presets.join("good.toml"), text).expect("write good");
+    let loaded = files::load_presets(&dir, &cfg).expect("load presets");
+    let names: Vec<_> = loaded.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(names, ["good"]);
+}
+
+#[test]
+fn a_config_without_a_version_is_the_first_version() {
+    use config::version::{CURRENT_VERSION, UNVERSIONED};
+    let none: Config = toml::from_str("").expect("empty file");
+    assert_eq!(none.meta.version, UNVERSIONED);
+    let empty_meta: Config = toml::from_str("[meta]\n").expect("empty meta");
+    assert_eq!(empty_meta.meta.version, UNVERSIONED);
+    assert_eq!(Config::default().meta.version, CURRENT_VERSION);
+}
+
+#[test]
+fn a_config_started_by_saving_one_setting_says_its_version() {
+    let dir = scratch_dir("save_into_nothing");
+    save_settings(&dir, &[Setting::FrameRate(20)]).expect("save");
+    let text = std::fs::read_to_string(dir.join("config.toml")).expect("read");
+    let doc: toml::Table = text.parse().expect("parse");
+    assert_eq!(
+        doc["meta"]["version"].as_integer(),
+        Some(i64::from(config::version::CURRENT_VERSION))
+    );
+}
+
+#[test]
+fn saving_a_setting_does_not_add_a_version_to_a_file_without_one() {
+    let dir = scratch_dir("save_unversioned");
+    std::fs::write(dir.join("config.toml"), "[spectrum]\nfft_rate = 30\n").expect("write");
+    save_settings(&dir, &[Setting::FrameRate(20)]).expect("save");
+    let text = std::fs::read_to_string(dir.join("config.toml")).expect("read");
+    assert!(!text.contains("[meta]"), "{text}");
+}
+
+#[test]
+fn a_value_of_the_wrong_type_costs_only_itself() {
+    let text = "[spectrum]\nfft_rate = \"fast\"\nfft_size = 4096\n[ui]\npanel_width = 300\n";
+    let loaded = settings::load::parse(text);
+    assert!(loaded.parsed);
+    assert_eq!(
+        loaded.config.spectrum.fft_rate,
+        Config::default().spectrum.fft_rate
+    );
+    assert_eq!(loaded.config.spectrum.fft_size, 4096);
+    assert_eq!(loaded.config.ui.panel_width, 300);
+    let keys: Vec<_> = loaded.warnings.iter().map(|w| w.key.as_str()).collect();
+    assert_eq!(keys, ["spectrum.fft_rate"]);
+    assert_eq!(loaded.warnings[0].value, "\"fast\"");
+}
+
+#[test]
+fn a_section_that_is_not_a_table_and_a_bad_top_level_value_fall_back() {
+    let loaded = settings::load::parse("spectrum = 5\nbandplan_enabled = \"yes\"\n");
+    assert!(loaded.parsed);
+    assert_eq!(
+        loaded.config.spectrum.fft_rate,
+        Config::default().spectrum.fft_rate
+    );
+    assert!(loaded.config.bandplan_enabled);
+    let keys: Vec<_> = loaded.warnings.iter().map(|w| w.key.as_str()).collect();
+    assert_eq!(keys, ["bandplan_enabled", "spectrum"]);
+}
+
+#[test]
+fn values_out_of_range_take_their_defaults() {
+    let defaults = Config::default();
+    let text = "[spectrum]\nfft_rate = 0\nfft_size = 1000\n\
+                [device]\nsample_rate = nan\ncapture_delay_ms = 7\n\
+                [demod]\ndefault_volume = 2.5\ndefault_squelch = inf\n\
+                [recording]\nsample_rate = 12345\nflac_level = 9\n";
+    let loaded = settings::load::parse(text);
+    let c = &loaded.config;
+    assert_eq!(c.spectrum.fft_rate, defaults.spectrum.fft_rate);
+    assert_eq!(c.spectrum.fft_size, defaults.spectrum.fft_size);
+    assert!((c.device.sample_rate - defaults.device.sample_rate).abs() < f64::EPSILON);
+    assert_eq!(c.device.capture_delay_ms, defaults.device.capture_delay_ms);
+    assert!((c.demod.default_volume - defaults.demod.default_volume).abs() < f64::EPSILON);
+    assert!((c.demod.default_squelch - defaults.demod.default_squelch).abs() < f64::EPSILON);
+    assert_eq!(c.recording.sample_rate, defaults.recording.sample_rate);
+    assert_eq!(c.recording.flac_level, defaults.recording.flac_level);
+    let mut keys: Vec<_> = loaded.warnings.iter().map(|w| w.key.as_str()).collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "demod.default_squelch",
+            "demod.default_volume",
+            "device.capture_delay_ms",
+            "device.sample_rate",
+            "recording.flac_level",
+            "recording.sample_rate",
+            "spectrum.fft_rate",
+            "spectrum.fft_size",
+        ]
+    );
+}
+
+#[test]
+fn a_file_that_cannot_be_parsed_gives_defaults_and_is_left_alone() {
+    let dir = scratch_dir("unparsable");
+    let broken = "[spectrum\nfft_rate = 15\n";
+    std::fs::write(dir.join("config.toml"), broken).expect("write");
+    let loaded = config::load_or_create(&dir).expect("load");
+    assert!(!loaded.parsed);
+    assert_eq!(loaded.warnings.len(), 1);
+    assert_eq!(
+        loaded.config.spectrum.fft_rate,
+        Config::default().spectrum.fft_rate
+    );
+    assert!(save_settings(&dir, &[Setting::FrameRate(20)]).is_err());
+    assert_eq!(
+        std::fs::read_to_string(dir.join("config.toml")).expect("read"),
+        broken
+    );
+}
+
+#[test]
+fn the_example_config_loads_without_warnings() {
+    let loaded = config::load_config(&examples()).expect("load example");
+    assert!(loaded.parsed);
+    assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
 }

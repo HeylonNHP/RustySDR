@@ -1370,8 +1370,9 @@ config directory is OS-conformant by default — Linux `~/.config/RustySDR/` (XD
 
 Single settings are saved without disturbing the rest of the file (`settings::store` edits them
 with `toml_edit`, keeping comments and unknown keys), and a `[session]` value of the wrong type
-costs only itself. What is still open is range checks and the same tolerance for the rest of the
-file; those are listed under "Also outstanding" in `docs/HANDOFF.md`.
+costs only itself. Loading (`settings/src/load.rs`) gives the same tolerance to the whole file: a
+value of the wrong type or out of range takes its default and becomes a warning the binary logs,
+and a file that cannot be parsed gives every default and is left alone.
 
 ### 13.10 Remote/web deployment
 

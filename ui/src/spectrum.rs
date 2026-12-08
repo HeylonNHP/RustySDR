@@ -35,7 +35,7 @@ const LINE: Rgb8Pixel = Rgb8Pixel::new(140, 205, 255);
 /// A colour map: its name and the colours it passes through, evenly spaced from quiet to strong.
 type ColorMap = (&'static str, &'static [(u8, u8, u8)]);
 
-const COLOR_MAPS: [ColorMap; 4] = [
+const COLOR_MAPS: [ColorMap; 5] = [
     (
         "Blue to yellow",
         &[
@@ -60,6 +60,17 @@ const COLOR_MAPS: [ColorMap; 4] = [
     (
         "Green",
         &[(0, 0, 0), (0, 110, 40), (60, 230, 90), (220, 255, 220)],
+    ),
+    // Like a traffic light: weak is red, medium amber, strong green.
+    (
+        "Red, amber, green",
+        &[
+            (70, 0, 0),
+            (220, 30, 20),
+            (255, 170, 0),
+            (140, 190, 20),
+            (40, 200, 60),
+        ],
     ),
 ];
 

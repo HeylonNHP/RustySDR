@@ -4,8 +4,8 @@ Written 2026-12-01, updated 2026-12-05, for picking the work up on another PC. [
 detail of each step; this file says what is done, what is next and what to set up. Update it, or
 delete it, as the work moves on.
 
-**Continuing step 7? Read [STEP7_PLAN.md](STEP7_PLAN.md) next:** what is built, what to ask the
-user, and the detail for the parts that are left.
+**Step 7 (the window) is built.** The checks not yet reported back are under "Not yet tried" below.
+How to add a control to the window is in [CLAUDE.md](../CLAUDE.md) §6.6.
 
 ## State
 
@@ -20,7 +20,7 @@ user, and the detail for the parts that are left.
 - The program loads the config, logs a startup line and can check a radio. The window (steps 7a to 7e) controls the
   receiver (including the sample rate and tuner filter), shows the spectrum and waterfall, and
   opens as it was left. The user on 2026-12-05: "I'm satisfied so far." What has not been reported
-  back is listed at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
+  back is listed under "Trying step 7d and later" below.
 
 | Crate | Has |
 |---|---|
@@ -120,7 +120,16 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 ### Trying step 7d and later
 
-The list is at the top of [STEP7_PLAN.md](STEP7_PLAN.md).
+`cargo run --release` opens the window as it was left (`-- --tune 102.3` starts elsewhere).
+
+- Do 2.56, 2.88 and 3.2 MS/s show the "samples are being lost" note?
+- With the 0.35 MHz tuner filter, is its patch of noise centred on the picture?
+- Does a comment added to `config.toml` survive changing a setting?
+- With verbose logging on, is there a log file in `<config dir>/logs/`?
+- Can everything be done by keyboard alone? (This is also what makes step 7 done; screen readers
+  are not supported, as `slint`'s `accessibility` feature is off, answer CQ.)
+- The window's position is not saved, and `validate_geometry` is not used.
+- How does the window open on the 2010 laptop's screen?
 
 - Windows CI builds with `--no-default-features`, so it never compiles the sound output.
   Enable `audio_output` for that matrix entry, in `ci.yml` and the copy in `TOOLING_PLAN.md`.
@@ -189,7 +198,7 @@ gates does. Not yet rerun on the Windows PC.
 - Duplicate crate versions are allowed since `slint` was added.
 - [TOOLING_PLAN.md](TOOLING_PLAN.md) holds a copy of the CI workflow. Change both together.
 - Before calling a change done, run the gates in [CLAUDE.md](../CLAUDE.md) §2, and also clippy
-  and test with `--no-default-features`. The script is at the end of [STEP7_PLAN.md](STEP7_PLAN.md).
+  and test with `--no-default-features`. The script is at the end of this file.
 - CI results for this branch have not been seen: the repository is private and `gh` is not
   installed on the first PC. Check the Actions page before assuming they passed.
 - Clippy only sees the Windows failures if it runs on Windows. CI lints on `ubuntu-latest`, so
@@ -202,3 +211,24 @@ gates does. Not yet rerun on the Windows PC.
   MVP needs, and the answers are recorded in `docs/`.
 - Each tested piece is committed without asking. Nothing is pushed unless the user asks.
 - Notes Claude Code saved on the first PC do not travel; this file and `docs/` are the record.
+
+## The gate script
+
+Run from the repository root, in Git Bash. It stops at the first failure. It needs
+`cargo install cargo-deny typos-cli lychee`.
+
+```bash
+#!/bin/bash
+run() { echo ">> $*"; "$@" > /tmp/gate.out 2>&1 || { tail -40 /tmp/gate.out; echo "GATE FAILED: $*"; exit 1; }; }
+run cargo fmt --check
+run cargo clippy --all-targets -- -D warnings
+run cargo test
+run cargo test --release
+run cargo build --release
+run cargo clippy --all-targets --no-default-features -- -D warnings
+run cargo test --no-default-features
+run cargo deny check
+run typos CLAUDE.md README.md docs/ src/ tests/ messages/ engine/ ui/ settings/ Cargo.toml deny.toml
+run lychee --offline --include-fragments CLAUDE.md README.md "docs/*.md"
+echo "ALL GATES GREEN"
+```

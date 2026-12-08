@@ -1326,8 +1326,8 @@ only while the format is FLAC. Built without questions; the choices:
 Asked for by the user: a scanner that controls the receiver's VFO, with its options in a new window
 (too many for the side panel) and two modes: a frequency range (watch the spectrum between two
 frequencies, follow the step size, go to a frequency strong enough to open the squelch) and a
-channel list. The plan is [SCANNER_PLAN.md](SCANNER_PLAN.md); it was made from a look at SDR++, SDR#,
-SDRangel, gqrx tools, hardware scanners and `rtl_power`, and at the code.
+channel list. It was planned from a look at SDR++, SDR#, SDRangel, gqrx tools, hardware scanners and
+`rtl_power`, and at the code.
 
 | | Question | Answer |
 |---|---|---|
@@ -1350,7 +1350,7 @@ samples (at most 8 FFTs a frame), so a short burst can fall between frames and b
 
 ### Scanner as built (2026-12-06)
 
-The plan is [SCANNER_PLAN.md](SCANNER_PLAN.md). Built in three parts: the engine, the window, and
+The plan was written first and then deleted, its decisions being the table above. Built in three parts: the engine, the window, and
 saving. Choices made without asking:
 
 - **Where the logic is.** The decisions are a plain state machine in `engine/src/scanner/` that is

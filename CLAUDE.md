@@ -107,7 +107,7 @@ startup. `engine` has the signal sources (`engine/src/device/`: synthetic, file 
 `--probe-radio <seconds>` checks a real radio, and `engine/src/fanout/` fans the sample stream out to
 one ring per consumer. `engine/src/dsp/` has the signal blocks (mixer, decimating FIR, overlap-add FIR with `rustfft`, resampler, DC blocker, de-emphasis), `engine/src/demod/` the demodulators (one chain in `chain.rs`; FM, AM and SSB detectors in `fm.rs`, `am.rs` and `ssb.rs`; the squelch) and their worker thread, with a tone control in `engine/src/dsp/tone.rs` a zero-tail squelch in `engine/src/demod/tail.rs` the high-pass and low-pass audio cuts in `engine/src/dsp/speech_cut.rs` and the wide-FM stereo decoder in `engine/src/demod/stereo.rs`, and `engine/src/frontend.rs` the switchable DC blocker and `engine/src/delay.rs` an optional delay ahead of the fan-out. `engine/src/audio/` plays the audio through `cpal`, `engine/src/runner.rs` runs the whole receive chain, and `--listen <MHz>` plays a station from the command line. Audio resampling uses our own polyphase resampler, not `rubato`. `engine/src/spectrum/` makes spectrum frames on their own worker (`--listen --spectrum` draws them). `engine/src/controller.rs` carries out the interface's commands, and `ui` has a first window (steps 7a to 7e: device picker, Start/Stop, errors, tuning, mode, gain, volume, squelch, spectrum and waterfall, sample rate and tuner filter, and a side panel). Display settings, panel layout, window size, sample rate, tuner filter and how the receiver was left (`[session]`) are saved by a thread in the binary (`src/saver.rs`) through `settings::store`. `engine/src/recorder/` records the demodulated audio to FLAC or WAV (tap on the demodulation thread, own writer thread; started from `engine/src/controller/recording.rs` and the side panel's Recording section).
 The waterfall can colour only its new rows (`ui/src/canvas.rs`, step 9).
-A scanner (`engine/src/scanner/` decides, `engine/src/controller/scanner.rs` acts, its window is `ScannerWindow` in `ui/src/app.slint`; plan in `docs/SCANNER_PLAN.md`) steps the VFO through a range or a channel list.
+A scanner (`engine/src/scanner/` decides, `engine/src/controller/scanner.rs` acts, its window is `ScannerWindow` in `ui/src/app.slint`; decisions and build notes under "Scanner decisions" in `docs/DSP_ARCH_DECISIONS.md`) steps the VFO through a range or a channel list.
 `--measure <seconds>` (`src/measure.rs`, `ui/src/measure.rs`) measures a run for step 8.
 See `docs/MVP_PLAN.md` for the build order.
 Grow incrementally; don't rip out working code without reason.
@@ -833,6 +833,26 @@ panels. Resolve that before adding GUI deps that work around a perceived gap.
 - Callbacks in `.slint` should forward to the channel consumer, not do DSP. If a callback needs to
   compute something, compute it in `ui/` Rust code (from snapshot state) or ask the engine via command
   and wait for the event.
+
+### 6.6 Adding a control to the window
+
+A new control follows one path: a `.slint` callback, the `Link` in `ui/src/window.rs`, a `ViewModel`
+method returning a `Command`, an arm in `Controller::handle` (no catch-all), and a `State` back.
+
+- Answer every command with a `State`: the window counts answers to know when it may rewrite its
+  controls (`Shown::awaiting`).
+- **Do not rewrite a control the user is using.** `Shown` writes text boxes and lists only when the
+  value changes, and rewrites a submitted box only when the answer arrives. Sliders, lists and
+  checkboxes are left alone while an answer is awaited. Step buttons or sliders that send several
+  changes quickly must not compute from a value the window has not received yet (see the relative
+  `StepVfoFrequency` command).
+- The controller owns the live values (`Defaults`), so changes made while stopped apply at the next
+  Start.
+- The window test draws off-screen with `MinimalSoftwareWindow` and sends simulated keys and
+  scrolling. The platform can be set once per test process, so there is **one** such test; extend
+  it. It cannot open a second window, so the scanner window is tried by hand. To see a layout
+  without a display, temporarily add an ignored test that renders into a pixel buffer and writes an
+  image, then remove it. `engine/tests/controller.rs` has a fake radio and sound card.
 
 ---
 

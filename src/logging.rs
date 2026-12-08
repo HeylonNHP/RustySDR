@@ -8,7 +8,7 @@
 //!   [`LOG_FILES_KEPT`] hourly files.
 //! - The terminal gets human-readable lines at WARN and above unless a level is asked for.
 //! - The file's level can be raised to DEBUG and put back while the program runs. `SIGUSR1` does
-//!   that on Unix; on Windows the window's verbosity control will (docs/STEP7_PLAN.md, step 7e).
+//!   that on Unix; on Windows the window's verbosity control will (docs/DSP_ARCH_DECISIONS.md, step 7e).
 
 use std::hash::{BuildHasher, Hasher, RandomState};
 use std::path::Path;

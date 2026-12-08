@@ -140,8 +140,6 @@ and the checks a change must pass (format, clippy, tests, release build, `cargo 
 | [`CONFIG_ARCH_DECISIONS.md`](./docs/CONFIG_ARCH_DECISIONS.md) | Settled decisions: config, presets, sessions, persistence |
 | [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) | Settled decisions: threading, buffering, VFOs, minimum spec, MVP scope |
 | [`MVP_PLAN.md`](./docs/MVP_PLAN.md) | Draft build order for the first working version |
-| [`STEP7_PLAN.md`](./docs/STEP7_PLAN.md) | The window: what is built and the detail for what is left |
-| [`SCANNER_PLAN.md`](./docs/SCANNER_PLAN.md) | The scanner: what it does and how it was planned |
 | [`SUPPORT_RECORD.md`](./docs/SUPPORT_RECORD.md) | What has been measured on which machine |
 
 ## License

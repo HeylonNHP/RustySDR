@@ -109,6 +109,8 @@ component Section inherits Rectangle {
 // A line of controls.
 component Row inherits HorizontalLayout {
     spacing: 6px;
+    // Keep to the controls' own height when the window is taller than its contents.
+    vertical-stretch: 0;
 }
 
 export component MainWindow inherits Window {
@@ -1403,6 +1405,7 @@ export component ScannerWindow inherits Window {
             wrap: word-wrap;
         }
         Button {
+            vertical-stretch: 0;
             text: root.button-text;
             primary: true;
             enabled: root.scanning || root.can-start;
@@ -1417,5 +1420,7 @@ export component ScannerWindow inherits Window {
             color: #ff9a8a;
             wrap: word-wrap;
         }
+        // Takes the spare height, so the controls above keep their size.
+        if root.range-mode: Rectangle { vertical-stretch: 1; }
     }
 }

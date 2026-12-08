@@ -852,13 +852,17 @@ to choose between that and redrawing everything.
 - Everything an old row's colour depends on is in one value (`Look`): colour map, floor, range
   and how often the history was thrown away. A change in it, or in the size, recolours all.
   **Anything new that affects the colours must be added there.**
-- The plot is still drawn in full, and `slint` still draws the whole window.
+- The plot is still drawn in full, and `slint` still draws the whole window. The plot and the
+  waterfall, in both ways of drawing it, take turns between two buffers in `Canvas` (`update` keeps
+  one picture between updates, `redraw` draws one in full), so no picture buffer is made per draw.
 - Saved as `[spectrum] waterfall_new_rows_only`; a config without it means unticked.
 
 Choices made without asking:
 
 - Two picture buffers take turns, so the one on screen is never written (writing it would make
-  `slint` copy all of it). That costs the memory of one more waterfall.
+  `slint` copy all of it). That costs the memory of one more waterfall, and of one more plot. It
+  must be two, not one reused: `slint` tells a new picture from the old by where its pixels are,
+  so a picture written in place and handed over again would never be redrawn.
 - A held floor moves when the followed one is 1 dB or more from it, and then to the nearest dB.
 - The plot and the scale's labels use the held floor too, so the pictures share one scale.
 - The tooltip appears on mouse hover only; keyboard users do not see it.

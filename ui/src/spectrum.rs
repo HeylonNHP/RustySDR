@@ -138,8 +138,11 @@ pub(crate) struct Spectrum {
     /// what has changed.
     rows_added: u64,
     cleared: u64,
-    /// The waterfall kept between updates, when only new rows are coloured.
+    /// The waterfall's two buffers: kept between updates when only new rows are coloured, and
+    /// otherwise taking turns to be drawn in full.
     canvas: Canvas,
+    /// The plot's two buffers, which take turns.
+    plot: Canvas,
 }
 
 impl Spectrum {
@@ -188,6 +191,7 @@ impl Spectrum {
             rows_added: 0,
             cleared: 0,
             canvas: Canvas::default(),
+            plot: Canvas::default(),
         }
     }
 
@@ -350,18 +354,25 @@ impl Spectrum {
         }
     }
 
+    /// The plot as a picture of this size. The window still holds the one it is showing, so
+    /// the picture is drawn into the other of two buffers, which was let go of when the window
+    /// took the newer one.
+    pub(crate) fn plot(&mut self, width: usize, height: usize) -> SharedPixelBuffer<Rgb8Pixel> {
+        // Taken out while it is drawn into, as the drawing reads the rest of `self`.
+        let mut buffers = std::mem::take(&mut self.plot);
+        let picture = buffers.redraw((width, height), |pixels| self.draw_plot(pixels, width));
+        self.plot = buffers;
+        picture
+    }
+
     /// The waterfall as a picture of this size, newest row at the top: all of it coloured, or
-    /// only what is new, as chosen.
+    /// only what is new, as chosen. Either way the picture is in one of two buffers that take
+    /// turns, and none is made for it.
     pub(crate) fn waterfall(
         &mut self,
         width: usize,
         height: usize,
     ) -> SharedPixelBuffer<Rgb8Pixel> {
-        if !self.new_rows_only {
-            let mut buffer = SharedPixelBuffer::new(width as u32, height as u32);
-            self.draw_waterfall(buffer.make_mut_slice(), width);
-            return buffer;
-        }
         self.keep_rows_for(height);
         let (floor, range) = self.levels();
         let look = Look {
@@ -376,18 +387,28 @@ impl Spectrum {
             colors,
             ..
         } = self;
-        canvas.update(
-            (width, height),
-            look,
-            self.rows_added,
-            |index, out| match history.get_mut(index) {
-                Some(row) => paint_row(row, (floor, range), colors, out),
-                None => out.fill(BACKGROUND),
-            },
-        )
+        let paint = |index: usize, out: &mut [Rgb8Pixel]| match history.get_mut(index) {
+            Some(row) => paint_row(row, (floor, range), colors, out),
+            None => out.fill(BACKGROUND),
+        };
+        if self.new_rows_only {
+            canvas.update((width, height), look, self.rows_added, paint)
+        } else {
+            let mut paint = paint;
+            canvas.redraw((width, height), |pixels| {
+                if width > 0 {
+                    for (index, out) in pixels.chunks_exact_mut(width).enumerate() {
+                        paint(index, out);
+                    }
+                }
+            })
+        }
     }
 
     /// Draw the waterfall into `width` pixels a row, one row for each frame, newest at the top.
+    /// Colours every row afresh with no buffers kept, so tests use it as the plain reference
+    /// that [`Self::waterfall`] must match.
+    #[cfg(test)]
     fn draw_waterfall(&mut self, pixels: &mut [Rgb8Pixel], width: usize) {
         pixels.fill(BACKGROUND);
         if width == 0 {

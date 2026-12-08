@@ -7,8 +7,7 @@ use std::time::{Duration, Instant};
 use flume::{Receiver, Sender};
 use messages::{Command, Event, SpectrumFrame};
 use slint::{
-    ComponentHandle, Image, LogicalSize, ModelRc, Rgb8Pixel, SharedPixelBuffer, SharedString,
-    Timer, TimerMode, VecModel,
+    ComponentHandle, Image, LogicalSize, ModelRc, SharedString, Timer, TimerMode, VecModel,
 };
 use thiserror::Error;
 
@@ -700,10 +699,9 @@ impl Link {
         let size = Pictures::of(&window);
         self.drawn.set(size);
         let mut spectrum = self.spectrum.borrow_mut();
-        // New buffers each time: the window still holds the ones it is showing.
-        let mut plot =
-            SharedPixelBuffer::<Rgb8Pixel>::new(size.width as u32, size.plot_height as u32);
-        spectrum.draw_plot(plot.make_mut_slice(), size.width);
+        // The window still holds the pictures it is showing, so each is drawn into the other of
+        // two buffers, which the window let go of when it took the newer picture.
+        let plot = spectrum.plot(size.width, size.plot_height);
         window.set_plot_image(Image::from_rgb8(plot));
         let waterfall = spectrum.waterfall(size.width, size.waterfall_height);
         window.set_waterfall_image(Image::from_rgb8(waterfall));

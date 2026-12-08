@@ -348,3 +348,101 @@ fn a_picture_let_go_of_is_written_again_without_being_copied() {
         assert_eq!(pointer, shown[n % 2], "picture {n}");
     }
 }
+
+#[test]
+fn colouring_every_row_reuses_two_buffers_and_matches_the_plain_drawing() {
+    let mut spectrum = Spectrum::new(&DisplayOptions {
+        new_rows_only: false,
+        automatic_range: false,
+        ..options(1)
+    });
+    let mut reference = Spectrum::new(&DisplayOptions {
+        new_rows_only: false,
+        automatic_range: false,
+        ..options(1)
+    });
+    let mut shown = Vec::new();
+    let mut held = None;
+    for n in 0..6 {
+        let frame = frame(100_000_000, station(n * 100));
+        spectrum.add(&frame);
+        reference.add(&frame);
+        let picture = spectrum.waterfall(64, 8);
+        let mut plain = vec![Rgb8Pixel::default(); 64 * 8];
+        reference.draw_waterfall(&mut plain, 64);
+        assert!(picture.as_slice() == plain, "picture {n} differs");
+        assert_eq!(spectrum.canvas.rows_painted, 8);
+        shown.push(picture.as_slice().as_ptr());
+        held = Some(picture);
+    }
+    assert!(held.is_some());
+    assert_ne!(shown[0], shown[1]);
+    for (n, &pointer) in shown.iter().enumerate() {
+        assert_eq!(pointer, shown[n % 2], "picture {n}");
+    }
+}
+
+#[test]
+fn the_plot_takes_turns_between_two_buffers_and_matches_the_plain_drawing() {
+    let mut spectrum = Spectrum::new(&options(1));
+    let mut shown = Vec::new();
+    let mut held = None;
+    for n in 0..6 {
+        spectrum.add(&frame(100_000_000, station(n * 100)));
+        let picture = spectrum.plot(COLUMNS, PLOT_ROWS);
+        let mut plain = vec![Rgb8Pixel::default(); COLUMNS * PLOT_ROWS];
+        spectrum.draw_plot(&mut plain, COLUMNS);
+        assert!(picture.as_slice() == plain, "plot {n} differs");
+        shown.push(picture.as_slice().as_ptr());
+        held = Some(picture);
+    }
+    assert!(held.is_some());
+    // The window tells a new picture from the old by where it is, so each must differ from the
+    // one before.
+    for pair in shown.windows(2) {
+        assert_ne!(pair[0], pair[1]);
+    }
+    assert_eq!(shown[0], shown[2]);
+}
+
+#[test]
+fn a_picture_the_window_still_holds_is_never_changed() {
+    for new_rows_only in [false, true] {
+        let mut spectrum = Spectrum::new(&DisplayOptions {
+            new_rows_only,
+            ..options(1)
+        });
+        spectrum.add(&frame(100_000_000, station(100)));
+        // Both pictures held for good, as a window that is slow to let go would.
+        let plot = spectrum.plot(64, 16);
+        let waterfall = spectrum.waterfall(64, 8);
+        let (plot_then, waterfall_then) = (plot.as_slice().to_vec(), waterfall.as_slice().to_vec());
+        for n in 1..5 {
+            spectrum.add(&frame(100_000_000, station(n * 300)));
+            drop((spectrum.plot(64, 16), spectrum.waterfall(64, 8)));
+        }
+        assert!(
+            plot.as_slice() == plot_then,
+            "plot, new rows only {new_rows_only}"
+        );
+        assert!(
+            waterfall.as_slice() == waterfall_then,
+            "waterfall, new rows only {new_rows_only}"
+        );
+    }
+}
+
+#[test]
+fn a_new_size_gives_a_picture_of_that_size() {
+    let mut spectrum = Spectrum::new(&options(1));
+    spectrum.add(&frame(100_000_000, station(100)));
+    for (width, height) in [(64, 16), (80, 20), (64, 16), (1, 1), (0, 0)] {
+        let plot = spectrum.plot(width, height);
+        assert_eq!((plot.width(), plot.height()), (width as u32, height as u32));
+        let waterfall = spectrum.waterfall(width, height);
+        assert_eq!(
+            (waterfall.width(), waterfall.height()),
+            (width as u32, height as u32)
+        );
+    }
+}

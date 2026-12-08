@@ -61,6 +61,33 @@ impl std::fmt::Debug for Canvas {
 }
 
 impl Canvas {
+    /// A picture drawn in full into the spare buffer, which then takes the front's place. Used
+    /// for pictures that are not kept between updates (the plot, and the waterfall when every
+    /// row is coloured each time), so they too reuse two buffers instead of making one each
+    /// time. Two, not one: the window tells a new picture from the old by where its pixels
+    /// are, so a picture written in place and handed over again would never be redrawn.
+    ///
+    /// `draw` must set every pixel, as the spare holds an older picture.
+    pub(crate) fn redraw(
+        &mut self,
+        (width, height): (usize, usize),
+        draw: impl FnOnce(&mut [Rgb8Pixel]),
+    ) -> SharedPixelBuffer<Rgb8Pixel> {
+        let size = (width as u32, height as u32);
+        if (self.spare.width(), self.spare.height()) != size {
+            self.spare = SharedPixelBuffer::new(size.0, size.1);
+        }
+        #[cfg(test)]
+        {
+            self.rows_painted = height;
+        }
+        draw(self.spare.make_mut_slice());
+        std::mem::swap(&mut self.front, &mut self.spare);
+        // The picture was not made by `update`, so the rows it kept do not apply to it.
+        self.painted = None;
+        self.front.clone()
+    }
+
     /// The picture, newest row at the top. `rows_added` counts every row there has ever been,
     /// and `paint` colours the row that is the given number from the top.
     pub(crate) fn update(

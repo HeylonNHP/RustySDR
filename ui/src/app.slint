@@ -4,6 +4,12 @@ import {
     Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider,
 } from "std-widgets.slint";
 
+// A label on the spectrum's axes, and how far along its axis it goes, from 0 to 1.
+export struct Tick {
+    pos: float,
+    text: string,
+}
+
 // The name in front of a control.
 component RowName inherits Text {
     min-width: 80px;
@@ -237,9 +243,9 @@ export component MainWindow inherits Window {
     in property <float> marker-width;
     // 1 when the channel lies above the marker, -1 below, 0 around it.
     in property <int> marker-side;
-    in property <[string]> axis-labels;
-    in property <string> top-text;
-    in property <string> bottom-text;
+    // Where the spectrum's grid lines are, for the labels beside them.
+    in property <[Tick]> freq-ticks;
+    in property <[Tick]> db-ticks;
     in-out property <bool> auto-range: true;
     in-out property <float> floor-db: -90;
     in-out property <float> range-db: 60;
@@ -1145,24 +1151,23 @@ export component MainWindow inherits Window {
                         image-fit: fill;
                         image-rendering: pixelated;
                     }
-                    ScaleLabel {
+                    // The levels of the grid's lines, at the left edge.
+                    for tick in root.db-ticks: ScaleLabel {
                         x: 2px;
-                        y: 2px;
-                        text: root.top-text;
-                    }
-                    ScaleLabel {
-                        x: 2px;
-                        y: parent.height - self.height - 2px;
-                        text: root.bottom-text;
+                        y: clamp(parent.height * tick.pos - self.height / 2, 0px, parent.height - self.height);
+                        text: tick.text;
                     }
                 }
-                HorizontalLayout {
+                // The frequencies of the grid's lines, each under its line.
+                Rectangle {
                     y: pictures.plot-height;
                     height: 16px;
-                    alignment: space-between;
-                    for label in root.axis-labels: Text {
-                        text: label;
+                    for tick in root.freq-ticks: Text {
+                        text: tick.text;
                         font-size: 11px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        x: clamp(parent.width * tick.pos - self.width / 2, 0px, parent.width - self.width);
                     }
                 }
                 if root.show-waterfall: Image {

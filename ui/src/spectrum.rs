@@ -8,6 +8,10 @@ use slint::{Rgb8Pixel, SharedPixelBuffer};
 
 use crate::canvas::{Canvas, Look};
 
+mod grid;
+
+pub(crate) use grid::{Grid, Line};
+
 /// The largest picture drawn, in pixels each way; far beyond any screen it is made for.
 pub(crate) const MAX_PIXELS: usize = 4_096;
 /// Waterfall rows kept at least, when the config asks for a continuous one.
@@ -362,6 +366,22 @@ impl Spectrum {
                 pixels[y * width + x] = LINE;
             }
             previous = Some(top);
+        }
+        // Over the trace's fill, but not its line, so the lines can be read against the fill.
+        self.grid(width, height).draw(pixels, width);
+    }
+
+    /// The grid's lines for a plot of this size: every 10 dB, and round frequencies across the
+    /// band the last frame covered.
+    pub(crate) fn grid(&self, width: usize, height: usize) -> Grid {
+        let (floor, range) = self.levels();
+        let columns = match (self.center, self.span) {
+            (Some(center), Some(span)) => grid::frequency_lines(center.hz(), span.hz(), width),
+            _ => Vec::new(),
+        };
+        Grid {
+            columns,
+            rows: grid::level_lines(floor, range, height),
         }
     }
 

@@ -146,7 +146,7 @@ fn the_boxes_show_the_station_and_the_centre() {
 }
 
 #[test]
-fn the_marker_and_the_axis_follow_the_tuning() {
+fn the_marker_follows_the_tuning() {
     let mut shown = state(false, None);
     shown.device.center = hz(102_044_000);
     let model = model(1, shown);
@@ -154,12 +154,7 @@ fn the_marker_and_the_axis_follow_the_tuning() {
     let (at, width) = model.marker().expect("a marker");
     assert!((at - 0.625).abs() < 1e-6, "{at}");
     assert!((width - 200.0 / 2_048.0).abs() < 1e-6, "{width}");
-    assert_eq!(
-        model.axis_labels(),
-        ["101.02", "101.53", "102.04", "102.56", "103.07"]
-    );
     assert_eq!(ViewModel::default().marker(), None);
-    assert_eq!(ViewModel::default().axis_labels(), Vec::<String>::new());
 }
 
 #[test]

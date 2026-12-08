@@ -11,10 +11,10 @@ use slint::{
 };
 use thiserror::Error;
 
-use crate::generated::{MainWindow, ScannerWindow};
+use crate::generated::{MainWindow, ScannerWindow, Tick};
 use crate::measure::{Measure, Meter, Report};
 use crate::saved::{Layout, SECTIONS, Saved, Verbose, WindowWatch};
-use crate::spectrum::{DisplayOptions, MAX_PIXELS, Spectrum};
+use crate::spectrum::{DisplayOptions, Grid, Line, MAX_PIXELS, Spectrum};
 use crate::view_model::{Target, ViewModel};
 
 /// How often events from the engine are taken up.
@@ -157,7 +157,6 @@ struct Shown {
     delays: Vec<String>,
     widths: Vec<String>,
     filters: Vec<String>,
-    axis: Vec<SharedString>,
     /// Commands sent whose state has not come back. While there are any, the controls are left
     /// as the user put them: an older state would pull a slider back under the pointer.
     awaiting: u32,
@@ -250,6 +249,8 @@ struct Link {
     spectrum: Rc<RefCell<Spectrum>>,
     /// The size the pictures were last drawn at.
     drawn: Rc<Cell<Pictures>>,
+    /// The grid whose labels the window shows.
+    grid: Rc<RefCell<Grid>>,
     /// Counts what is drawn.
     meter: Rc<RefCell<Meter>>,
     /// Where settings to be kept go, once there is somewhere.
@@ -258,6 +259,19 @@ struct Link {
     scanner: Rc<RefCell<Option<ScannerWindow>>>,
     /// What the scanner window's list showed last.
     scanner_channels: Rc<RefCell<Vec<String>>>,
+}
+
+/// The labels for a grid's lines, as the window takes them.
+fn ticks(lines: &[Line]) -> ModelRc<Tick> {
+    ModelRc::new(VecModel::from(
+        lines
+            .iter()
+            .map(|line| Tick {
+                pos: line.pos,
+                text: line.text.as_str().into(),
+            })
+            .collect::<Vec<_>>(),
+    ))
 }
 
 /// The pictures' size in screen pixels.
@@ -291,6 +305,7 @@ impl Link {
             commands,
             spectrum: Rc::new(RefCell::new(Spectrum::new(display))),
             drawn: Rc::default(),
+            grid: Rc::default(),
             meter: Rc::new(RefCell::new(Meter::new(Instant::now()))),
             save: Rc::default(),
             scanner: Rc::default(),
@@ -705,9 +720,14 @@ impl Link {
         window.set_plot_image(Image::from_rgb8(plot));
         let waterfall = spectrum.waterfall(size.width, size.waterfall_height);
         window.set_waterfall_image(Image::from_rgb8(waterfall));
-        let (floor, range) = spectrum.levels();
-        window.set_top_text(format!("{:.0} dB", floor + range).into());
-        window.set_bottom_text(format!("{floor:.0} dB").into());
+        // The labels beside the grid's lines are written only when a line has moved.
+        let grid = spectrum.grid(size.width, size.plot_height);
+        let mut shown = self.grid.borrow_mut();
+        if *shown != grid {
+            window.set_freq_ticks(ticks(&grid.columns));
+            window.set_db_ticks(ticks(&grid.rows));
+            *shown = grid;
+        }
     }
 
     /// Mode, de-emphasis and channel width.
@@ -1206,11 +1226,6 @@ impl Link {
         window.set_marker(at);
         window.set_marker_width(width);
         window.set_marker_side(model.marker_side());
-        let labels: Vec<SharedString> = model.axis_labels().into_iter().map(Into::into).collect();
-        if shown.axis != labels {
-            window.set_axis_labels(ModelRc::new(VecModel::from(labels.clone())));
-            shown.axis = labels;
-        }
 
         window.set_losing_text(model.losing_text().into());
 

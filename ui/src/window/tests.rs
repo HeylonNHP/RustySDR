@@ -1,6 +1,7 @@
 use std::cell::Cell;
 use std::collections::BTreeSet;
 
+use slint::Model as _;
 use slint::platform::software_renderer::{MinimalSoftwareWindow, RepaintBufferType};
 use slint::platform::{Key, Platform, WindowAdapter, WindowEvent};
 
@@ -568,6 +569,19 @@ fn frames_are_drawn_and_a_new_start_clears_them(window: &MainWindow) {
     };
     link.take_frames(std::iter::once(frame));
     assert_ne!(picture().as_slice(), blank.as_slice());
+    // Lines of frequency come with the first frame, each labelled in megahertz.
+    let frequencies: Vec<_> = window
+        .get_freq_ticks()
+        .iter()
+        .map(|tick| tick.text)
+        .collect();
+    assert_ne!(frequencies.len(), 0);
+    assert!(
+        frequencies.iter().all(|text| text
+            .parse::<f64>()
+            .is_ok_and(|mhz| (101.2..103.4).contains(&mhz))),
+        "{frequencies:?}"
+    );
 
     // Stopping keeps the picture; the next start clears it.
     link.take(Event::State(state(false, Some("r0"))));
@@ -579,7 +593,9 @@ fn frames_are_drawn_and_a_new_start_clears_them(window: &MainWindow) {
     window.invoke_auto_range_toggled(false);
     assert!(!window.get_auto_range());
     window.invoke_floor_moved(-100.0);
-    assert_eq!(window.get_bottom_text(), "-100 dB");
+    // The grid's labels follow the scale: -90 dB is a line, 10 dB above the new floor.
+    let levels: Vec<_> = window.get_db_ticks().iter().map(|tick| tick.text).collect();
+    assert!(levels.iter().any(|text| text == "-90 dB"), "{levels:?}");
     window.invoke_color_map_chosen(2);
     window.invoke_new_rows_only_toggled(true);
     assert!(sent.try_recv().is_err());

@@ -210,18 +210,6 @@ impl ViewModel {
         }
     }
 
-    /// Frequencies in MHz at the ends, quarters and middle of the captured band.
-    pub(crate) fn axis_labels(&self) -> Vec<String> {
-        let Some(state) = &self.state else {
-            return Vec::new();
-        };
-        let span = f64::from(state.device.sample_rate.hz());
-        let low = state.device.center.hz() as f64 - span / 2.0;
-        (0..=4_u32)
-            .map(|quarter| format!("{:.2}", (low + span * f64::from(quarter) / 4.0) / 1e6))
-            .collect()
-    }
-
     pub(crate) fn step_names() -> Vec<String> {
         STEPS_HZ
             .iter()

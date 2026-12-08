@@ -43,7 +43,7 @@ fn a_narrow_station_shows_in_the_right_column_of_both_pictures() {
     let mut plot = vec![Rgb8Pixel::default(); COLUMNS * PLOT_ROWS];
     spectrum.draw_plot(&mut plot, COLUMNS);
     // The station reaches two thirds of the way up: -20 dB on a scale from -85 up 60.
-    let top_of = |x: usize| (0..PLOT_ROWS).find(|y| plot[y * COLUMNS + x] != BACKGROUND);
+    let top_of = |x: usize| (0..PLOT_ROWS).find(|y| plot[y * COLUMNS + x] == LINE);
     assert_eq!(top_of(column), Some(0));
     assert!(top_of(10).expect("noise") > PLOT_ROWS * 3 / 4);
 

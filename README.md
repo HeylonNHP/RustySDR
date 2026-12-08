@@ -112,6 +112,15 @@ cargo build --release
 cargo test
 ```
 
+For maximum runtime speed on the build host only (do not ship to older hardware —
+`-C target-cpu=native` from `.cargo/config.toml` can raise an illegal-instruction
+error on CPUs that lack the enabled features):
+
+```bash
+cargo build --profile maxspeed
+cargo run --profile maxspeed
+```
+
 `slint` compiles `.slint` UI files to Rust at build time, so UI errors surface as ordinary
 Rust compile errors in the build output. [`CLAUDE.md`](./CLAUDE.md) holds the coding conventions
 and the checks a change must pass (format, clippy, tests, release build, `cargo deny`).

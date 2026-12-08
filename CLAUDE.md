@@ -129,6 +129,11 @@ cargo run
 # Optimized build — what you'd ship (and what you must smoke-test on target hardware)
 cargo build --release
 
+# Maximum-speed build — peak performance on the machine doing the build only.
+# Do not ship to older hardware: -C target-cpu=native (from .cargo/config.toml) can
+# raise an illegal-instruction error on CPUs that lack the enabled features.
+cargo build --profile maxspeed
+
 # Tests
 cargo test                  # unit + integration, debug
 cargo test --release        # release-mode tests (catches UB that only shows up optimized)
@@ -174,6 +179,7 @@ Rust toolchain, so it is the one gate that may be unavailable locally; CI runs i
 | Adding or updating a dependency | `cargo build --release` (dependency resolution + full build) + `cargo test` + `cargo deny check` |
 | Before committing | The five-gate sequence; `cargo fmt --check` in CI |
 | Changing DSP or hot-path code | `cargo test --release` in addition to debug tests (optimization can expose UB) |
+| Benchmarking or measuring peak speed | `cargo run --profile maxspeed -- --measure 60` (build host only; see portability note above) |
 
 ### Iterating on the GUI (slint)
 

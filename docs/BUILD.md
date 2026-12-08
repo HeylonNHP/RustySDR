@@ -303,6 +303,20 @@ one.
    cargo run --release -- --probe-radio 5
    ```
 
+For maximum runtime speed on the build host only, there is also a `maxspeed` profile defined
+in `Cargo.toml` (`inherits = "release"`, then adds `codegen-units = 1`, `lto = "thin"`,
+`panic = "abort"`, `strip = "symbols"`, etc.). It combines with `-C target-cpu=native` from
+`.cargo/config.toml`. Build and run it with:
+
+   ```bash
+   cargo build --profile maxspeed
+   cargo run --profile maxspeed
+   ```
+
+**Do not ship maxspeed binaries to older hardware.** `-C target-cpu=native` can raise an
+illegal-instruction error on CPUs that lack the enabled features. Use `cargo build --release`
+for distribution.
+
 "No permission" means the radio's udev rules are missing; the packages above normally install
 them, and unplugging and replugging the radio applies them. "In use" can mean the kernel's
 TV-tuner driver has taken it:

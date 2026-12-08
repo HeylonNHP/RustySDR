@@ -130,3 +130,20 @@ if_not_else = "allow"
 map_unwrap_or = "allow"
 needless_raw_string_hashes = "allow"
 default_trait_access = "allow"
+
+[profile.maxspeed]
+inherits = "release"
+
+# Maximum runtime speed on the machine doing the build. Do not ship these binaries to older
+# hardware: -C target-cpu=native (from .cargo/config.toml) can raise an illegal-instruction
+# error on CPUs that lack the enabled features. Use `cargo build --release` for distribution.
+opt-level = 3
+codegen-units = 1
+lto = "thin"
+panic = "abort"
+overflow-checks = false
+debug = 0
+split-debuginfo = "off"
+strip = "symbols"
+debug-assertions = false
+incremental = false

@@ -13,8 +13,9 @@ use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, RecordingRate, RecordingSettings,
-    SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth, Volume, ZeroTail,
+    FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, RecordingRate,
+    RecordingSettings, SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth, Volume,
+    ZeroTail,
 };
 use settings::{Config, SessionConfig};
 
@@ -419,6 +420,8 @@ fn defaults(
         squelch_threshold: threshold,
         frame_rate: FrameRate::new(config.spectrum.fft_rate)
             .with_context(|| format!("the config's fft_rate {}", config.spectrum.fft_rate))?,
+        fft_size: FftSize::new(config.spectrum.fft_size)
+            .with_context(|| format!("the config's fft_size {}", config.spectrum.fft_size))?,
     })
 }
 

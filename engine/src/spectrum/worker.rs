@@ -60,6 +60,7 @@ struct SharedStats {
 
 enum Control {
     FrameRate(FrameRate),
+    FftSize(usize),
     Center(Frequency),
 }
 
@@ -127,6 +128,13 @@ impl SpectrumWorker {
         let _ = self.control.send(Control::FrameRate(frame_rate));
     }
 
+    /// Make the spectrum with a different number of bins from now on. The frame being gathered
+    /// is lost. A size the analyser cannot use is logged, and the old one kept.
+    pub fn set_fft_size(&mut self, fft_size: usize) {
+        self.settings.fft_size = fft_size;
+        let _ = self.control.send(Control::FftSize(fft_size));
+    }
+
     /// The radio has been retuned: label the frames from now on with `center`. A frame being
     /// gathered at that moment may mix the old and new signals.
     pub fn set_center(&mut self, center: Frequency) {
@@ -185,11 +193,36 @@ fn run(
     );
     let mut input = vec![Complex32::default(); BLOCK_SAMPLES];
     let mut center = settings.center;
+    let mut frame_rate = settings.frame_rate;
     while !stop.load(Ordering::Relaxed) {
         while let Ok(command) = commands.try_recv() {
             match command {
-                Control::FrameRate(frame_rate) => {
-                    analyzer.set_frame_rate(settings.sample_rate, frame_rate);
+                Control::FrameRate(new) => {
+                    frame_rate = new;
+                    analyzer.set_frame_rate(settings.sample_rate, new);
+                },
+                Control::FftSize(size) => {
+                    match SpectrumAnalyzer::new(
+                        size,
+                        settings.window,
+                        settings.sample_rate,
+                        frame_rate,
+                    ) {
+                        Ok(new) => {
+                            analyzer = new;
+                            tracing::info!(
+                                event = "spectrum_fft_size_changed",
+                                fft_size = size,
+                                "the spectrum has a new FFT size"
+                            );
+                        },
+                        Err(error) => tracing::warn!(
+                            event = "spectrum_fft_size_refused",
+                            fft_size = size,
+                            %error,
+                            "keeping the old FFT size"
+                        ),
+                    }
                 },
                 Control::Center(new) => center = new,
             }

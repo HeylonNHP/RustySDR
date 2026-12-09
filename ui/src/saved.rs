@@ -5,7 +5,7 @@
 use std::path::PathBuf;
 
 use messages::{
-    CaptureDelay, DeviceSettings, FrameRate, RecordingFormat, RecordingRate, SampleRate,
+    CaptureDelay, DeviceSettings, FftSize, FrameRate, RecordingFormat, RecordingRate, SampleRate,
     TunerBandwidth, VfoSettings,
 };
 
@@ -43,6 +43,7 @@ pub struct ScannerStart {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Saved {
     FrameRate(FrameRate),
+    FftSize(FftSize),
     SampleRate(SampleRate),
     CaptureDelay(Option<CaptureDelay>),
     TunerBandwidth(Option<TunerBandwidth>),

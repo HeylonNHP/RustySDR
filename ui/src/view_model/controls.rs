@@ -2,8 +2,8 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
-    DirectSampling, FrameRate, FrequencyCorrection, Squelch, StereoMode, StereoThreshold, Tone,
-    VfoId, VfoSettings, Volume, ZeroTail,
+    DirectSampling, FftSize, FrameRate, FrequencyCorrection, Squelch, StereoMode, StereoThreshold,
+    Tone, VfoId, VfoSettings, Volume, ZeroTail,
 };
 
 use super::ViewModel;
@@ -279,6 +279,45 @@ impl ViewModel {
     /// Frames a second now asked for, if known.
     pub(crate) fn frame_rate(&self) -> Option<u32> {
         self.frame_rate
+    }
+
+    /// The sizes offered, and the one in use too if it is not among them (a config can ask for
+    /// others), smallest first.
+    fn fft_sizes(&self) -> Vec<FftSize> {
+        let mut sizes: Vec<FftSize> = FftSize::offered().collect();
+        if let Some(state) = &self.state
+            && !sizes.contains(&state.fft_size)
+        {
+            sizes.push(state.fft_size);
+            sizes.sort_unstable();
+        }
+        sizes
+    }
+
+    pub(crate) fn fft_size_names(&self) -> Vec<String> {
+        self.fft_sizes()
+            .iter()
+            .map(|size| size.bins().to_string())
+            .collect()
+    }
+
+    /// Where the spectrum's number of bins is in the list, or -1 before the engine has said.
+    pub(crate) fn fft_size_index(&self) -> i32 {
+        let current = self.state.as_ref().map(|state| state.fft_size);
+        self.fft_sizes()
+            .iter()
+            .position(|size| Some(*size) == current)
+            .and_then(|index| i32::try_from(index).ok())
+            .unwrap_or(-1)
+    }
+
+    /// A number of bins was chosen from the list.
+    pub(crate) fn choose_fft_size(&mut self, index: i32) -> Option<Command> {
+        let size = *self.fft_sizes().get(usize::try_from(index).ok()?)?;
+        if self.state.as_ref()?.fft_size == size {
+            return None;
+        }
+        Some(Command::SetFftSize(size))
     }
 
     pub(crate) fn tuner_agc(&self) -> bool {

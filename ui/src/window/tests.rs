@@ -410,7 +410,11 @@ fn the_window_is_restored_and_changes_are_reported_for_saving(window: &MainWindo
     window.invoke_color_map_chosen(2);
     link.take(Event::State(state(false, None)));
     link.refresh();
+    // 2048 bins is the fourth of the eight offered sizes.
+    assert_eq!(window.get_fft_size_index(), 3);
+    assert_eq!(window.get_fft_sizes().row_count(), 8);
     window.invoke_submit_rate("12".into());
+    window.invoke_choose_fft_size(4);
     window.invoke_new_rows_only_toggled(false);
     window.invoke_auto_range_toggled(true);
     assert_eq!(
@@ -422,6 +426,7 @@ fn the_window_is_restored_and_changes_are_reported_for_saving(window: &MainWindo
             Saved::RangeDb(40.0),
             Saved::ColorMap("Grey"),
             Saved::FrameRate(messages::FrameRate::new(12).expect("fps")),
+            Saved::FftSize(messages::FftSize::new(4_096).expect("size")),
             Saved::NewRowsOnly(false),
             Saved::AutomaticRange(true),
         ]

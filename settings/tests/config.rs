@@ -274,6 +274,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
     };
     let all = [
         Setting::FrameRate(20),
+        Setting::FftSize(8_192),
         Setting::SampleRate(250_000),
         Setting::TunerBandwidth(1_200_000),
         Setting::ColorMap("Heat".into()),
@@ -315,6 +316,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         save_settings(&dir, &all).expect("save");
         let loaded = config::load_config(&dir).expect("load").config;
         assert_eq!(loaded.spectrum.fft_rate, 20);
+        assert_eq!(loaded.spectrum.fft_size, 8_192);
         assert!((loaded.device.sample_rate - 250_000.0).abs() < 1e-9);
         assert!((loaded.device.tuner_bandwidth - 1_200_000.0).abs() < 1e-9);
         assert_eq!(loaded.spectrum.color_map, "Heat");

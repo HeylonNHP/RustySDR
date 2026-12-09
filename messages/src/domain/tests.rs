@@ -74,3 +74,25 @@ fn volume_rejects_out_of_range_values() {
     assert!(Volume::new(1.1).is_none());
     assert!(Volume::new(f32::NAN).is_none());
 }
+
+#[test]
+fn an_fft_size_is_a_power_of_two_in_range() {
+    assert_eq!(FftSize::new(2_048).map(FftSize::bins), Some(2_048));
+    assert!(FftSize::new(0).is_none());
+    assert!(FftSize::new(1_000).is_none());
+    assert!(FftSize::new(32).is_none());
+    assert!(FftSize::new(131_072).is_none());
+    assert_eq!(FftSize::new(FftSize::MIN).map(FftSize::bins), Some(64));
+    assert_eq!(FftSize::new(FftSize::MAX).map(FftSize::bins), Some(65_536));
+    assert_eq!(FftSize::default().bins(), 2_048);
+}
+
+#[test]
+fn every_size_offered_is_valid_and_ascending() {
+    let offered: Vec<u32> = FftSize::offered().map(FftSize::bins).collect();
+    assert_eq!(offered.first(), Some(&256));
+    assert_eq!(offered.last(), Some(&32_768));
+    assert!(offered.windows(2).all(|pair| pair[0] < pair[1]));
+    assert!(offered.iter().all(|bins| FftSize::new(*bins).is_some()));
+    assert!(offered.contains(&FftSize::DEFAULT.bins()));
+}

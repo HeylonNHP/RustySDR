@@ -14,7 +14,7 @@ use std::thread::JoinHandle;
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DirectSampling, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware, SampleRate,
+    DirectSampling, FftSize, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware, SampleRate,
     SpectrumFrame, Squelch, StereoMode, StereoThreshold, Tone, TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
@@ -763,6 +763,17 @@ impl Session {
         }
         if let Some((worker, _)) = &mut self.spectrum {
             worker.set_frame_rate(frame_rate);
+        }
+    }
+
+    /// Change how many bins the spectrum has. Nothing to do without a spectrum.
+    pub fn set_fft_size(&mut self, fft_size: FftSize) {
+        let bins = fft_size.bins() as usize;
+        if let Some(options) = &mut self.settings.spectrum {
+            options.fft_size = bins;
+        }
+        if let Some((worker, _)) = &mut self.spectrum {
+            worker.set_fft_size(bins);
         }
     }
 

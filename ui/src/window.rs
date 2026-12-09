@@ -154,6 +154,7 @@ struct Shown {
     rate: Option<String>,
     rate_asked: bool,
     sample_rates: Vec<String>,
+    fft_sizes: Vec<String>,
     delays: Vec<String>,
     widths: Vec<String>,
     filters: Vec<String>,
@@ -163,6 +164,21 @@ struct Shown {
 }
 
 impl Shown {
+    /// The spectrum's number of bins: the list when it has changed, and the choice unless the
+    /// user's own is still to be answered.
+    fn show_fft_sizes(&mut self, window: &MainWindow, model: &ViewModel) {
+        let sizes = model.fft_size_names();
+        let new_sizes = self.fft_sizes != sizes;
+        if new_sizes {
+            let names: Vec<SharedString> = sizes.iter().map(Into::into).collect();
+            window.set_fft_sizes(ModelRc::new(VecModel::from(names)));
+            self.fft_sizes = sizes;
+        }
+        if new_sizes || self.awaiting == 0 {
+            window.set_fft_size_index(model.fft_size_index());
+        }
+    }
+
     /// The recording section, which is written only when it has changed.
     fn show_recording(&mut self, window: &MainWindow, model: &ViewModel) {
         let folder = model.recording_folder();
@@ -632,6 +648,10 @@ impl Link {
     }
 
     fn connect_frame_rate(&self, window: &MainWindow) {
+        window.on_choose_fft_size({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_fft_size(index))
+        });
         window.on_submit_rate({
             let link = self.clone();
             move |text| {
@@ -1031,6 +1051,7 @@ impl Link {
     fn send(&self, command: Command) {
         match &command {
             Command::SetFrameRate(rate) => self.save(Saved::FrameRate(*rate)),
+            Command::SetFftSize(size) => self.save(Saved::FftSize(*size)),
             Command::SetRecording(settings) => {
                 self.save(Saved::RecordingFormat(settings.format));
                 self.save(Saved::RecordingRate(settings.rate));
@@ -1243,6 +1264,7 @@ impl Link {
         if new_rates || shown.awaiting == 0 {
             window.set_sample_rate_index(model.rate_index());
         }
+        shown.show_fft_sizes(&window, &model);
         let delays = model.delay_names();
         let new_delays = shown.delays != delays;
         if new_delays {

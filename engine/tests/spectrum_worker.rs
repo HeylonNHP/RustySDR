@@ -109,6 +109,39 @@ fn the_station_shows_as_a_peak_at_its_frequency_at_the_frame_rate() {
 }
 
 #[test]
+fn a_new_fft_size_changes_the_bins_and_the_peak_stays_at_its_frequency() {
+    let capture = Capture::start();
+    let consumer = capture.control.add_consumer().expect("consumer");
+    let (sender, frames) = flume::unbounded::<SpectrumFrame>();
+    let mut worker = SpectrumWorker::spawn(consumer, spectrum_settings(), move |frame| {
+        sender.send(frame).is_ok()
+    })
+    .expect("worker");
+
+    std::thread::sleep(Duration::from_millis(500));
+    worker.set_fft_size(4_096);
+    std::thread::sleep(Duration::from_millis(1_000));
+    capture.stop();
+    worker.stop();
+
+    let frames: Vec<_> = frames.drain().collect();
+    assert!(frames.iter().any(|frame| frame.bins_db.len() == 1_024));
+    let frame = frames
+        .iter()
+        .rev()
+        .find(|frame| frame.bins_db.len() == 4_096)
+        .expect("a frame after the change");
+    let (peak, _) = frame
+        .bins_db
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .expect("bins");
+    // 125 Hz a bin now: +50 kHz is 400 bins above the middle one.
+    assert_eq!(peak, 2_048 + 400);
+}
+
+#[test]
 fn a_slow_spectrum_loses_only_its_own_samples_and_the_audio_loses_nothing() {
     let capture = Capture::start();
     let demod_consumer = capture.control.add_consumer().expect("consumer");

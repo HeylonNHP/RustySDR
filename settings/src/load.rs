@@ -7,7 +7,7 @@
 //! rate of 0, are checked. Every value not used becomes a [`ConfigWarning`] for the program to
 //! log; nothing is written back.
 
-use messages::{CaptureDelay, FlacLevel, FrameRate, RecordingRate, Squelch};
+use messages::{CaptureDelay, FftSize, FlacLevel, FrameRate, RecordingRate, Squelch};
 
 use crate::{Config, version};
 
@@ -143,10 +143,6 @@ fn place<'a>(merged: &'a mut toml::Table, section: Option<&str>) -> &'a mut toml
     }
 }
 
-/// The largest and smallest FFT the spectrum accepts (`engine::spectrum::MIN_FFT_SIZE` and
-/// `MAX_FFT_SIZE`; `settings` does not depend on `engine`).
-const FFT_SIZES: std::ops::RangeInclusive<u32> = 64..=65_536;
-
 /// Replace each value that reads but cannot be used with its default.
 fn check(config: &mut Config, warnings: &mut Vec<ConfigWarning>) {
     let defaults = Config::default();
@@ -204,11 +200,11 @@ fn check(config: &mut Config, warnings: &mut Vec<ConfigWarning>) {
         &mut s.fft_size,
         d.fft_size,
         "spectrum.fft_size",
-        |size| size.is_power_of_two() && FFT_SIZES.contains(&size),
+        |size| FftSize::new(size).is_some(),
         &format!(
             "it must be a power of two from {} to {}",
-            FFT_SIZES.start(),
-            FFT_SIZES.end()
+            FftSize::MIN,
+            FftSize::MAX
         ),
     );
     fix.float(

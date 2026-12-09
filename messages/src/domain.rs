@@ -73,6 +73,40 @@ impl FrameRate {
     }
 }
 
+/// How many frequency bins the spectrum and waterfall have: a power of two. More bins show finer
+/// detail and cost more processing; each doubling also lowers the noise in a bin by about 3 dB.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct FftSize(u32);
+
+impl FftSize {
+    pub const MIN: u32 = 64;
+    pub const MAX: u32 = 65_536;
+    /// What the spectrum starts with.
+    pub const DEFAULT: Self = Self(2_048);
+    /// The sizes the window offers, smallest first.
+    const OFFERED: [u32; 8] = [256, 512, 1_024, 2_048, 4_096, 8_192, 16_384, 32_768];
+
+    /// Accepts a power of two from [`Self::MIN`] to [`Self::MAX`].
+    pub fn new(bins: u32) -> Option<Self> {
+        (bins.is_power_of_two() && (Self::MIN..=Self::MAX).contains(&bins)).then_some(Self(bins))
+    }
+
+    pub fn bins(self) -> u32 {
+        self.0
+    }
+
+    /// The sizes the window offers, smallest first.
+    pub fn offered() -> impl Iterator<Item = Self> {
+        Self::OFFERED.into_iter().map(Self)
+    }
+}
+
+impl Default for FftSize {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 /// The width of a tuner's filter ahead of the sampling, above zero. "Automatic" is `None`
 /// where one is used: the filter then follows the sample rate.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

@@ -324,6 +324,7 @@ impl Harness {
                 muted: false,
                 squelch_threshold: Squelch::from_db(-60.0).expect("squelch"),
                 frame_rate: FrameRate::new(30).expect("fps"),
+                fft_size: messages::FftSize::new(1_024).expect("size"),
                 recording: messages::RecordingSettings::default(),
                 recording_folder: std::env::temp_dir().join("rustysdr-controller-test"),
             },
@@ -983,6 +984,44 @@ fn the_frame_rate_is_kept_for_start_and_changes_live() {
     assert_eq!(harness.next_state().0.frame_rate, rate(50));
     let fast = count();
     assert!(fast > 15, "{fast} frames at 50 a second");
+    harness.quit();
+}
+
+#[test]
+fn the_fft_size_is_kept_for_start_and_changes_live() {
+    let queue = FrameQueue::new();
+    let frames = queue.frames();
+    let harness = Harness::start_with(
+        Plan {
+            radios: 1,
+            ..Plan::default()
+        },
+        Some(queue),
+    );
+    harness.next();
+    let size = |bins| messages::FftSize::new(bins).expect("size");
+    assert_eq!(harness.next_state().0.fft_size, size(1_024));
+    // The bins of the next frame that has `bins` of them, within a few seconds.
+    let wait_for = |bins: usize| {
+        let end = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < end {
+            if frames.try_iter().any(|frame| frame.bins_db.len() == bins) {
+                return true;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        false
+    };
+
+    harness.send(Command::SetFftSize(size(4_096)));
+    assert_eq!(harness.next_state().0.fft_size, size(4_096));
+    harness.send(Command::Start);
+    harness.next_state();
+    assert!(wait_for(4_096), "no frame of 4096 bins after Start");
+
+    harness.send(Command::SetFftSize(size(512)));
+    assert_eq!(harness.next_state().0.fft_size, size(512));
+    assert!(wait_for(512), "no frame of 512 bins after the change");
     harness.quit();
 }
 

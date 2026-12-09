@@ -16,6 +16,8 @@ use crate::{SavedCut, SavedTail, SavedTone};
 pub enum Setting {
     /// Spectrum frames a second.
     FrameRate(u32),
+    /// Bins in each spectrum frame.
+    FftSize(u32),
     /// Samples a second.
     SampleRate(u32),
     CaptureDelayMs(u32),
@@ -108,6 +110,7 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
     let whole = |number: u32| Value::from(i64::from(number));
     match setting {
         Setting::FrameRate(rate) => set(document, "spectrum", "fft_rate", whole(*rate)),
+        Setting::FftSize(bins) => set(document, "spectrum", "fft_size", whole(*bins)),
         Setting::SampleRate(hz) => set(document, "device", "sample_rate", f64::from(*hz).into()),
         Setting::CaptureDelayMs(ms) => set(
             document,

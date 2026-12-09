@@ -147,6 +147,7 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
 fn setting(saved: Saved) -> Setting {
     match saved {
         Saved::FrameRate(rate) => Setting::FrameRate(rate.per_second()),
+        Saved::FftSize(size) => Setting::FftSize(size.bins()),
         Saved::SampleRate(rate) => Setting::SampleRate(rate.hz()),
         Saved::CaptureDelay(delay) => Setting::CaptureDelayMs(delay.map_or(0, CaptureDelay::ms)),
         Saved::TunerBandwidth(width) => {

@@ -53,6 +53,7 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
         }],
         active_vfo: VfoId(0),
         frame_rate: FrameRate::new(30).expect("fps"),
+        fft_size: messages::FftSize::DEFAULT,
         recording: messages::RecordingSetup {
             settings: RecordingSettings::default(),
             folder: std::path::PathBuf::from("/rec"),
@@ -307,4 +308,39 @@ fn a_typed_correction_is_checked_and_the_choices_are_sent() {
     );
     assert_eq!(model.choose_direct_sampling(3), None);
     assert_eq!(model.choose_direct_sampling(-1), None);
+}
+
+#[test]
+fn the_fft_size_is_chosen_from_the_sizes_offered() {
+    let size = |bins| messages::FftSize::new(bins).expect("size");
+    let mut empty = ViewModel::default();
+    // Nothing is known before the engine has said.
+    assert_eq!(empty.fft_size_index(), -1);
+    assert_eq!(empty.choose_fft_size(0), None);
+
+    let mut shown = state(false, None);
+    shown.fft_size = size(2_048);
+    let mut current = model(1, shown.clone());
+    assert_eq!(
+        current.fft_size_names(),
+        [
+            "256", "512", "1024", "2048", "4096", "8192", "16384", "32768"
+        ]
+    );
+    assert_eq!(current.fft_size_index(), 3);
+    // The size in use is not sent again, and an index off the list is ignored.
+    assert_eq!(current.choose_fft_size(3), None);
+    assert_eq!(current.choose_fft_size(-1), None);
+    assert_eq!(current.choose_fft_size(99), None);
+    assert_eq!(
+        current.choose_fft_size(6),
+        Some(Command::SetFftSize(size(16_384)))
+    );
+
+    // A size from the config that is not offered is listed too, in its place.
+    shown.fft_size = size(128);
+    let listed = model(1, shown);
+    assert_eq!(listed.fft_size_names()[0], "128");
+    assert_eq!(listed.fft_size_names().len(), 9);
+    assert_eq!(listed.fft_size_index(), 0);
 }

@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DeviceId, DirectSampling, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware,
+    DeviceId, DirectSampling, FftSize, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware,
     RecordingPhase, RecordingSettings, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
     TunerBandwidth, VfoId, Volume, ZeroTail,
 };
@@ -104,6 +104,8 @@ pub struct StateSnapshot {
     pub vfos: Vec<VfoState>,
     pub active_vfo: VfoId,
     pub frame_rate: FrameRate,
+    /// The spectrum's number of bins.
+    pub fft_size: FftSize,
     pub recording: RecordingSetup,
 }
 
@@ -221,6 +223,8 @@ pub enum Command {
         muted: bool,
     },
     SetFrameRate(FrameRate),
+    /// The spectrum's number of bins. A spectrum being made is rebuilt, so one frame may be missed.
+    SetFftSize(FftSize),
     /// How recordings are made. Changing "skip silence" applies to a recording in progress; the
     /// rest, to the next one.
     SetRecording(RecordingSettings),

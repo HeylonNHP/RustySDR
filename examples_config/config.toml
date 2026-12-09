@@ -74,7 +74,7 @@ channel_gain_dB = 0.0
 # Spectrum / waterfall — visual defaults (config = user prefs)
 # ---------------------------------------------------------------------------
 [spectrum]
-fft_size = 2048          # number of bins (256..8192 common range)
+fft_size = 2048          # number of bins: a power of two, 64 to 65536 (the window offers 256 to 32768)
 fft_rate = 30            # FFT updates per second
 fft_window = "hann"      # hann | hamming | blackman | bartlett
 fft_height = 256         # pixels

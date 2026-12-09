@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
-    DeviceId, DeviceInfo, DeviceSettings, Event, FrameRate, Frequency, Gain, Hardware,
+    DeviceId, DeviceInfo, DeviceSettings, Event, FftSize, FrameRate, Frequency, Gain, Hardware,
     RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot, StereoMode,
     StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
 };
@@ -203,6 +203,7 @@ pub struct Defaults {
     /// Where the squelch goes when switched on.
     pub squelch_threshold: Squelch,
     pub frame_rate: FrameRate,
+    pub fft_size: FftSize,
     /// How recordings are made, and the folder they go in.
     pub recording: RecordingSettings,
     pub recording_folder: PathBuf,
@@ -569,6 +570,7 @@ impl<B: Backend> Controller<B> {
                 }
                 self.send_state();
             },
+            Command::SetFftSize(fft_size) => self.set_fft_size(fft_size),
             Command::SetSampleRate(rate) => self.set_sample_rate(rate),
             Command::SetTunerBandwidth(filter) => self.set_filter(filter),
             Command::SetCaptureDelay(delay) => self.set_delay(delay),
@@ -689,6 +691,18 @@ impl<B: Backend> Controller<B> {
 
     /// Change the sample rate. A running receiver is stopped and started again, which leaves a
     /// short gap; if the radio will not use the new rate, the old one comes back.
+    /// The spectrum's number of bins: kept for the next Start, and applied to one running.
+    fn set_fft_size(&mut self, fft_size: FftSize) {
+        self.defaults.fft_size = fft_size;
+        if let Some(options) = &mut self.defaults.listen.spectrum {
+            options.fft_size = fft_size.bins() as usize;
+        }
+        if let Some(running) = &mut self.running {
+            running.session.set_fft_size(fft_size);
+        }
+        self.send_state();
+    }
+
     fn set_sample_rate(&mut self, rate: SampleRate) {
         let before = self.defaults.listen;
         if rate == before.sample_rate {
@@ -1304,6 +1318,7 @@ impl<B: Backend> Controller<B> {
             }],
             active_vfo: VfoId(0),
             frame_rate: self.defaults.frame_rate,
+            fft_size: self.defaults.fft_size,
             recording: RecordingSetup {
                 settings: self.defaults.recording,
                 folder: self.defaults.recording_folder.clone(),

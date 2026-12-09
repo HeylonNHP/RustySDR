@@ -1419,3 +1419,25 @@ pointer becomes a vertical resize arrow over it and a drag moves the split. The 
 15% to 85% of the height, and the share is saved as `[ui] plot_percent` (default 33, which is the
 old fixed third) when the button is let go. The panel's edge is dragged the same way. A click on
 the strip does not tune.
+
+### FFT size setting (2026-12-09)
+
+Asked for by the user: the number of bins in the spectrum and waterfall can be changed in the
+window, for a finer picture. Choices made without asking:
+
+- **Where.** An "FFT size" list in the Display section, above Frames/s. It offers 256, 512, 1024,
+  2048, 4096, 8192, 16384 and 32768 bins. The config and the engine accept any power of two from
+  64 to 65536 (`messages::FftSize`); a size outside the list is shown in it too, in its place.
+- **How.** `Command::SetFftSize`, with the size in the state snapshot like the frame rate. A
+  running spectrum worker builds a new analyser (a new FFT plan, window and buffers) between
+  blocks; the frame being gathered is lost. A size the analyser refuses is logged and the old one
+  kept. The next Start uses the size chosen. The audio is not touched.
+- **Saved** as `spectrum.fft_size` in `config.toml` when changed, and checked on load with the
+  same limits.
+- **Effects, not measured:** at most 8 FFTs are made for each frame, so the work grows with the
+  size, about in proportion. Each doubling lowers the noise in a bin by about 3 dB, so the
+  automatic scale moves, and the scanner's level (on the spectrum's scale) may need adjusting for
+  noise but not for narrow signals. At a low sample rate with a large size, one frame needs more
+  samples than a frame period holds, and the frame rate falls below the setting. Old waterfall
+  rows keep their old resolution and scroll away, as when the centre moves (answer BQ).
+- **Not checked:** the processor use of 16384 and 32768 bins on the Pi 4 and the 2010 laptop.

@@ -1,3 +1,4 @@
+use clap::Parser as _;
 use settings::SessionConfig;
 use settings::{SavedCut, SavedTail, SavedTone};
 
@@ -8,7 +9,11 @@ fn start(session: SessionConfig, tune: Option<f64>) -> Defaults {
         session,
         ..Config::default()
     };
-    defaults(&config, Path::new("/config"), tune, FrameQueue::new()).expect("defaults")
+    let args = WindowArgs {
+        tune,
+        ..WindowArgs::default()
+    };
+    defaults(&config, Path::new("/config"), &args, FrameQueue::new()).expect("defaults")
 }
 
 #[test]
@@ -111,8 +116,13 @@ fn recording_starts_as_it_was_left_with_a_folder_inside_the_config_folder() {
     config.recording.stereo = false;
     config.recording.skip_silence = true;
     config.recording.flac_level = 8;
-    let loaded =
-        defaults(&config, Path::new("/config"), None, FrameQueue::new()).expect("defaults");
+    let loaded = defaults(
+        &config,
+        Path::new("/config"),
+        &WindowArgs::default(),
+        FrameQueue::new(),
+    )
+    .expect("defaults");
     assert_eq!(loaded.recording.format, messages::RecordingFormat::Wav);
     assert_eq!(loaded.recording.rate.hz(), 22_050);
     assert!(!loaded.recording.stereo && loaded.recording.skip_silence);
@@ -125,10 +135,61 @@ fn recording_starts_as_it_was_left_with_a_folder_inside_the_config_folder() {
     config.recording.sample_rate = 12_345;
     config.recording.flac_level = 9;
     config.recording.folder = "/srv/radio".into();
-    let loaded =
-        defaults(&config, Path::new("/config"), None, FrameQueue::new()).expect("defaults");
+    let loaded = defaults(
+        &config,
+        Path::new("/config"),
+        &WindowArgs::default(),
+        FrameQueue::new(),
+    )
+    .expect("defaults");
     assert_eq!(loaded.recording.format, messages::RecordingFormat::Flac);
     assert_eq!(loaded.recording.rate.hz(), 48_000);
     assert_eq!(loaded.recording.flac_level.level(), 5);
     assert_eq!(loaded.recording_folder, Path::new("/srv/radio"));
+}
+
+#[test]
+fn command_line_options_stand_in_for_what_was_saved() {
+    let config = Config {
+        session: SessionConfig {
+            mode: Some("am".into()),
+            squelch_on: Some(true),
+            volume: Some(0.9),
+            tuner_agc: Some(true),
+            ..SessionConfig::default()
+        },
+        ..Config::default()
+    };
+    let line = crate::Cli::try_parse_from([
+        "x",
+        "--mode",
+        "fm-narrow",
+        "--width",
+        "25",
+        "--squelch",
+        "off",
+        "--volume",
+        "0.2",
+        "--gain",
+        "28",
+        "--de-emphasis",
+        "75us",
+        "--dc-block",
+    ])
+    .expect("parses");
+    let loaded = defaults(
+        &config,
+        Path::new("/config"),
+        &line.window,
+        FrameQueue::new(),
+    )
+    .expect("defaults");
+    assert_eq!(loaded.listen.mode, DemodMode::FmNarrow);
+    assert_eq!(loaded.listen.width.hz(), 25_000);
+    assert_eq!(loaded.listen.squelch, None);
+    assert!((loaded.volume.level() - 0.2).abs() < 1e-6);
+    assert!(!loaded.tuner_agc);
+    assert_eq!(loaded.manual_gain, Some(Gain::from_tenths_db(280)));
+    assert_eq!(loaded.listen.de_emphasis, DeEmphasis::Us75);
+    assert!(loaded.listen.dc_block);
 }

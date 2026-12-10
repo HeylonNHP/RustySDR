@@ -14,7 +14,7 @@ use crate::demod::usable_width_hz;
 const USABLE: (u64, u64) = (2, 5);
 
 /// A station placed by a jump sits this fraction of the sample rate above the centre, clear of
-/// the spike many receivers make there. The same place `--listen` uses.
+/// the spike many receivers make there.
 const PLACE_FRACTION: u32 = 8;
 
 /// The radio's centre and the station being received.

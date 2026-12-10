@@ -1,6 +1,7 @@
 //! The window: connects the interface to the engine's controller and the real hardware.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
@@ -8,7 +9,7 @@ use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
 use engine::controller::Sound;
 use engine::controller::{AudioSink, Backend, Cuts, Defaults, Tones, Widths, ZeroTails};
-use engine::device::{self, DeviceError, OpenRadio};
+use engine::device::{self, DeviceError, OpenRadio, synthetic};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
@@ -19,24 +20,29 @@ use messages::{
 };
 use settings::{Config, SessionConfig};
 
-use crate::listen::{
+use crate::logging::Toggle;
+use crate::measure::{Opened, Receiver};
+use crate::names::{
     agc_speed_from_config, am_detector_from_config, de_emphasis_from_config,
     direct_sampling_from_config, frequency_from_mhz, mode_from_config,
     recording_format_from_config, spectrum_options, stereo_from_config,
 };
-use crate::logging::Toggle;
-use crate::measure::{Opened, Receiver};
+use crate::options::{SquelchChoice, WindowArgs};
 use crate::saver::Saver;
 
 /// Where to start when no frequency has been saved and `--tune` gives none.
 const DEFAULT_FREQUENCY_MHZ: f64 = 100.0;
 
-/// The real radios and sound output.
+/// The name the made-up station goes by in the list of radios.
+const SYNTHETIC: &str = "synthetic";
+
+/// The real radios and sound output, or the made-up station of `--synthetic`.
 #[derive(Default)]
 struct Hardware {
     /// What was opened, for a measured run's record.
     opened: Arc<Mutex<Opened>>,
     devices: Vec<DeviceInfo>,
+    synthetic: Option<(synthetic::Station, SampleRate)>,
 }
 
 impl Hardware {
@@ -48,12 +54,23 @@ impl Hardware {
 
 impl Backend for Hardware {
     fn devices(&mut self) -> Vec<DeviceInfo> {
-        self.devices = device::list_devices();
+        self.devices = if self.synthetic.is_some() {
+            vec![DeviceInfo {
+                id: DeviceId(SYNTHETIC.into()),
+                name: "Made-up station".into(),
+            }]
+        } else {
+            device::list_devices()
+        };
         self.devices.clone()
     }
 
     fn open_radio(&mut self, id: &DeviceId) -> Result<OpenRadio, DeviceError> {
-        let open = device::open(id)?;
+        let open = match self.synthetic {
+            // The receiver moves the centre where it wants it.
+            Some((station, rate)) => synthetic::open(station, station.frequency, rate, true),
+            None => device::open(id)?,
+        };
         let name = self
             .devices
             .iter()
@@ -250,6 +267,26 @@ fn zero_tails(session: &SessionConfig) -> ZeroTails {
     zero_tails
 }
 
+/// Each mode's tone control as it was left.
+fn tones(session: &SessionConfig) -> Tones {
+    let mut tones = Tones::default();
+    for (mode, key, saved) in [
+        (DemodMode::FmWide, "tone_fm_w", session.tone_fm_w),
+        (DemodMode::FmNarrow, "tone_fm_n", session.tone_fm_n),
+        (DemodMode::Am, "tone_am", session.tone_am),
+        (DemodMode::SsbUpper, "tone_usb", session.tone_usb),
+        (DemodMode::SsbLower, "tone_lsb", session.tone_lsb),
+    ] {
+        let tone = restored(key, saved, |saved| {
+            Tone::new(saved.on, i8::try_from(saved.db).ok()?)
+        });
+        if let Some(tone) = tone {
+            tones.set(mode, tone);
+        }
+    }
+    tones
+}
+
 /// What the receiver starts with: as it was left, and otherwise from the config.
 /// The radio's front-end settings as the session left them.
 fn hardware_from(session: &SessionConfig) -> messages::Hardware {
@@ -272,23 +309,25 @@ fn hardware_from(session: &SessionConfig) -> messages::Hardware {
 fn defaults(
     config: &Config,
     dir: &Path,
-    tune: Option<f64>,
+    args: &WindowArgs,
     frames: FrameQueue,
 ) -> Result<Defaults> {
     let session = &config.session;
     let saved_frequency = restored("frequency_hz", session.frequency_hz, Frequency::from_hz);
-    let frequency = match tune {
+    let frequency = match args.tune {
         Some(mhz) => frequency_from_mhz(mhz)?,
         None => match saved_frequency {
             Some(frequency) => frequency,
             None => frequency_from_mhz(DEFAULT_FREQUENCY_MHZ)?,
         },
     };
-    let mode = restored("mode", session.mode.as_deref(), mode_from_config)
+    let mode = args
+        .mode()
+        .or_else(|| restored("mode", session.mode.as_deref(), mode_from_config))
         .or_else(|| mode_from_config(&config.demod.default_mode))
         .unwrap_or(DemodMode::FmWide);
     let widths = widths(session);
-    let width = widths.of(mode);
+    let width = args.width()?.unwrap_or_else(|| widths.of(mode));
     let agc_speed =
         restored("ssb_agc", session.ssb_agc.as_deref(), agc_speed_from_config).unwrap_or_default();
     let zero_tails = zero_tails(session);
@@ -296,21 +335,7 @@ fn defaults(
     let cut = cuts.of(mode);
     // Replaced by the controller with the mode's.
     let zero_tail = zero_tails.of(mode);
-    let mut tones = Tones::default();
-    for (mode, key, saved) in [
-        (DemodMode::FmWide, "tone_fm_w", session.tone_fm_w),
-        (DemodMode::FmNarrow, "tone_fm_n", session.tone_fm_n),
-        (DemodMode::Am, "tone_am", session.tone_am),
-        (DemodMode::SsbUpper, "tone_usb", session.tone_usb),
-        (DemodMode::SsbLower, "tone_lsb", session.tone_lsb),
-    ] {
-        let tone = restored(key, saved, |saved| {
-            Tone::new(saved.on, i8::try_from(saved.db).ok()?)
-        });
-        if let Some(tone) = tone {
-            tones.set(mode, tone);
-        }
-    }
+    let tones = tones(session);
     let stereo =
         restored("stereo", session.stereo.as_deref(), stereo_from_config).unwrap_or_default();
     let stereo_threshold = restored("stereo_threshold_db", session.stereo_threshold_db, |db| {
@@ -336,7 +361,7 @@ fn defaults(
     );
     // The saved centre goes with the saved station, and only if it still holds it.
     let center = restored("center_hz", session.center_hz, Frequency::from_hz)
-        .filter(|_| tune.is_none() && saved_frequency.is_some())
+        .filter(|_| args.tune.is_none() && saved_frequency.is_some())
         .and_then(|center| {
             let left = Tuning {
                 center,
@@ -356,8 +381,17 @@ fn defaults(
     .or_else(|| Squelch::from_db(config.demod.default_squelch as f32))
     .or_else(|| Squelch::from_db(-60.0))
     .context("the squelch threshold")?;
+    let (squelch, threshold) = match args.squelch()? {
+        Some(SquelchChoice::At(asked)) => (Some(asked), asked),
+        Some(SquelchChoice::Off) => (None, threshold),
+        None => (
+            session.squelch_on.unwrap_or(false).then_some(threshold),
+            threshold,
+        ),
+    };
     let volume = restored("volume", session.volume, |level| Volume::new(level as f32));
-    let volume = match volume {
+    let asked_volume = args.volume()?;
+    let volume = match asked_volume.or(volume) {
         Some(volume) => volume,
         None => Volume::new(config.demod.default_volume as f32).with_context(|| {
             format!(
@@ -366,18 +400,23 @@ fn defaults(
             )
         })?,
     };
-    let manual_gain = restored("gain_db", session.gain_db, |db| {
+    let asked_gain = args.gain()?;
+    let saved_gain = restored("gain_db", session.gain_db, |db| {
         (-100.0..=100.0)
             .contains(&db)
             .then(|| Gain::from_tenths_db((db * 10.0).round() as i32))
     });
-    let de_emphasis = restored(
-        "de_emphasis",
-        session.de_emphasis.as_deref(),
-        de_emphasis_from_config,
-    )
-    .or_else(|| de_emphasis_from_config(&config.demod.de_emphasis))
-    .unwrap_or(DeEmphasis::Off);
+    let de_emphasis = args
+        .de_emphasis()
+        .or_else(|| {
+            restored(
+                "de_emphasis",
+                session.de_emphasis.as_deref(),
+                de_emphasis_from_config,
+            )
+        })
+        .or_else(|| de_emphasis_from_config(&config.demod.de_emphasis))
+        .unwrap_or(DeEmphasis::Off);
     let (recording_settings, recording_folder) = recording_defaults(config, dir);
     Ok(Defaults {
         recording: recording_settings,
@@ -400,8 +439,8 @@ fn defaults(
             click_suppressor,
             agc_speed,
             zero_tail,
-            squelch: session.squelch_on.unwrap_or(false).then_some(threshold),
-            dc_block: session.dc_block.unwrap_or(config.device.dc_block),
+            squelch,
+            dc_block: args.dc_block || session.dc_block.unwrap_or(config.device.dc_block),
             gain: None,
             rtl_agc: session.rtl_agc.unwrap_or(false),
             hardware: hardware_from(session),
@@ -409,8 +448,8 @@ fn defaults(
             output_rate_hz: 48_000,
             spectrum: Some(spectrum_options(config)?),
         },
-        tuner_agc: session.tuner_agc.unwrap_or(true),
-        manual_gain,
+        tuner_agc: asked_gain.is_none() && session.tuner_agc.unwrap_or(true),
+        manual_gain: asked_gain.or(saved_gain),
         widths,
         tones,
         cuts,
@@ -442,17 +481,48 @@ fn verbose(log: Toggle) -> ui::Verbose {
     }
 }
 
+/// Set when Ctrl-C or the system asks the program to end, so that it can end as for a closed
+/// window, with any recording finished. A second Ctrl-C ends it at once. Unix only.
+fn quit_requested() -> Arc<AtomicBool> {
+    let quit = Arc::new(AtomicBool::new(false));
+    #[cfg(unix)]
+    {
+        use signal_hook::consts::{SIGINT, SIGTERM};
+        use signal_hook::flag;
+
+        // First, so that it sees the flag as the earlier signal left it.
+        let registered = flag::register_conditional_shutdown(SIGINT, 1, Arc::clone(&quit))
+            .and_then(|_| flag::register(SIGINT, Arc::clone(&quit)))
+            .and_then(|_| flag::register(SIGTERM, Arc::clone(&quit)));
+        if let Err(error) = registered {
+            tracing::warn!(event = "signal_unavailable", %error, "Ctrl-C will not stop cleanly");
+        }
+    }
+    quit
+}
+
 /// Open the window and run until it is closed.
 pub(crate) fn run(
     config: &Config,
     dir: &Path,
-    tune: Option<f64>,
+    args: &WindowArgs,
     log: Toggle,
     measure: Option<u64>,
 ) -> Result<()> {
     let queue = FrameQueue::new();
     let frames = queue.frames();
-    let defaults = defaults(config, dir, tune, queue)?;
+    let defaults = defaults(config, dir, args, queue)?;
+    let synthetic = args.synthetic.then(|| {
+        let listen = &defaults.listen;
+        let station = synthetic::Station {
+            frequency: listen.frequency,
+            tone_hz: 1_000.0,
+            // The station is FM whatever the mode.
+            deviation_hz: engine::demod::peak_deviation_hz(listen.mode, listen.width)
+                .unwrap_or(2_500.0) as f32,
+        };
+        (station, listen.sample_rate)
+    });
     let display = ui::DisplayOptions {
         averaging: config.spectrum.spectrum_averaging,
         history_rows: config.spectrum.waterfall_history,
@@ -500,17 +570,12 @@ pub(crate) fn run(
         let opened = Arc::clone(&opened);
         move || Hardware {
             opened,
+            synthetic,
             ..Hardware::default()
         }
     };
     let engine = engine::controller::spawn(hardware, defaults, command_rx, event_tx)
         .context("starting the engine")?;
-    if measure.is_some() {
-        // The engine looks for radios before it takes this, and chooses an only one.
-        commands
-            .send(Command::Start)
-            .context("starting the receiver")?;
-    }
     let shown = ui::run(
         commands.clone(),
         events,
@@ -519,10 +584,16 @@ pub(crate) fn run(
         &layout,
         save,
         verbose(log),
-        measure.map(|seconds| ui::Measure {
-            length: Duration::from_secs(seconds),
-            cpu: Box::new(crate::measure::cpu_time),
-        }),
+        ui::Startup {
+            start: args.start || args.scan || args.record || measure.is_some(),
+            scan: args.scan,
+            record: args.record,
+            measure: measure.map(|seconds| ui::Measure {
+                length: Duration::from_secs(seconds),
+                cpu: Box::new(crate::measure::cpu_time),
+            }),
+            quit: quit_requested(),
+        },
     );
     saver.finish();
     // However the window ended, stop the radio and the sound before leaving.

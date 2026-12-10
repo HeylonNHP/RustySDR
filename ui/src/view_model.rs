@@ -65,6 +65,15 @@ pub(crate) struct ViewModel {
     scanner: scanner::ScannerPanel,
     /// Scrolling not yet amounting to a notch, and over which box.
     scrolled: Option<(Target, f32)>,
+    /// What to start once the receiver is first running.
+    after_start: AfterStart,
+}
+
+/// What was asked for on the command line and needs a running receiver.
+#[derive(Debug, Clone, Copy, Default)]
+struct AfterStart {
+    scan: bool,
+    record: bool,
 }
 
 impl ViewModel {
@@ -112,13 +121,45 @@ impl ViewModel {
                     Some(messages::ScanEnd::Requested) | None => "",
                 });
             },
-            Event::Error(message) => self.error = Some(message),
+            Event::Error(message) => {
+                // A receiver that would not start takes what was to follow with it: starting it
+                // by hand later should not record or scan unasked.
+                if !self.running() {
+                    self.after_start = AfterStart::default();
+                }
+                self.error = Some(message);
+            },
             Event::TunerFilters(filters) => self.filters = filters,
             Event::Losing(losing) => self.losing = losing,
             // For the meter, which takes them first.
             Event::Counts(_) => {},
         }
         true
+    }
+
+    /// Scan, record, or both, as soon as the receiver is running.
+    pub(crate) fn after_start(&mut self, scan: bool, record: bool) {
+        self.after_start = AfterStart { scan, record };
+    }
+
+    /// The commands for that, once: none until the receiver runs, and none after.
+    pub(crate) fn take_after_start(&mut self) -> Vec<Command> {
+        if !self.running() {
+            return Vec::new();
+        }
+        let AfterStart { scan, record } = std::mem::take(&mut self.after_start);
+        let mut commands = Vec::new();
+        if scan {
+            match self.scan_setup() {
+                Ok(setup) => commands.push(Command::StartScan(setup)),
+                // On the main window: the scanner's is not open.
+                Err(reason) => self.error = Some(format!("The scan could not start. {reason}")),
+            }
+        }
+        if record {
+            commands.push(Command::StartRecording);
+        }
+        commands
     }
 
     pub(crate) fn device_names(&self) -> Vec<String> {

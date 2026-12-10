@@ -186,3 +186,35 @@ fn a_byte_order_mark_does_not_cost_the_first_channel() {
         assert_eq!(channels[0].frequency, mhz("145.5"));
     }
 }
+
+#[test]
+fn what_was_asked_at_start_waits_for_the_receiver_and_is_sent_once() {
+    let mut model = ViewModel::default();
+    model.after_start(true, true);
+    model.scanner_edited(true, "100", "101", -50.0, "50", "2", "");
+    model.apply(Event::State(state(false, Some("a"))));
+    assert_eq!(model.take_after_start(), Vec::new());
+    model.apply(Event::State(state(true, Some("a"))));
+    assert!(matches!(
+        model.take_after_start().as_slice(),
+        [Command::StartScan(_), Command::StartRecording]
+    ));
+    assert_eq!(model.take_after_start(), Vec::new());
+}
+
+#[test]
+fn a_scan_that_cannot_be_had_is_said_and_the_recording_still_starts() {
+    let mut model = running_model();
+    model.after_start(true, true);
+    assert_eq!(model.take_after_start(), vec![Command::StartRecording]);
+    assert!(model.error.as_ref().is_some_and(|e| e.contains("scan")));
+}
+
+#[test]
+fn a_receiver_that_would_not_start_forgets_what_was_to_follow() {
+    let mut model = ViewModel::default();
+    model.after_start(false, true);
+    model.apply(Event::Error("No radio found.".into()));
+    model.apply(Event::State(state(true, Some("a"))));
+    assert_eq!(model.take_after_start(), Vec::new());
+}

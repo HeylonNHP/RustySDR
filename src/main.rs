@@ -1,10 +1,10 @@
 mod gui;
-mod listen;
 mod logging;
 mod measure;
+mod names;
+mod options;
 mod probe;
 mod saver;
-mod spectrum_view;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,24 +25,21 @@ struct Cli {
     #[arg(long, value_name = "LEVEL")]
     log_level: Option<String>,
     /// Read from the radio for this many seconds, report the sample rate and exit.
-    #[arg(long, value_name = "SECONDS")]
+    #[arg(long, value_name = "SECONDS", conflicts_with = "WindowArgs")]
     probe_radio: Option<u64>,
     /// Load the config, then exit without opening the window.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "WindowArgs")]
     no_window: bool,
-    /// The station the window starts on, in MHz. The default is 100.0.
-    #[arg(long, value_name = "MHZ", conflicts_with = "listen")]
-    tune: Option<f64>,
     /// Start the radio, measure how the machine copes for this many seconds, print it and exit.
     #[arg(
         long,
         value_name = "SECONDS",
         value_parser = clap::value_parser!(u64).range(1..=3600),
-        conflicts_with_all = ["listen", "probe_radio", "no_window"]
+        conflicts_with_all = ["probe_radio", "no_window"]
     )]
     measure: Option<u64>,
     #[command(flatten)]
-    listen: listen::ListenArgs,
+    window: options::WindowArgs,
 }
 
 fn main() -> ExitCode {
@@ -103,10 +100,8 @@ fn run(cli: &Cli, dir: &std::path::Path, verbose: logging::Toggle) -> Result<()>
     if let Some(seconds) = cli.probe_radio {
         probe::run(seconds)?;
     }
-    if cli.listen.listen.is_some() {
-        listen::run(&cli.listen, &config)?;
-    } else if cli.probe_radio.is_none() && !cli.no_window {
-        gui::run(&config, dir, cli.tune, verbose, cli.measure)?;
+    if cli.probe_radio.is_none() && !cli.no_window {
+        gui::run(&config, dir, &cli.window, verbose, cli.measure)?;
     }
     Ok(())
 }

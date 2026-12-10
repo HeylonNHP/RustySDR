@@ -349,6 +349,8 @@ audio ring and live changes.
 | AU | Output device | The operating system's default only. A device picker comes with the GUI. |
 | AV | A "demodulate to a WAV file" example first | Skipped; step 5 plays live. |
 
+*AS is superseded: see "Terminal interface removed". The runner stayed; `--listen` did not.*
+
 ## Step 5 as built (2026-12-03)
 
 Code: `engine/src/audio/` (the callback logic and, behind `audio_output`, the `cpal` device),
@@ -379,6 +381,8 @@ config's `audio_output_device` is not read (answer AU: system default only).
 | AX | What is one spectrum frame made from? | The average of the FFTs of the samples since the last frame, up to a fixed limit so slow machines cope. |
 | AY | Smoothing across frames and peak hold? | Later, with the GUI. Step 6 produces plain frames; the config's `spectrum_averaging` and `peak_hold` are not read yet. |
 | AZ | A signal level readout while listening? | Yes, in step 6: the channel's level in dB on the status line, to set the squelch from. |
+
+*AW is superseded: see "Terminal interface removed".*
 
 ## Step 6 as built (2026-12-03)
 
@@ -418,7 +422,7 @@ Code: `engine/src/controller.rs`, `ui/src/` (`app.slint`, `view_model.rs`, `wind
 | Choice | Value | Why |
 |---|---|---|
 | Shape | The controller thread owns the running session and the sound output, and takes `messages::Command`s. The window sends commands and shows events. The binary connects them and the real hardware. | `ui` and `engine` never depend on each other; the controller is tested with a fake radio and no sound card. |
-| Opening the window | Running the program with no `--listen` or `--probe-radio` opens it. `--no-window` loads the config and exits (used by tests). | |
+| Opening the window | Running the program with no `--probe-radio` opens it. `--no-window` loads the config and exits (used by tests). | |
 | Station | `--tune MHZ`, else 100.0 MHz. | Kept as a start option after 7b. The tuned frequency was not saved then; it is since answers CL and CM. |
 | Starting values | Mode, de-emphasis, sample rate, DC block and volume from the config; tuner automatic gain; squelch off. | Squelch waits for the level readout (7c). The config's `default_volume` (0.8) is louder than `--listen`'s 0.3. |
 | Radios | One is chosen without asking; several need a choice. "Look again" rescans. No made-up station is used when none is found. | Answer G; `PRODUCT_SCOPE.md`. |
@@ -1441,3 +1445,17 @@ window, for a finer picture. Choices made without asking:
   samples than a frame period holds, and the frame rate falls below the setting. Old waterfall
   rows keep their old resolution and scroll away, as when the centre moves (answer BQ).
 - **Not checked:** the processor use of 16384 and 32768 bins on the Pi 4 and the 2010 laptop.
+
+## Terminal interface removed (2026-12-10)
+
+The window does everything the stand-ins did, so `--listen`, its terminal spectrum
+(`--spectrum`) and `--seconds` are gone, with `src/listen.rs` and `src/spectrum_view.rs`. Earlier
+sections that mention them describe the program as it was.
+
+| Choice | Value | Why |
+|---|---|---|
+| Command line | `--start`, `--scan`, `--record` and `--synthetic`, and the old listening options (`--mode`, `--width`, `--de-emphasis`, `--squelch`, `--volume`, `--gain`, `--dc-block`) now set up the window (`src/options.rs`). | The program can still be started ready to work. |
+| When scan and record are sent | By the window, once, when the receiver first reports running (`ui/src/startup.rs`, `ViewModel::take_after_start`). A start that fails drops them. | They need a running receiver, and starting by hand later should not record unasked. |
+| The scan | What the scanner window was left with; its window is opened. The step is the mode's usual one, as it is not saved. | |
+| Ctrl-C and `SIGTERM` (Unix) | Close the window as by hand; a second Ctrl-C ends the program at once. | `--listen` stopped cleanly, and a recording must be finished. |
+| `--probe-radio`, `--measure` | Kept. | Radio setup and step 8 use them. |

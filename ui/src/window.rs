@@ -2,6 +2,8 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use flume::{Receiver, Sender};
@@ -12,9 +14,10 @@ use slint::{
 use thiserror::Error;
 
 use crate::generated::{MainWindow, ScannerWindow, Tick};
-use crate::measure::{Measure, Meter, Report};
+use crate::measure::{Meter, Report};
 use crate::saved::{Layout, SECTIONS, Saved, Verbose, WindowWatch};
 use crate::spectrum::{DisplayOptions, Grid, Line, MAX_PIXELS, Spectrum};
+use crate::startup::Startup;
 use crate::view_model::{Target, ViewModel};
 
 /// How often events from the engine are taken up.
@@ -41,7 +44,7 @@ pub fn run(
     layout: &Layout,
     save: Sender<Saved>,
     verbose: Verbose,
-    measure: Option<Measure>,
+    startup: Startup,
 ) -> Result<Option<Report>, UiError> {
     let window = MainWindow::new()?;
     let link = Link::connect(&window, commands, &display);
@@ -72,7 +75,13 @@ pub fn run(
     });
 
     let timer = Timer::default();
+    let quit = Arc::clone(&startup.quit);
     timer.start(TimerMode::Repeated, EVENT_POLL, move || {
+        if quit.load(Ordering::Relaxed)
+            && let Err(error) = slint::quit_event_loop()
+        {
+            tracing::warn!(event = "quit_failed", %error);
+        }
         let mut changed = false;
         for event in events.try_iter() {
             changed |= link.take(event);
@@ -104,7 +113,15 @@ pub fn run(
             }
         }
     });
-    if let Some(measure) = measure {
+    link_for_meter
+        .model
+        .borrow_mut()
+        .after_start(startup.scan, startup.record);
+    if startup.start {
+        // The engine looks for radios before it takes this, and chooses an only one.
+        link_for_meter.send(Command::Start);
+    }
+    if let Some(measure) = startup.measure {
         link_for_meter
             .meter
             .borrow_mut()
@@ -1044,6 +1061,14 @@ impl Link {
         if !was_running && self.model.borrow().running() {
             self.spectrum.borrow_mut().clear();
             self.draw();
+        }
+        let asked_at_start = self.model.borrow_mut().take_after_start();
+        for command in asked_at_start {
+            // The scanner's window is where a scan is watched and stopped.
+            if matches!(command, Command::StartScan(_)) {
+                self.open_scanner();
+            }
+            self.send(command);
         }
         changed
     }

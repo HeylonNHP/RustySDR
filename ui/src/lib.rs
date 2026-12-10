@@ -4,6 +4,7 @@ mod canvas;
 mod measure;
 mod saved;
 mod spectrum;
+mod startup;
 mod view_model;
 mod window;
 
@@ -31,4 +32,5 @@ mod generated {
 pub use measure::{CpuClock, Drawing, Measure, Report};
 pub use saved::{Layout, Saved, ScannerSaved, ScannerStart, Verbose};
 pub use spectrum::DisplayOptions;
+pub use startup::Startup;
 pub use window::{UiError, run};

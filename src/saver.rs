@@ -15,7 +15,7 @@ use settings::store::{Setting, save_settings};
 use settings::{SavedCut, SavedTail, SavedTone};
 use ui::Saved;
 
-use crate::listen::{
+use crate::names::{
     agc_speed_name, am_detector_name, de_emphasis_name, direct_sampling_name, mode_name,
     recording_format_name, stereo_name,
 };

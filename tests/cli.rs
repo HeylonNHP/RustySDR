@@ -66,42 +66,35 @@ fn a_bad_log_level_is_reported() {
     assert!(String::from_utf8_lossy(&out.stderr).contains("log level"));
 }
 
-/// Run the program with `--listen` and some options, in a throwaway config directory.
-fn listen(name: &str, args: &[&str]) -> std::process::Output {
+/// Run the program with some options, in a throwaway config directory. Only for options that
+/// stop it before it would open a window.
+fn refused(name: &str, args: &[&str]) -> String {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
     let _ = std::fs::remove_dir_all(&dir);
-    std::process::Command::new(env!("CARGO_BIN_EXE_RustySDR"))
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_RustySDR"))
         .arg("--config-dir")
         .arg(&dir)
         .args(args)
         .output()
-        .expect("run the program")
+        .expect("run the program");
+    assert!(!out.status.success(), "{out:?}");
+    String::from_utf8_lossy(&out.stderr).into_owned()
 }
 
 #[test]
-fn listen_options_need_listen() {
-    let out = listen("cli_listen_needs", &["--synthetic"]);
-    assert!(!out.status.success());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("--listen"),
-        "{out:?}"
-    );
+fn window_options_need_a_window() {
+    for option in ["--start", "--scan", "--record", "--synthetic"] {
+        let stderr = refused("cli_no_window", &["--no-window", option]);
+        assert!(stderr.contains("cannot be used with"), "{option}: {stderr}");
+    }
 }
 
 #[test]
-fn a_bad_frequency_or_volume_is_refused_before_any_sound_device_is_opened() {
-    let out = listen("cli_listen_freq", &["--listen", "-5", "--synthetic"]);
-    assert!(!out.status.success());
-    let out = listen(
-        "cli_listen_volume",
-        &["--listen", "100.1", "--synthetic", "--volume", "2"],
-    );
-    assert!(!out.status.success());
-    // A build without sound output refuses --listen for that reason first.
-    #[cfg(feature = "audio_output")]
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("volume 2"),
-        "stderr was: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
+fn a_bad_value_is_refused_before_the_window_opens() {
+    let stderr = refused("cli_bad_volume", &["--record", "--volume", "2"]);
+    assert!(stderr.contains("volume 2"), "{stderr}");
+    let stderr = refused("cli_bad_frequency", &["--tune", "-5"]);
+    assert!(stderr.contains("not a frequency"), "{stderr}");
+    let stderr = refused("cli_bad_squelch", &["--squelch", "-500"]);
+    assert!(stderr.contains("squelch"), "{stderr}");
 }

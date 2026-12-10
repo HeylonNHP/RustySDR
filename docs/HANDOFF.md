@@ -29,7 +29,7 @@ How to add a control to the window is in [CLAUDE.md](../CLAUDE.md) §6.6.
 | `settings` | Config loading, saving, migration (used by the program only) |
 | `ui` | The window: `app.slint`, its view model, and the link to the message channels |
 | root (`src/logging.rs`) | The NDJSON file, quiet terminal and the verbosity toggle; see [LOGGING_PLAN.md](LOGGING_PLAN.md) "As built" |
-| root (`src/`) | `main.rs`; `gui.rs` (opens the window); `listen.rs` and `spectrum_view.rs` for `--listen`; `probe.rs` for `--probe-radio` |
+| root (`src/`) | `main.rs`; `gui.rs` (opens the window); `options.rs` (the command line's window options); `names.rs` (the config's names for settings); `probe.rs` for `--probe-radio` |
 
 ## Setting up the other PC
 
@@ -80,30 +80,19 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
 
-### Trying step 5
+### Trying steps 5 and 6
 
-- `cargo run --release -- --listen 100.1` plays a station from the radio; add `--synthetic` for a
-  made-up 1 kHz tone with no radio. Enter stops it. Volume starts at 0.3.
+- `cargo run --release -- --tune 100.1 --start` plays a station from the radio; add `--synthetic`
+  for a made-up 1 kHz tone with no radio.
 - With a radio: tune to a strong local station, then try `--squelch off` and a squelch around
   `-40` to see where an empty channel closes. The config's `-60 dB` default may never close on a
-  real receiver; it was not tuned against one.
+  real receiver; it was not tuned against one. The window's level readout is on the squelch's
+  scale; the spectrum's dB values are not.
 - `cargo test -p engine --test audio_device -- --ignored --nocapture` plays a tone on the default
   sound device.
 - The pieces: `engine::runner::Session` runs the chain; `engine::audio` plays the ring;
-  `src/listen.rs` is the command-line wiring. The interface will drive `Session` with
-  `messages::Command`s later.
+  `engine::controller` drives them from the window's `messages::Command`s.
 - The default sample rate for the weakest targets is a question for step 8.
-
-### Trying step 6
-
-- `cargo run --release -- --listen 102.3 --spectrum` draws a rough spectrum with the station
-  marked. Check that other local stations appear at plausible places.
-- The number at the end of the line is the channel level in dB. Read it on a station and on an
-  empty frequency, then set `--squelch` between the two. The spectrum's dB values are a different
-  scale. Take readings with the same fixed `--gain` you will listen with: the level moves with
-  the gain, and under the tuner's automatic gain it is not stable.
-- A spike in the middle column is the receiver's DC offset, not a station; `--dc-block` removes
-  it.
 
 ### Trying step 7a
 

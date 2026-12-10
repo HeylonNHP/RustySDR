@@ -66,7 +66,7 @@ see the notes in [`docs/BUILD.md`](./docs/BUILD.md#linux).
 cargo run --release --no-default-features
 ```
 
-builds without the radio library. `--listen 100.1 --synthetic` plays a made-up 1 kHz station to
+builds without the radio library. Add `-- --synthetic --start` to hear a made-up 1 kHz station and
 check the sound.
 
 ## Using it
@@ -84,10 +84,21 @@ Useful command-line options (`--help` lists them all):
 
 ```bash
 cargo run --release -- --tune 100.1            # start on another station
+cargo run --release -- --tune 100.1 --start    # start receiving straight away
+cargo run --release -- --scan --record         # start, scan, and record what is heard
+cargo run --release -- --synthetic --start     # try it without a radio (a made-up station)
 cargo run --release -- --probe-radio 5         # check that the radio delivers samples
-cargo run --release -- --listen 100.1          # play a station without the window
 cargo run --release -- --measure 60            # measure how the machine copes for a minute
 ```
+
+`--start`, `--scan` and `--record` act as the window opens; `--scan` and `--record` start the
+receiver first, and `--scan` uses the range or channel list the scanner window was left with, with
+the usual tuning step for the mode. As with its button, the squelch must be on (add
+`--squelch -40` if it was left off). `--tune`, `--mode`, `--width`, `--de-emphasis`, `--squelch`,
+`--volume`, `--gain` and `--dc-block` replace what was saved, for that run; changing anything in
+the window then saves the receiver as it is. If the receiver cannot start (no radio, or several
+to choose from), nothing is scanned or recorded. Closing the window stops everything and finishes
+a recording's file. On Linux, so does Ctrl-C.
 
 ## Configuration
 

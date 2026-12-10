@@ -338,896 +338,922 @@ export component MainWindow inherits Window {
     }
 
     VerticalLayout {
-        padding: 6px;
-        spacing: 6px;
+        VerticalLayout {
+            padding: 6px;
+            spacing: 6px;
 
-        // The bar: always in sight, even with the panel hidden.
-        Row {
-            Button {
-                text: root.panel-shown ? "Hide panel" : "Show panel";
-                clicked => {
-                    root.panel-shown = !root.panel-shown;
-                    root.layout-changed("panel");
-                }
-            }
-            start-button := Button {
-                text: root.running ? "Stop" : "Start";
-                primary: true;
-                min-width: 90px;
-                enabled: root.running || root.can-start;
-                clicked => { root.start-stop(); }
-            }
-            Text {
-                text: "Station MHz";
-                vertical-alignment: center;
-            }
-            FrequencyBox {
-                enabled: !root.scanning;
-                min-width: 130px;
-                text <=> root.station-text;
-                submit(value) => { root.submit-frequency(false, value); }
-                step(direction) => { root.step-frequency(false, direction); }
-                scrolled(delta) => { root.scroll-frequency(false, delta); }
-                abandon => { root.abandon-frequency(false); }
-            }
-            Text {
-                text: "Step";
-                vertical-alignment: center;
-            }
-            ComboBox {
-                width: 110px;
-                model: root.steps;
-                current-index <=> root.step-index;
-                selected => { root.choose-step(self.current-index); }
-            }
-            Text {
-                text: "Center MHz";
-                vertical-alignment: center;
-            }
-            FrequencyBox {
-                enabled: !root.scanning;
-                min-width: 130px;
-                text <=> root.center-text;
-                submit(value) => { root.submit-frequency(true, value); }
-                step(direction) => { root.step-frequency(true, direction); }
-                scrolled(delta) => { root.scroll-frequency(true, delta); }
-                abandon => { root.abandon-frequency(true); }
-            }
-        }
-
-        Row {
-            Text {
-                horizontal-stretch: 1;
-                text: root.status;
-                overflow: elide;
-            }
-            if root.losing-text != "": Text {
-                text: root.losing-text;
-                color: #c0392b;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            if root.verbose: Text {
-                text: "Verbose logging is on";
-                color: #d35400;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-            Text {
-                text: "Type a frequency and press Enter, or step with Up, Down or the scroll wheel.";
-                font-size: 11px;
-                vertical-alignment: center;
-            }
-        }
-
-        if root.error != "": Row {
-            Text {
-                horizontal-stretch: 1;
-                text: root.error;
-                color: #c0392b;
-                wrap: word-wrap;
-                vertical-alignment: center;
-            }
-            Button {
-                text: "Dismiss";
-                clicked => { root.dismiss-error(); }
-            }
-        }
-
-        // The panel, the edge to drag, and the pictures. Placed by hand so that the panel can be
-        // on either side and still be the same panel.
-        area := Rectangle {
-            vertical-stretch: 1;
-            min-height: 200px;
-
-            // The width asked for, kept within what leaves room for the pictures.
-            property <length> panel-used: max(260px, min(root.panel-width, min(520px, self.width - 400px)));
-            property <length> panel-space: root.panel-shown ? panel-used + 8px : 0px;
-
-            function resize(by: length) {
-                root.panel-width = max(260px, min(self.panel-used + by, min(520px, self.width - 400px)));
-                root.layout-changed("width");
-            }
-
-            if root.panel-shown: panel := ScrollView {
-                x: root.panel-right ? parent.width - area.panel-used : 0px;
-                width: area.panel-used;
-                height: parent.height;
-                content-y <=> root.panel-scroll;
-                horizontal-scrollbar-policy: always-off;
-
-                // Bring a control that has the keyboard into sight.
-                // One already in sight is not moved, so a click never shifts what is clicked.
-                function reveal(item-y: length, item-height: length) {
-                    if item-y < self.absolute-position.y {
-                        root.panel-scroll += self.absolute-position.y - item-y;
-                    } else if item-y + item-height > self.absolute-position.y + self.visible-height {
-                        root.panel-scroll -= item-y + item-height - self.absolute-position.y - self.visible-height;
+            // The bar: always in sight, even with the panel hidden.
+            Row {
+                Button {
+                    text: root.panel-shown ? "Hide panel" : "Show panel";
+                    clicked => {
+                        root.panel-shown = !root.panel-shown;
+                        root.layout-changed("panel");
                     }
                 }
-
-                content-width: self.visible-width;
-
-                VerticalLayout {
-                    x: 0;
-                    y: 0;
-                    width: panel.visible-width;
-                    alignment: start;
-                    // Clear of the scroll bar.
-                    padding-right: 12px;
-                    spacing: 6px;
-
-                    Section {
-                        title: "Radio";
-                        open <=> root.radio-open;
-                        toggled => { root.layout-changed("radio"); }
-                        focused(y, height) => { panel.reveal(y, height); }
-                        ComboBox {
-                            model: root.devices;
-                            current-index <=> root.selected-device;
-                            enabled: !root.running && root.devices.length > 0;
-                            selected => { root.choose-device(self.current-index); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        Button {
-                            text: "Look again";
-                            enabled: !root.running;
-                            clicked => { root.rescan(); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        Row {
-                            RowName { text: "Sample rate"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: root.sample-rates;
-                                current-index <=> root.sample-rate-index;
-                                selected => { root.choose-sample-rate(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        Row {
-                            RowName { text: "Tuner filter"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: root.filter-widths;
-                                current-index <=> root.filter-index;
-                                enabled: root.filter-widths.length > 1;
-                                selected => { root.choose-filter(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        Row {
-                            RowName { text: "Delay"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: root.delays;
-                                current-index <=> root.delay-index;
-                                selected => { root.choose-delay(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        CheckBox {
-                            text: "Automatic gain";
-                            checked <=> root.tuner-agc;
-                            toggled => { root.tuner-agc-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        Row {
-                            RowName { text: "Gain"; }
-                            Slider {
-                                enabled: root.gain-known && !root.tuner-agc;
-                                maximum: root.gain-last;
-                                step: 1;
-                                value <=> root.gain-position;
-                                changed(value) => { root.gain-moved(value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            Text {
-                                text: root.gain-text;
-                                min-width: 62px;
-                                vertical-alignment: center;
-                            }
-                        }
-                        CheckBox {
-                            text: "RTL automatic gain";
-                            checked <=> root.rtl-agc;
-                            toggled => { root.rtl-agc-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        CheckBox {
-                            text: "Remove DC spike";
-                            checked <=> root.dc-block;
-                            toggled => { root.dc-block-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        Row {
-                            RowName { text: "Correction"; }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                min-width: 50px;
-                                text <=> root.ppm-text;
-                                accepted(value) => { root.submit-ppm(value); }
-                                changed has-focus => {
-                                    if self.has-focus {
-                                        panel.reveal(self.absolute-position.y, self.height);
-                                    } else {
-                                        root.abandon-ppm();
-                                    }
-                                }
-                            }
-                            Text {
-                                text: "ppm";
-                                vertical-alignment: center;
-                            }
-                        }
-                        Row {
-                            RowName { text: "Input"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: ["Tuner", "Direct (I)", "Direct (Q)"];
-                                current-index <=> root.direct-sampling-index;
-                                selected => { root.choose-direct-sampling(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        CheckBox {
-                            text: "Offset tuning";
-                            checked <=> root.offset-tuning;
-                            toggled => { root.offset-tuning-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        CheckBox {
-                            text: "Bias tee";
-                            checked <=> root.bias-tee;
-                            toggled => { root.bias-tee-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                    }
-
-                    Section {
-                        title: "Receiver";
-                        open <=> root.receiver-open;
-                        toggled => { root.layout-changed("receiver"); }
-                        focused(y, height) => { panel.reveal(y, height); }
-                        Row {
-                            RowName { text: "Mode"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: root.modes;
-                                current-index <=> root.mode-index;
-                                selected => { root.choose-mode(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        if root.wide-fm: Row {
-                            RowName { text: "Stereo"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: ["Mono", "Stereo", "Auto"];
-                                current-index <=> root.stereo-index;
-                                selected => { root.choose-stereo(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        if root.wide-fm && root.stereo-auto: Row {
-                            Slider {
-                                minimum: 12;
-                                maximum: 35;
-                                step: 1;
-                                value <=> root.stereo-db;
-                                changed(value) => { root.stereo-threshold-moved(value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                                Tooltip {
-                                    text: @markdown("Automatic stereo is complete at this signal quality (carrier-to-noise ratio) and fades to mono 6 dB below it, treble first. Raise it for a weaker station that sounds hissy in stereo.");
-                                }
-                            }
-                            Text {
-                                text: "Stereo from " + round(root.stereo-db) + " dB";
-                                min-width: 110px;
-                                vertical-alignment: center;
-                            }
-                        }
-                        if root.wide-fm: CheckBox {
-                            text: "Click suppressor";
-                            checked <=> root.click-suppressor;
-                            toggled => { root.click-suppressor-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        if root.am: Row {
-                            RowName { text: "AM detector"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: ["Envelope", "Synchronous", "Sync, upper side", "Sync, lower side"];
-                                current-index <=> root.detector-index;
-                                selected => { root.choose-detector(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        if root.ssb: Row {
-                            RowName { text: "SSB levelling"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: ["Fast", "Medium", "Slow"];
-                                current-index <=> root.speed-index;
-                                selected => { root.choose-speed(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        if root.fm: Row {
-                            RowName { text: "De-emphasis"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: ["Off", "50 µs", "75 µs"];
-                                current-index <=> root.de-emphasis-index;
-                                selected => { root.choose-de-emphasis(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        CheckBox {
-                            text: "Tone control";
-                            checked <=> root.tone-on;
-                            toggled => { root.tone-changed(self.checked, root.tone-db); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            Tooltip {
-                                text: @markdown("Raises or lowers the high notes. Each mode keeps its own setting. Unticked, the sound is left exactly as it is.");
-                            }
-                        }
-                        Row {
-                            Slider {
-                                enabled: root.tone-on;
-                                minimum: -12;
-                                maximum: 12;
-                                step: 1;
-                                value <=> root.tone-db;
-                                changed(value) => { root.tone-changed(root.tone-on, value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            Text {
-                                text: "Treble " + (round(root.tone-db) > 0 ? "+" : "") + round(root.tone-db) + " dB";
-                                min-width: 90px;
-                                vertical-alignment: center;
-                            }
-                        }
-                        CheckBox {
-                            text: "High-pass 300 Hz";
-                            checked <=> root.high-pass-on;
-                            toggled => { root.high-pass-toggled(self.checked, root.low-pass-on); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            Tooltip {
-                                text: @markdown("Cuts the sub-tones sent with FM, and rumble. Tones up to 254 Hz are at least 30 dB down; the voice above 350 Hz is not changed. Each mode keeps its own setting.");
-                            }
-                        }
-                        CheckBox {
-                            text: "Low-pass 3 kHz";
-                            checked <=> root.low-pass-on;
-                            toggled => { root.low-pass-toggled(root.high-pass-on, self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            Tooltip {
-                                text: @markdown("Cuts treble hiss: 3 dB down at 3 kHz and 24 dB down at 6 kHz. Each mode keeps its own setting.");
-                            }
-                        }
-                        Row {
-                            RowName { text: "Width kHz"; }
-                            ComboBox {
-                                width: 90px;
-                                model: root.widths;
-                                current-index <=> root.width-index;
-                                selected => { root.choose-width(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                min-width: 50px;
-                                text <=> root.width-text;
-                                accepted(value) => { root.submit-width(value); }
-                                changed has-focus => {
-                                    if self.has-focus {
-                                        panel.reveal(self.absolute-position.y, self.height);
-                                    } else {
-                                        root.abandon-width();
-                                    }
-                                }
-                            }
-                        }
-                        CheckBox {
-                            text: "Squelch";
-                            checked <=> root.squelch-on;
-                            toggled => { root.squelch-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        Row {
-                            Slider {
-                                enabled: root.squelch-on;
-                                minimum: -120;
-                                maximum: 0;
-                                step: 1;
-                                value <=> root.squelch-db;
-                                changed(value) => { root.squelch-moved(value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            Text {
-                                text: round(root.squelch-db) + " dB";
-                                min-width: 62px;
-                                vertical-alignment: center;
-                            }
-                        }
-                        if root.squelch-on: CheckBox {
-                            text: "No squelch tail";
-                            checked <=> root.tail-on;
-                            toggled => { root.tail-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            Tooltip {
-                                text: @markdown("Plays the sound late, so the squelch can close before the burst of noise when a signal is lost. A dropout shorter than the hold time is played through. The margin is how much more of the end is cut, for safety; set it too low and some of the noise is heard. Each mode keeps its own setting.");
-                            }
-                        }
-                        if root.squelch-on && root.tail-on: Row {
-                            RowName { text: "Hold s"; }
-                            ComboBox {
-                                width: 90px;
-                                model: root.holds;
-                                current-index <=> root.hold-index;
-                                selected => { root.choose-hold(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                min-width: 50px;
-                                text <=> root.hold-text;
-                                accepted(value) => { root.submit-hold(value); }
-                                changed has-focus => {
-                                    if self.has-focus {
-                                        panel.reveal(self.absolute-position.y, self.height);
-                                    } else {
-                                        root.abandon-hold();
-                                    }
-                                }
-                            }
-                        }
-                        if root.squelch-on && root.tail-on: Row {
-                            RowName { text: "Margin ms"; }
-                            ComboBox {
-                                width: 90px;
-                                model: root.margins;
-                                current-index <=> root.margin-index;
-                                selected => { root.choose-margin(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                min-width: 50px;
-                                text <=> root.margin-text;
-                                accepted(value) => { root.submit-margin(value); }
-                                changed has-focus => {
-                                    if self.has-focus {
-                                        panel.reveal(self.absolute-position.y, self.height);
-                                    } else {
-                                        root.abandon-margin();
-                                    }
-                                }
-                            }
-                        }
-                        Text {
-                            text: root.level-text;
-                            // Keeps its place when empty, so nothing below it moves.
-                            height: 16px;
-                            overflow: elide;
-                        }
-                    }
-
-                    Section {
-                        title: "Audio";
-                        open <=> root.audio-open;
-                        toggled => { root.layout-changed("audio"); }
-                        focused(y, height) => { panel.reveal(y, height); }
-                        Row {
-                            RowName { text: "Volume"; }
-                            Slider {
-                                maximum: 100;
-                                step: 5;
-                                value <=> root.volume;
-                                changed(value) => { root.volume-moved(value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            Text {
-                                text: round(root.volume) + " %";
-                                min-width: 50px;
-                                vertical-alignment: center;
-                            }
-                        }
-                        CheckBox {
-                            text: "Mute";
-                            checked <=> root.muted;
-                            toggled => { root.muted-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                    }
-
-                    Button {
-                        text: root.scanning ? "Scanner… (scanning)" : "Scanner…";
-                        clicked => { root.open-scanner(); }
-                        changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                    }
-
-                    Section {
-                        title: "Recording";
-                        open <=> root.recording-open;
-                        toggled => { root.layout-changed("recording"); }
-                        focused(y, height) => { panel.reveal(y, height); }
-                        Row {
-                            RowName { text: "Folder"; }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                min-width: 50px;
-                                enabled: !root.recording-active;
-                                text <=> root.recording-folder;
-                                accepted(value) => { root.submit-recording-folder(value); }
-                                changed has-focus => {
-                                    if self.has-focus {
-                                        panel.reveal(self.absolute-position.y, self.height);
-                                    } else {
-                                        root.abandon-recording-folder();
-                                    }
-                                }
-                            }
-                        }
-                        Row {
-                            RowName { text: "Format"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                enabled: !root.recording-active;
-                                model: ["FLAC", "WAV"];
-                                current-index <=> root.recording-format-index;
-                                selected => { root.choose-recording-format(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        Row {
-                            RowName { text: "Sample rate"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                enabled: !root.recording-active;
-                                model: root.recording-rates;
-                                current-index <=> root.recording-rate-index;
-                                selected => { root.choose-recording-rate(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        if root.recording-flac: Row {
-                            Slider {
-                                minimum: 0;
-                                maximum: 8;
-                                step: 1;
-                                enabled: !root.recording-active;
-                                value <=> root.recording-flac-level;
-                                changed(value) => { root.recording-flac-level-moved(value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                                Tooltip {
-                                    text: @markdown("How hard FLAC works to make the file small. The sound is the same at every level; 0 is quickest and makes the biggest file, 8 is slowest and the smallest. Level 5 is the usual choice. Higher levels need more of a weak computer.");
-                                }
-                            }
-                            Text {
-                                text: "Compression " + round(root.recording-flac-level);
-                                min-width: 110px;
-                                vertical-alignment: center;
-                            }
-                        }
-                        CheckBox {
-                            text: "Stereo";
-                            enabled: !root.recording-active;
-                            checked <=> root.recording-stereo;
-                            toggled => { root.recording-stereo-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            Tooltip {
-                                text: @markdown("Two channels. Off records one channel, the left and right mixed.");
-                            }
-                        }
-                        CheckBox {
-                            text: "Skip silence";
-                            checked <=> root.recording-skip;
-                            toggled => { root.recording-skip-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            Tooltip {
-                                text: @markdown("Pauses the recording while the squelch is shut and carries on in the same file when it opens. It needs the squelch switched on.");
-                            }
-                        }
-                        Button {
-                            text: root.recording-button-text;
-                            enabled: root.recording-can-toggle;
-                            clicked => { root.record-clicked(); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        Text {
-                            text: root.recording-text;
-                            wrap: word-wrap;
-                        }
-                    }
-
-                    Section {
-                        title: "Display";
-                        open <=> root.display-open;
-                        toggled => { root.layout-changed("display"); }
-                        focused(y, height) => { panel.reveal(y, height); }
-                        CheckBox {
-                            text: "Automatic range";
-                            checked <=> root.auto-range;
-                            toggled => { root.auto-range-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        if !root.auto-range: Row {
-                            RowName { text: "Floor"; }
-                            Slider {
-                                minimum: -140;
-                                maximum: 0;
-                                step: 1;
-                                value <=> root.floor-db;
-                                changed(value) => { root.floor-moved(value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        if !root.auto-range: Row {
-                            RowName { text: "Range"; }
-                            Slider {
-                                minimum: 10;
-                                maximum: 120;
-                                step: 5;
-                                value <=> root.range-db;
-                                changed(value) => { root.range-moved(value); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        Row {
-                            RowName { text: "Colors"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: root.color-maps;
-                                current-index <=> root.color-map-index;
-                                selected => { root.color-map-chosen(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        CheckBox {
-                            text: "Colour only new rows";
-                            checked <=> root.new-rows-only;
-                            toggled => { root.new-rows-only-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            Tooltip {
-                                text: @markdown("Saves processor time on the waterfall: each update\ncolours only the new rows and moves the old ones down.\nWith automatic range, the scale then moves in 1 dB steps.");
-                            }
-                        }
-                        Row {
-                            RowName { text: "FFT size"; }
-                            ComboBox {
-                                horizontal-stretch: 1;
-                                model: root.fft-sizes;
-                                current-index <=> root.fft-size-index;
-                                selected => { root.choose-fft-size(self.current-index); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                                Tooltip {
-                                    text: @markdown("The number of frequency bins in the spectrum and waterfall.\nMore bins show finer detail and cost more processor time.\nEach doubling lowers the noise in a bin by about 3 dB.");
-                                }
-                            }
-                        }
-                        // Not a SpinBox: that takes the scroll wheel from the panel.
-                        Row {
-                            RowName { text: "Frames/s"; }
-                            Button {
-                                text: "−";
-                                width: 36px;
-                                clicked => { root.step-rate(-1); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            LineEdit {
-                                horizontal-stretch: 1;
-                                min-width: 50px;
-                                text <=> root.rate-text;
-                                accepted(value) => { root.submit-rate(value); }
-                                key-pressed(event) => {
-                                    if event.text == Key.UpArrow {
-                                        root.step-rate(1);
-                                        return accept;
-                                    }
-                                    if event.text == Key.DownArrow {
-                                        root.step-rate(-1);
-                                        return accept;
-                                    }
-                                    reject
-                                }
-                                changed has-focus => {
-                                    if self.has-focus {
-                                        panel.reveal(self.absolute-position.y, self.height);
-                                    } else {
-                                        root.abandon-rate();
-                                    }
-                                }
-                            }
-                            Button {
-                                text: "+";
-                                width: 36px;
-                                clicked => { root.step-rate(1); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                        }
-                        CheckBox {
-                            text: "Panel on the right";
-                            checked <=> root.panel-right;
-                            toggled => { root.layout-changed("side"); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                    }
-
-                    Section {
-                        title: "Diagnostics";
-                        open <=> root.diagnostics-open;
-                        toggled => { root.layout-changed("diagnostics"); }
-                        focused(y, height) => { panel.reveal(y, height); }
-                        CheckBox {
-                            text: "Verbose logging";
-                            checked <=> root.verbose;
-                            toggled => { root.verbose-toggled(self.checked); }
-                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                        }
-                        if root.verbose-limited: Text {
-                            text: "A release build leaves most of the detail out.";
-                            font-size: 11px;
-                            wrap: word-wrap;
-                        }
-                    }
+                start-button := Button {
+                    text: root.running ? "Stop" : "Start";
+                    primary: true;
+                    min-width: 90px;
+                    enabled: root.running || root.can-start;
+                    clicked => { root.start-stop(); }
+                }
+                Text {
+                    text: "Station MHz";
+                    vertical-alignment: center;
+                }
+                FrequencyBox {
+                    enabled: !root.scanning;
+                    min-width: 130px;
+                    text <=> root.station-text;
+                    submit(value) => { root.submit-frequency(false, value); }
+                    step(direction) => { root.step-frequency(false, direction); }
+                    scrolled(delta) => { root.scroll-frequency(false, delta); }
+                    abandon => { root.abandon-frequency(false); }
+                }
+                Text {
+                    text: "Step";
+                    vertical-alignment: center;
+                }
+                ComboBox {
+                    width: 110px;
+                    model: root.steps;
+                    current-index <=> root.step-index;
+                    selected => { root.choose-step(self.current-index); }
+                }
+                Text {
+                    text: "Center MHz";
+                    vertical-alignment: center;
+                }
+                FrequencyBox {
+                    enabled: !root.scanning;
+                    min-width: 130px;
+                    text <=> root.center-text;
+                    submit(value) => { root.submit-frequency(true, value); }
+                    step(direction) => { root.step-frequency(true, direction); }
+                    scrolled(delta) => { root.scroll-frequency(true, delta); }
+                    abandon => { root.abandon-frequency(true); }
                 }
             }
 
-            // The panel's inner edge: drag it, or give it the keyboard and use Left and Right.
-            if root.panel-shown: Rectangle {
-                x: root.panel-right ? parent.width - area.panel-used - 8px : area.panel-used;
-                width: 8px;
-                height: parent.height;
-
-                Rectangle {
-                    x: 3px;
-                    width: 2px;
-                    background: edge-keys.has-focus || edge.has-hover || edge.pressed ? #4aa3ff : #80808060;
-                }
-                edge := TouchArea {
-                    mouse-cursor: col-resize;
-                    moved => {
-                        area.resize((self.mouse-x - self.pressed-x) * (root.panel-right ? -1 : 1));
-                    }
-                }
-                edge-keys := FocusScope {
-                    width: 0px;
-                    key-pressed(event) => {
-                        if event.text == Key.LeftArrow {
-                            area.resize(root.panel-right ? 20px : -20px);
-                            return accept;
-                        }
-                        if event.text == Key.RightArrow {
-                            area.resize(root.panel-right ? -20px : 20px);
-                            return accept;
-                        }
-                        reject
-                    }
-                }
-            }
-
-            // The spectrum over the waterfall, sharing one frequency axis and the station's marker.
-            // A click tunes to that place, dragging moves the station with the pointer, and the scroll wheel steps the station.
-            pictures := TouchArea {
-                x: root.panel-right ? 0px : area.panel-space;
-                y: 0px;
-                width: parent.width - area.panel-space;
-                height: parent.height;
-                mouse-cursor: crosshair;
-                // Tune on the press, then follow the pointer while it is held down.
-                pointer-event(event) => {
-                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
-                        root.picture-clicked(self.mouse-x / self.width);
-                    }
-                }
-                moved => {
-                    if self.pressed {
-                        root.picture-dragged(self.mouse-x / self.width);
-                    }
-                }
-
-                scroll-event(event) => {
-                    root.scroll-frequency(false, event.delta-y / 1px);
-                    accept
-                }
-
-                // Placed by hand: a share of the height for the plot (dragged at the axis) and the
-                // rest for the waterfall. A layout would size them by their pictures.
-                property <length> plot-height: root.show-waterfall ? (self.height - 16px) * clamp(root.plot-share, 0.15, 0.85) : self.height - 16px;
-
-                Rectangle {
-                    y: 0;
-                    height: pictures.plot-height;
-                    Image {
-                        width: 100%;
-                        height: 100%;
-                        source: root.plot-image;
-                        image-fit: fill;
-                        image-rendering: pixelated;
-                    }
-                    // The levels of the grid's lines, at the left edge.
-                    for tick in root.db-ticks: ScaleLabel {
-                        x: 2px;
-                        y: clamp(parent.height * tick.pos - self.height / 2, 0px, parent.height - self.height);
-                        text: tick.text;
-                    }
-                }
-                // The frequencies of the grid's lines, each under its line.
-                Rectangle {
-                    y: pictures.plot-height;
-                    height: 16px;
-                    for tick in root.freq-ticks: Text {
-                        text: tick.text;
-                        font-size: 11px;
-                        height: parent.height;
+            // The same tint as the panel's sections.
+            if root.error != "": Rectangle {
+                background: #80808026;
+                border-radius: 8px;
+                vertical-stretch: 0;
+                Row {
+                    padding: 4px;
+                    padding-left: 8px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.error;
+                        color: #c0392b;
+                        wrap: word-wrap;
                         vertical-alignment: center;
-                        x: clamp(parent.width * tick.pos - self.width / 2, 0px, parent.width - self.width);
+                    }
+                    Button {
+                        text: "Dismiss";
+                        clicked => { root.dismiss-error(); }
                     }
                 }
-                if root.show-waterfall: Image {
-                    y: pictures.plot-height + 16px;
-                    width: 100%;
-                    height: parent.height - self.y;
-                    source: root.waterfall-image;
-                    image-fit: fill;
-                    image-rendering: pixelated;
+            }
+
+            // The panel, the edge to drag, and the pictures. Placed by hand so that the panel can be
+            // on either side and still be the same panel.
+            area := Rectangle {
+                vertical-stretch: 1;
+                min-height: 200px;
+
+                // The width asked for, kept within what leaves room for the pictures.
+                property <length> panel-used: max(260px, min(root.panel-width, min(520px, self.width - 400px)));
+                property <length> panel-space: root.panel-shown ? panel-used + 8px : 0px;
+
+                function resize(by: length) {
+                    root.panel-width = max(260px, min(self.panel-used + by, min(520px, self.width - 400px)));
+                    root.layout-changed("width");
                 }
 
-                // The strip with the axis is a handle: drag it to give the spectrum more or less.
-                // Over it a click does not tune.
-                if root.show-waterfall: TouchArea {
-                    y: pictures.plot-height;
-                    height: 16px;
-                    mouse-cursor: ns-resize;
-                    property <length> grabbed;
+                if root.panel-shown: panel := ScrollView {
+                    x: root.panel-right ? parent.width - area.panel-used : 0px;
+                    width: area.panel-used;
+                    height: parent.height;
+                    content-y <=> root.panel-scroll;
+                    horizontal-scrollbar-policy: always-off;
+
+                    // Bring a control that has the keyboard into sight.
+                    // One already in sight is not moved, so a click never shifts what is clicked.
+                    function reveal(item-y: length, item-height: length) {
+                        if item-y < self.absolute-position.y {
+                            root.panel-scroll += self.absolute-position.y - item-y;
+                        } else if item-y + item-height > self.absolute-position.y + self.visible-height {
+                            root.panel-scroll -= item-y + item-height - self.absolute-position.y - self.visible-height;
+                        }
+                    }
+
+                    content-width: self.visible-width;
+
+                    VerticalLayout {
+                        x: 0;
+                        y: 0;
+                        width: panel.visible-width;
+                        alignment: start;
+                        // Clear of the scroll bar.
+                        padding-right: 12px;
+                        spacing: 6px;
+
+                        Section {
+                            title: "Radio";
+                            open <=> root.radio-open;
+                            toggled => { root.layout-changed("radio"); }
+                            focused(y, height) => { panel.reveal(y, height); }
+                            ComboBox {
+                                model: root.devices;
+                                current-index <=> root.selected-device;
+                                enabled: !root.running && root.devices.length > 0;
+                                selected => { root.choose-device(self.current-index); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            Button {
+                                text: "Look again";
+                                enabled: !root.running;
+                                clicked => { root.rescan(); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            Row {
+                                RowName { text: "Sample rate"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: root.sample-rates;
+                                    current-index <=> root.sample-rate-index;
+                                    selected => { root.choose-sample-rate(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            Row {
+                                RowName { text: "Tuner filter"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: root.filter-widths;
+                                    current-index <=> root.filter-index;
+                                    enabled: root.filter-widths.length > 1;
+                                    selected => { root.choose-filter(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            Row {
+                                RowName { text: "Delay"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: root.delays;
+                                    current-index <=> root.delay-index;
+                                    selected => { root.choose-delay(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            CheckBox {
+                                text: "Automatic gain";
+                                checked <=> root.tuner-agc;
+                                toggled => { root.tuner-agc-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            Row {
+                                RowName { text: "Gain"; }
+                                Slider {
+                                    enabled: root.gain-known && !root.tuner-agc;
+                                    maximum: root.gain-last;
+                                    step: 1;
+                                    value <=> root.gain-position;
+                                    changed(value) => { root.gain-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                Text {
+                                    text: root.gain-text;
+                                    min-width: 62px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            CheckBox {
+                                text: "RTL automatic gain";
+                                checked <=> root.rtl-agc;
+                                toggled => { root.rtl-agc-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            CheckBox {
+                                text: "Remove DC spike";
+                                checked <=> root.dc-block;
+                                toggled => { root.dc-block-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            Row {
+                                RowName { text: "Correction"; }
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    min-width: 50px;
+                                    text <=> root.ppm-text;
+                                    accepted(value) => { root.submit-ppm(value); }
+                                    changed has-focus => {
+                                        if self.has-focus {
+                                            panel.reveal(self.absolute-position.y, self.height);
+                                        } else {
+                                            root.abandon-ppm();
+                                        }
+                                    }
+                                }
+                                Text {
+                                    text: "ppm";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Row {
+                                RowName { text: "Input"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: ["Tuner", "Direct (I)", "Direct (Q)"];
+                                    current-index <=> root.direct-sampling-index;
+                                    selected => { root.choose-direct-sampling(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            CheckBox {
+                                text: "Offset tuning";
+                                checked <=> root.offset-tuning;
+                                toggled => { root.offset-tuning-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            CheckBox {
+                                text: "Bias tee";
+                                checked <=> root.bias-tee;
+                                toggled => { root.bias-tee-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+
+                        Section {
+                            title: "Receiver";
+                            open <=> root.receiver-open;
+                            toggled => { root.layout-changed("receiver"); }
+                            focused(y, height) => { panel.reveal(y, height); }
+                            Row {
+                                RowName { text: "Mode"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: root.modes;
+                                    current-index <=> root.mode-index;
+                                    selected => { root.choose-mode(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            if root.wide-fm: Row {
+                                RowName { text: "Stereo"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: ["Mono", "Stereo", "Auto"];
+                                    current-index <=> root.stereo-index;
+                                    selected => { root.choose-stereo(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            if root.wide-fm && root.stereo-auto: Row {
+                                Slider {
+                                    minimum: 12;
+                                    maximum: 35;
+                                    step: 1;
+                                    value <=> root.stereo-db;
+                                    changed(value) => { root.stereo-threshold-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                    Tooltip {
+                                        text: @markdown("Automatic stereo is complete at this signal quality (carrier-to-noise ratio) and fades to mono 6 dB below it, treble first. Raise it for a weaker station that sounds hissy in stereo.");
+                                    }
+                                }
+                                Text {
+                                    text: "Stereo from " + round(root.stereo-db) + " dB";
+                                    min-width: 110px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if root.wide-fm: CheckBox {
+                                text: "Click suppressor";
+                                checked <=> root.click-suppressor;
+                                toggled => { root.click-suppressor-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            if root.am: Row {
+                                RowName { text: "AM detector"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: ["Envelope", "Synchronous", "Sync, upper side", "Sync, lower side"];
+                                    current-index <=> root.detector-index;
+                                    selected => { root.choose-detector(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            if root.ssb: Row {
+                                RowName { text: "SSB levelling"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: ["Fast", "Medium", "Slow"];
+                                    current-index <=> root.speed-index;
+                                    selected => { root.choose-speed(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            if root.fm: Row {
+                                RowName { text: "De-emphasis"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: ["Off", "50 µs", "75 µs"];
+                                    current-index <=> root.de-emphasis-index;
+                                    selected => { root.choose-de-emphasis(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            CheckBox {
+                                text: "Tone control";
+                                checked <=> root.tone-on;
+                                toggled => { root.tone-changed(self.checked, root.tone-db); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Raises or lowers the high notes. Each mode keeps its own setting. Unticked, the sound is left exactly as it is.");
+                                }
+                            }
+                            Row {
+                                Slider {
+                                    enabled: root.tone-on;
+                                    minimum: -12;
+                                    maximum: 12;
+                                    step: 1;
+                                    value <=> root.tone-db;
+                                    changed(value) => { root.tone-changed(root.tone-on, value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                Text {
+                                    text: "Treble " + (round(root.tone-db) > 0 ? "+" : "") + round(root.tone-db) + " dB";
+                                    min-width: 90px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            CheckBox {
+                                text: "High-pass 300 Hz";
+                                checked <=> root.high-pass-on;
+                                toggled => { root.high-pass-toggled(self.checked, root.low-pass-on); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Cuts the sub-tones sent with FM, and rumble. Tones up to 254 Hz are at least 30 dB down; the voice above 350 Hz is not changed. Each mode keeps its own setting.");
+                                }
+                            }
+                            CheckBox {
+                                text: "Low-pass 3 kHz";
+                                checked <=> root.low-pass-on;
+                                toggled => { root.low-pass-toggled(root.high-pass-on, self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Cuts treble hiss: 3 dB down at 3 kHz and 24 dB down at 6 kHz. Each mode keeps its own setting.");
+                                }
+                            }
+                            Row {
+                                RowName { text: "Width kHz"; }
+                                ComboBox {
+                                    width: 90px;
+                                    model: root.widths;
+                                    current-index <=> root.width-index;
+                                    selected => { root.choose-width(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    min-width: 50px;
+                                    text <=> root.width-text;
+                                    accepted(value) => { root.submit-width(value); }
+                                    changed has-focus => {
+                                        if self.has-focus {
+                                            panel.reveal(self.absolute-position.y, self.height);
+                                        } else {
+                                            root.abandon-width();
+                                        }
+                                    }
+                                }
+                            }
+                            CheckBox {
+                                text: "Squelch";
+                                checked <=> root.squelch-on;
+                                toggled => { root.squelch-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            Row {
+                                Slider {
+                                    enabled: root.squelch-on;
+                                    minimum: -120;
+                                    maximum: 0;
+                                    step: 1;
+                                    value <=> root.squelch-db;
+                                    changed(value) => { root.squelch-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                Text {
+                                    text: round(root.squelch-db) + " dB";
+                                    min-width: 62px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            if root.squelch-on: CheckBox {
+                                text: "No squelch tail";
+                                checked <=> root.tail-on;
+                                toggled => { root.tail-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Plays the sound late, so the squelch can close before the burst of noise when a signal is lost. A dropout shorter than the hold time is played through. The margin is how much more of the end is cut, for safety; set it too low and some of the noise is heard. Each mode keeps its own setting.");
+                                }
+                            }
+                            if root.squelch-on && root.tail-on: Row {
+                                RowName { text: "Hold s"; }
+                                ComboBox {
+                                    width: 90px;
+                                    model: root.holds;
+                                    current-index <=> root.hold-index;
+                                    selected => { root.choose-hold(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    min-width: 50px;
+                                    text <=> root.hold-text;
+                                    accepted(value) => { root.submit-hold(value); }
+                                    changed has-focus => {
+                                        if self.has-focus {
+                                            panel.reveal(self.absolute-position.y, self.height);
+                                        } else {
+                                            root.abandon-hold();
+                                        }
+                                    }
+                                }
+                            }
+                            if root.squelch-on && root.tail-on: Row {
+                                RowName { text: "Margin ms"; }
+                                ComboBox {
+                                    width: 90px;
+                                    model: root.margins;
+                                    current-index <=> root.margin-index;
+                                    selected => { root.choose-margin(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    min-width: 50px;
+                                    text <=> root.margin-text;
+                                    accepted(value) => { root.submit-margin(value); }
+                                    changed has-focus => {
+                                        if self.has-focus {
+                                            panel.reveal(self.absolute-position.y, self.height);
+                                        } else {
+                                            root.abandon-margin();
+                                        }
+                                    }
+                                }
+                            }
+                            Text {
+                                text: root.level-text;
+                                // Keeps its place when empty, so nothing below it moves.
+                                height: 16px;
+                                overflow: elide;
+                            }
+                        }
+
+                        Section {
+                            title: "Audio";
+                            open <=> root.audio-open;
+                            toggled => { root.layout-changed("audio"); }
+                            focused(y, height) => { panel.reveal(y, height); }
+                            Row {
+                                RowName { text: "Volume"; }
+                                Slider {
+                                    maximum: 100;
+                                    step: 5;
+                                    value <=> root.volume;
+                                    changed(value) => { root.volume-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                Text {
+                                    text: round(root.volume) + " %";
+                                    min-width: 50px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            CheckBox {
+                                text: "Mute";
+                                checked <=> root.muted;
+                                toggled => { root.muted-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+
+                        Button {
+                            text: root.scanning ? "Scanner… (scanning)" : "Scanner…";
+                            clicked => { root.open-scanner(); }
+                            changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                        }
+
+                        Section {
+                            title: "Recording";
+                            open <=> root.recording-open;
+                            toggled => { root.layout-changed("recording"); }
+                            focused(y, height) => { panel.reveal(y, height); }
+                            Row {
+                                RowName { text: "Folder"; }
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    min-width: 50px;
+                                    enabled: !root.recording-active;
+                                    text <=> root.recording-folder;
+                                    accepted(value) => { root.submit-recording-folder(value); }
+                                    changed has-focus => {
+                                        if self.has-focus {
+                                            panel.reveal(self.absolute-position.y, self.height);
+                                        } else {
+                                            root.abandon-recording-folder();
+                                        }
+                                    }
+                                }
+                            }
+                            Row {
+                                RowName { text: "Format"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    enabled: !root.recording-active;
+                                    model: ["FLAC", "WAV"];
+                                    current-index <=> root.recording-format-index;
+                                    selected => { root.choose-recording-format(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            Row {
+                                RowName { text: "Sample rate"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    enabled: !root.recording-active;
+                                    model: root.recording-rates;
+                                    current-index <=> root.recording-rate-index;
+                                    selected => { root.choose-recording-rate(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            if root.recording-flac: Row {
+                                Slider {
+                                    minimum: 0;
+                                    maximum: 8;
+                                    step: 1;
+                                    enabled: !root.recording-active;
+                                    value <=> root.recording-flac-level;
+                                    changed(value) => { root.recording-flac-level-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                    Tooltip {
+                                        text: @markdown("How hard FLAC works to make the file small. The sound is the same at every level; 0 is quickest and makes the biggest file, 8 is slowest and the smallest. Level 5 is the usual choice. Higher levels need more of a weak computer.");
+                                    }
+                                }
+                                Text {
+                                    text: "Compression " + round(root.recording-flac-level);
+                                    min-width: 110px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            CheckBox {
+                                text: "Stereo";
+                                enabled: !root.recording-active;
+                                checked <=> root.recording-stereo;
+                                toggled => { root.recording-stereo-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Two channels. Off records one channel, the left and right mixed.");
+                                }
+                            }
+                            CheckBox {
+                                text: "Skip silence";
+                                checked <=> root.recording-skip;
+                                toggled => { root.recording-skip-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Pauses the recording while the squelch is shut and carries on in the same file when it opens. It needs the squelch switched on.");
+                                }
+                            }
+                            Button {
+                                text: root.recording-button-text;
+                                enabled: root.recording-can-toggle;
+                                clicked => { root.record-clicked(); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            Text {
+                                text: root.recording-text;
+                                wrap: word-wrap;
+                            }
+                        }
+
+                        Section {
+                            title: "Display";
+                            open <=> root.display-open;
+                            toggled => { root.layout-changed("display"); }
+                            focused(y, height) => { panel.reveal(y, height); }
+                            CheckBox {
+                                text: "Automatic range";
+                                checked <=> root.auto-range;
+                                toggled => { root.auto-range-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            if !root.auto-range: Row {
+                                RowName { text: "Floor"; }
+                                Slider {
+                                    minimum: -140;
+                                    maximum: 0;
+                                    step: 1;
+                                    value <=> root.floor-db;
+                                    changed(value) => { root.floor-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            if !root.auto-range: Row {
+                                RowName { text: "Range"; }
+                                Slider {
+                                    minimum: 10;
+                                    maximum: 120;
+                                    step: 5;
+                                    value <=> root.range-db;
+                                    changed(value) => { root.range-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            Row {
+                                RowName { text: "Colors"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: root.color-maps;
+                                    current-index <=> root.color-map-index;
+                                    selected => { root.color-map-chosen(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            CheckBox {
+                                text: "Colour only new rows";
+                                checked <=> root.new-rows-only;
+                                toggled => { root.new-rows-only-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Saves processor time on the waterfall: each update\ncolours only the new rows and moves the old ones down.\nWith automatic range, the scale then moves in 1 dB steps.");
+                                }
+                            }
+                            Row {
+                                RowName { text: "FFT size"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: root.fft-sizes;
+                                    current-index <=> root.fft-size-index;
+                                    selected => { root.choose-fft-size(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                    Tooltip {
+                                        text: @markdown("The number of frequency bins in the spectrum and waterfall.\nMore bins show finer detail and cost more processor time.\nEach doubling lowers the noise in a bin by about 3 dB.");
+                                    }
+                                }
+                            }
+                            // Not a SpinBox: that takes the scroll wheel from the panel.
+                            Row {
+                                RowName { text: "Frames/s"; }
+                                Button {
+                                    text: "−";
+                                    width: 36px;
+                                    clicked => { root.step-rate(-1); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                LineEdit {
+                                    horizontal-stretch: 1;
+                                    min-width: 50px;
+                                    text <=> root.rate-text;
+                                    accepted(value) => { root.submit-rate(value); }
+                                    key-pressed(event) => {
+                                        if event.text == Key.UpArrow {
+                                            root.step-rate(1);
+                                            return accept;
+                                        }
+                                        if event.text == Key.DownArrow {
+                                            root.step-rate(-1);
+                                            return accept;
+                                        }
+                                        reject
+                                    }
+                                    changed has-focus => {
+                                        if self.has-focus {
+                                            panel.reveal(self.absolute-position.y, self.height);
+                                        } else {
+                                            root.abandon-rate();
+                                        }
+                                    }
+                                }
+                                Button {
+                                    text: "+";
+                                    width: 36px;
+                                    clicked => { root.step-rate(1); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            CheckBox {
+                                text: "Panel on the right";
+                                checked <=> root.panel-right;
+                                toggled => { root.layout-changed("side"); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                        }
+
+                        Section {
+                            title: "Diagnostics";
+                            open <=> root.diagnostics-open;
+                            toggled => { root.layout-changed("diagnostics"); }
+                            focused(y, height) => { panel.reveal(y, height); }
+                            CheckBox {
+                                text: "Verbose logging";
+                                checked <=> root.verbose;
+                                toggled => { root.verbose-toggled(self.checked); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                            }
+                            if root.verbose-limited: Text {
+                                text: "A release build leaves most of the detail out.";
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+
+                // The panel's inner edge: drag it, or give it the keyboard and use Left and Right.
+                if root.panel-shown: Rectangle {
+                    x: root.panel-right ? parent.width - area.panel-used - 8px : area.panel-used;
+                    width: 8px;
+                    height: parent.height;
+
+                    Rectangle {
+                        x: 3px;
+                        width: 2px;
+                        background: edge-keys.has-focus || edge.has-hover || edge.pressed ? #4aa3ff : #80808060;
+                    }
+                    edge := TouchArea {
+                        mouse-cursor: col-resize;
+                        moved => {
+                            area.resize((self.mouse-x - self.pressed-x) * (root.panel-right ? -1 : 1));
+                        }
+                    }
+                    edge-keys := FocusScope {
+                        width: 0px;
+                        key-pressed(event) => {
+                            if event.text == Key.LeftArrow {
+                                area.resize(root.panel-right ? 20px : -20px);
+                                return accept;
+                            }
+                            if event.text == Key.RightArrow {
+                                area.resize(root.panel-right ? -20px : 20px);
+                                return accept;
+                            }
+                            reject
+                        }
+                    }
+                }
+
+                // The spectrum over the waterfall, sharing one frequency axis and the station's marker.
+                // A click tunes to that place, dragging moves the station with the pointer, and the scroll wheel steps the station.
+                pictures := TouchArea {
+                    x: root.panel-right ? 0px : area.panel-space;
+                    y: 0px;
+                    width: parent.width - area.panel-space;
+                    height: parent.height;
+                    mouse-cursor: crosshair;
+                    // Tune on the press, then follow the pointer while it is held down.
                     pointer-event(event) => {
-                        if event.kind == PointerEventKind.down {
-                            self.grabbed = self.mouse-y;
-                        } else if event.kind == PointerEventKind.up {
-                            root.layout-changed("split");
+                        if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                            root.picture-clicked(self.mouse-x / self.width);
                         }
                     }
                     moved => {
                         if self.pressed {
-                            root.plot-share = clamp((pictures.plot-height + self.mouse-y - self.grabbed) / (pictures.height - 16px), 0.15, 0.85);
+                            root.picture-dragged(self.mouse-x / self.width);
                         }
                     }
-                }
 
-                // The channel, shaded, and the tuned frequency.
-                if root.marker >= 0: Rectangle {
-                    x: parent.width * (root.marker - root.marker-width * (1 - root.marker-side) / 2);
-                    width: parent.width * root.marker-width;
-                    height: parent.height;
-                    background: #ffffff28;
+                    scroll-event(event) => {
+                        root.scroll-frequency(false, event.delta-y / 1px);
+                        accept
+                    }
+
+                    // Placed by hand: a share of the height for the plot (dragged at the axis) and the
+                    // rest for the waterfall. A layout would size them by their pictures.
+                    property <length> plot-height: root.show-waterfall ? (self.height - 16px) * clamp(root.plot-share, 0.15, 0.85) : self.height - 16px;
+
+                    Rectangle {
+                        y: 0;
+                        height: pictures.plot-height;
+                        Image {
+                            width: 100%;
+                            height: 100%;
+                            source: root.plot-image;
+                            image-fit: fill;
+                            image-rendering: pixelated;
+                        }
+                        // The levels of the grid's lines, at the left edge.
+                        for tick in root.db-ticks: ScaleLabel {
+                            x: 2px;
+                            y: clamp(parent.height * tick.pos - self.height / 2, 0px, parent.height - self.height);
+                            text: tick.text;
+                        }
+                    }
+                    // The frequencies of the grid's lines, each under its line.
+                    Rectangle {
+                        y: pictures.plot-height;
+                        height: 16px;
+                        for tick in root.freq-ticks: Text {
+                            text: tick.text;
+                            font-size: 11px;
+                            height: parent.height;
+                            vertical-alignment: center;
+                            x: clamp(parent.width * tick.pos - self.width / 2, 0px, parent.width - self.width);
+                        }
+                    }
+                    if root.show-waterfall: Image {
+                        y: pictures.plot-height + 16px;
+                        width: 100%;
+                        height: parent.height - self.y;
+                        source: root.waterfall-image;
+                        image-fit: fill;
+                        image-rendering: pixelated;
+                    }
+
+                    // The strip with the axis is a handle: drag it to give the spectrum more or less.
+                    // Over it a click does not tune.
+                    if root.show-waterfall: TouchArea {
+                        y: pictures.plot-height;
+                        height: 16px;
+                        mouse-cursor: ns-resize;
+                        property <length> grabbed;
+                        pointer-event(event) => {
+                            if event.kind == PointerEventKind.down {
+                                self.grabbed = self.mouse-y;
+                            } else if event.kind == PointerEventKind.up {
+                                root.layout-changed("split");
+                            }
+                        }
+                        moved => {
+                            if self.pressed {
+                                root.plot-share = clamp((pictures.plot-height + self.mouse-y - self.grabbed) / (pictures.height - 16px), 0.15, 0.85);
+                            }
+                        }
+                    }
+
+                    // The channel, shaded, and the tuned frequency.
+                    if root.marker >= 0: Rectangle {
+                        x: parent.width * (root.marker - root.marker-width * (1 - root.marker-side) / 2);
+                        width: parent.width * root.marker-width;
+                        height: parent.height;
+                        background: #ffffff28;
+                    }
+                    if root.marker >= 0: Rectangle {
+                        x: parent.width * root.marker;
+                        width: 1px;
+                        height: parent.height;
+                        background: #ff5050;
+                    }
                 }
-                if root.marker >= 0: Rectangle {
-                    x: parent.width * root.marker;
-                    width: 1px;
-                    height: parent.height;
-                    background: #ff5050;
+            }
+        }
+
+        // The status bar, from edge to edge along the bottom.
+        Rectangle {
+            background: #80808026;
+            vertical-stretch: 0;
+            // The line that parts it from what is above.
+            Rectangle {
+                y: 0px;
+                height: 1px;
+                background: #80808060;
+            }
+            Row {
+                padding: 4px;
+                padding-left: 8px;
+                padding-right: 8px;
+                spacing: 12px;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.status;
+                    overflow: elide;
+                    vertical-alignment: center;
+                }
+                if root.losing-text != "": Text {
+                    text: root.losing-text;
+                    color: #c0392b;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                if root.verbose: Text {
+                    text: "Verbose logging is on";
+                    color: #d35400;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Type a frequency and press Enter, or step with Up, Down or the scroll wheel.";
+                    font-size: 11px;
+                    vertical-alignment: center;
                 }
             }
         }

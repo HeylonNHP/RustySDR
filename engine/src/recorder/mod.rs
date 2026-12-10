@@ -365,6 +365,10 @@ fn run(
     {
         failure = Some(format!("Could not finish the recording: {message}"));
     }
+    // Closing wrote what was still buffered, so only now is the size the final one.
+    if let Ok(meta) = std::fs::metadata(path) {
+        shared.bytes.store(meta.len(), Ordering::Relaxed);
+    }
     if let Some(message) = &failure {
         tracing::error!(event = "recording_failed", %message, "recording stopped");
         if let Ok(mut error) = shared.error.lock() {

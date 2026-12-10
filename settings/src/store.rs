@@ -4,7 +4,7 @@
 //! stay. Only the values named are changed or added.
 
 use std::io::Write as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
@@ -71,9 +71,7 @@ pub const CHANNELS_FILE: &str = "scanner_channels.csv";
 /// Returns [`ConfigError`] if the file cannot be read or written, is not valid TOML, or has
 /// something other than a table where a table of settings should be. It is then left untouched.
 pub fn save_settings(config_dir: &Path, settings: &[Setting]) -> Result<(), ConfigError> {
-    let path = config_dir.join("config.toml");
-    // A link to a file kept elsewhere stays a link.
-    let path = std::fs::canonicalize(&path).unwrap_or(path);
+    let path = followed(config_dir.join("config.toml"));
     let text = match std::fs::read_to_string(&path) {
         Ok(text) => text,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -93,7 +91,7 @@ pub fn save_settings(config_dir: &Path, settings: &[Setting]) -> Result<(), Conf
     for setting in settings {
         if let Setting::ScannerChannels(csv) = setting {
             std::fs::create_dir_all(config_dir)?;
-            replace(&config_dir.join(CHANNELS_FILE), csv)?;
+            replace(&followed(config_dir.join(CHANNELS_FILE)), csv)?;
         } else {
             apply(&mut document, setting)?;
         }
@@ -104,6 +102,12 @@ pub fn save_settings(config_dir: &Path, settings: &[Setting]) -> Result<(), Conf
     }
     std::fs::create_dir_all(config_dir)?;
     replace(&path, &new)
+}
+
+/// The file a link leads to, so that replacing it leaves a link to a file kept elsewhere as a
+/// link.
+fn followed(path: PathBuf) -> PathBuf {
+    std::fs::canonicalize(&path).unwrap_or(path)
 }
 
 fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigError> {

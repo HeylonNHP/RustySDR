@@ -585,3 +585,33 @@ fn the_example_config_loads_without_warnings() {
     assert!(loaded.parsed);
     assert!(loaded.warnings.is_empty(), "{:?}", loaded.warnings);
 }
+
+#[cfg(unix)]
+#[test]
+fn linked_files_stay_links_when_saved() {
+    use settings::store::CHANNELS_FILE;
+
+    let dir = scratch_dir("linked_files");
+    let kept = scratch_dir("linked_files_kept");
+    std::fs::create_dir_all(&dir).expect("config folder");
+    std::fs::create_dir_all(&kept).expect("other folder");
+    for name in ["config.toml", CHANNELS_FILE] {
+        std::fs::write(kept.join(name), "").expect("write");
+        std::os::unix::fs::symlink(kept.join(name), dir.join(name)).expect("link");
+    }
+    let channels = "Freq (Hz),Enable,Notes\n145500000,1,\n";
+    save_settings(
+        &dir,
+        &[
+            Setting::FrameRate(15),
+            Setting::ScannerChannels(channels.to_owned()),
+        ],
+    )
+    .expect("save");
+    for name in ["config.toml", CHANNELS_FILE] {
+        let link = dir.join(name).symlink_metadata().expect("still there");
+        assert!(link.is_symlink(), "{name}");
+    }
+    let saved = std::fs::read_to_string(kept.join(CHANNELS_FILE)).expect("read");
+    assert_eq!(saved, channels);
+}

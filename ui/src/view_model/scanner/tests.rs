@@ -174,3 +174,15 @@ fn a_file_of_megahertz_is_refused_not_read_as_empty() {
         "a word is a header"
     );
 }
+
+#[test]
+fn a_byte_order_mark_does_not_cost_the_first_channel() {
+    for text in [
+        "\u{feff}145500000,1\n",
+        "\u{feff}Freq (Hz),Enable,Notes\n145500000,1\n",
+    ] {
+        let channels = parse_channels(text).expect("readable");
+        assert_eq!(channels.len(), 1, "{text:?}");
+        assert_eq!(channels[0].frequency, mhz("145.5"));
+    }
+}

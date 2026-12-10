@@ -111,3 +111,19 @@ fn a_bad_level_is_an_error() {
     let dir = temp_dir("logging_bad_level");
     assert!(build(&dir, Some("info,=")).is_err());
 }
+
+#[test]
+fn verbose_never_shows_less_than_the_starting_level() {
+    for (baseline, verbose) in [
+        ("info", "debug"),
+        ("warn,engine=info", "debug"),
+        ("trace", "trace"),
+        ("TRACE,engine=warn", "trace"),
+        ("info,engine=trace", "debug,engine=trace"),
+        ("engine=5, ui=debug", "debug,engine=5"),
+        ("engine", "debug,engine"),
+    ] {
+        assert_eq!(verbose_directive(baseline), verbose, "from {baseline}");
+        assert!(EnvFilter::try_new(verbose).is_ok(), "{verbose}");
+    }
+}

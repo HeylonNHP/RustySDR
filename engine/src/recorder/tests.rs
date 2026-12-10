@@ -373,3 +373,22 @@ fn a_file_name_already_taken_gets_a_number() {
     assert!(!second.exists());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_final_size_is_that_of_the_closed_file() {
+    for format in [RecordingFormat::Wav, RecordingFormat::Flac] {
+        let folder = folder(&format!("final_size_{}", format.extension()));
+        let (recording, mut tap) = start(
+            &folder,
+            settings(format, 48_000, true, false),
+            48_000,
+            frequency(),
+        )
+        .expect("start");
+        tap.push(&tone(48_000, 1_000.0, 0.1, 0.5), &[], true, 0);
+        let path = recording.path().to_owned();
+        let stats = recording.stop();
+        let on_disk = std::fs::metadata(path).expect("the file").len();
+        assert_eq!(stats.bytes, on_disk, "{format:?}");
+    }
+}

@@ -350,6 +350,8 @@ fn split_line(line: &str) -> Vec<String> {
 /// Channels from CSV text: frequency in hertz, then an optional enable (0, 1, true or false) and
 /// a note. A first line that is not a number is a header. Sorted, with duplicates dropped.
 pub(crate) fn parse_channels(text: &str) -> Result<Vec<Channel>, String> {
+    // Some programs start a UTF-8 file with a byte order mark, which `trim` leaves alone.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut channels = Vec::new();
     for (number, line) in text.lines().enumerate() {
         if line.trim().is_empty() {

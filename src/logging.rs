@@ -7,7 +7,7 @@
 //!   session's `trace_id` on every line written inside the session span. It keeps the newest
 //!   [`LOG_FILES_KEPT`] hourly files.
 //! - The terminal gets human-readable lines at WARN and above unless a level is asked for.
-//! - The file's level can be raised to DEBUG and put back while the program runs. `SIGUSR1` does
+//! - The file's level can be raised to at least DEBUG and put back while the program runs. `SIGUSR1` does
 //!   that on Unix; on Windows the window's verbosity control will (docs/DSP_ARCH_DECISIONS.md, step 7e).
 
 use std::hash::{BuildHasher, Hasher, RandomState};
@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, bail};
 use tracing::Span;
-use tracing::level_filters::STATIC_MAX_LEVEL;
+use tracing::level_filters::{LevelFilter, STATIC_MAX_LEVEL};
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_appender::rolling::{RollingFileAppender, Rotation};
 use tracing_error::{ErrorLayer, SpanTrace};
@@ -153,7 +153,12 @@ impl Inner {
         let Some(reload) = &self.reload else {
             bail!("there is no log file to change the level of");
         };
-        let directive = if on { VERBOSE } else { &self.baseline };
+        let directive = if on {
+            verbose_directive(&self.baseline)
+        } else {
+            self.baseline.clone()
+        };
+        let directive = directive.as_str();
         let filter = EnvFilter::try_new(directive)
             .with_context(|| format!("the log level \"{directive}\""))?;
         // Log the change at INFO on whichever side keeps it visible: after the switch to verbose,
@@ -177,6 +182,31 @@ impl Inner {
         self.verbose.store(on, Ordering::Relaxed);
         Ok(())
     }
+}
+
+/// The filter for verbose mode: [`VERBOSE`] for everything, but whatever `baseline` already
+/// traces stays traced.
+fn verbose_directive(baseline: &str) -> String {
+    let mut all = VERBOSE;
+    let mut traced = Vec::new();
+    for part in baseline.split(',').map(str::trim) {
+        if matches!(part.parse(), Ok(LevelFilter::TRACE)) {
+            all = "trace";
+            continue;
+        }
+        let traces = match part.rsplit_once('=') {
+            Some((_, level)) => level.is_empty() || matches!(level.parse(), Ok(LevelFilter::TRACE)),
+            // A target or span named without a level is traced. A level on its own is not.
+            None => !part.is_empty() && part.parse::<LevelFilter>().is_err(),
+        };
+        if traces {
+            traced.push(part);
+        }
+    }
+    std::iter::once(all)
+        .chain(traced)
+        .collect::<Vec<_>>()
+        .join(",")
 }
 
 /// Log a fatal error with the fields `docs/LOGGING_PLAN.md` section 5 asks for, and the span trace.

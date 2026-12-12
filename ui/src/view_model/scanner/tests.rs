@@ -123,6 +123,10 @@ fn csv_goes_round_and_accepts_what_other_programs_write() {
     assert!(plain[0].frequency < plain[1].frequency);
     assert!(plain.iter().all(|c| c.enabled));
     assert!(parse_channels("Freq (Hz),Enable\n100000000,1\n").is_ok());
+    // Blank lines before the header do not make it a bad line.
+    assert!(parse_channels("\n\nFreq (Hz),Enable\n100000000,1\n").is_ok());
+    // A header is only the first line with anything on it.
+    assert!(parse_channels("100000000\nhello\n").is_err());
 }
 
 #[test]

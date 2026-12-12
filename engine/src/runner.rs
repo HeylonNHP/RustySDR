@@ -238,8 +238,9 @@ fn allow_unsupported(result: Result<(), DeviceError>) -> Result<(), DeviceError>
     }
 }
 
-/// Write the front-end settings, skipping what the radio does not have. A bias tee or offset
-/// tuning that is off is the radio's state already, so only a request to turn one on is sent.
+/// Write the front-end settings, skipping what the radio does not have. Offset tuning that is off
+/// is the radio's state already, so only a request to turn it on is sent. The bias tee is always
+/// written: it keeps its state after the radio is closed, so "off" must be sent too.
 fn apply_hardware(radio: &mut dyn Radio, hardware: Hardware) -> Result<(), DeviceError> {
     allow_unsupported(radio.set_frequency_correction(hardware.correction))?;
     allow_unsupported(radio.set_direct_sampling(hardware.direct_sampling))?;
@@ -248,6 +249,9 @@ fn apply_hardware(radio: &mut dyn Radio, hardware: Hardware) -> Result<(), Devic
     }
     if hardware.bias_tee {
         allow_unsupported(radio.set_bias_tee(true))?;
+    } else if let Err(error) = allow_unsupported(radio.set_bias_tee(false)) {
+        // Failing to switch it off must not stop a receiver that never used it.
+        tracing::warn!(event = "bias_tee_off_failed", %error, "could not switch the bias tee off");
     }
     Ok(())
 }

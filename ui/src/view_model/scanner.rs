@@ -353,15 +353,18 @@ pub(crate) fn parse_channels(text: &str) -> Result<Vec<Channel>, String> {
     // Some programs start a UTF-8 file with a byte order mark, which `trim` leaves alone.
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut channels = Vec::new();
+    let mut first_row = true;
     for (number, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
         }
+        // Blank lines do not count: the header is the first line with anything on it.
+        let is_first = std::mem::take(&mut first_row);
         let fields = split_line(line);
         let Ok(hz) = fields[0].trim().parse::<u64>() else {
             // A first line that is a number of another kind is not a header: say so.
             let is_number = fields[0].trim().replace(',', ".").parse::<f64>().is_ok();
-            if number == 0 && !is_number {
+            if is_first && !is_number {
                 continue;
             }
             if is_number {

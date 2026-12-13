@@ -1,7 +1,7 @@
 // The main window. It only shows what it is given and says what was done; the logic is in
 // view_model.rs.
 import {
-    Button, CheckBox, ComboBox, LineEdit, ScrollView, Slider,
+    Button, CheckBox, ComboBox, LineEdit, Palette, ScrollView, Slider,
 } from "std-widgets.slint";
 
 // A label on the spectrum's axes, and how far along its axis it goes, from 0 to 1.
@@ -26,6 +26,22 @@ component ScaleLabel inherits Rectangle {
         font-size: 11px;
         color: #c8d0e0;
     }
+}
+
+// A word of the dB scale's strip, read from the bottom up. The software renderer cannot turn
+// text, so these are pictures of the words, tinted like text.
+component SideName inherits HorizontalLayout {
+    in property <image> word <=> picture.source;
+    alignment: center;
+    picture := Image {
+        colorize: Palette.foreground;
+    }
+}
+
+// The value under one of the scale's sliders, in dB.
+component ScaleText inherits Text {
+    font-size: 11px;
+    horizontal-alignment: center;
 }
 
 // A frequency in MHz: type and press Enter, or step with Up, Down or the scroll wheel.
@@ -421,18 +437,23 @@ export component MainWindow inherits Window {
                 }
             }
 
-            // The panel, the edge to drag, and the pictures. Placed by hand so that the panel can be
-            // on either side and still be the same panel.
+            // The panel, the edge to drag, the pictures and their scale. Placed by hand so that the
+            // panel can be on either side and still be the same panel.
             area := Rectangle {
                 vertical-stretch: 1;
                 min-height: 200px;
 
-                // The width asked for, kept within what leaves room for the pictures.
-                property <length> panel-used: max(260px, min(root.panel-width, min(520px, self.width - 400px)));
+                // The dB scale's controls, always at the right of the pictures.
+                property <length> scale-width: 32px;
+                property <length> scale-space: scale-width + 8px;
+                // The most the panel may take and leave room for the pictures.
+                property <length> panel-most: min(520px, self.width - scale-space - 400px);
+                // The width asked for, kept within that.
+                property <length> panel-used: max(260px, min(root.panel-width, panel-most));
                 property <length> panel-space: root.panel-shown ? panel-used + 8px : 0px;
 
                 function resize(by: length) {
-                    root.panel-width = max(260px, min(self.panel-used + by, min(520px, self.width - 400px)));
+                    root.panel-width = max(260px, min(self.panel-used + by, self.panel-most));
                     root.layout-changed("width");
                 }
 
@@ -979,34 +1000,6 @@ export component MainWindow inherits Window {
                             open <=> root.display-open;
                             toggled => { root.layout-changed("display"); }
                             focused(y, height) => { panel.reveal(y, height); }
-                            CheckBox {
-                                text: "Automatic range";
-                                checked <=> root.auto-range;
-                                toggled => { root.auto-range-toggled(self.checked); }
-                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                            }
-                            if !root.auto-range: Row {
-                                RowName { text: "Floor"; }
-                                Slider {
-                                    minimum: -140;
-                                    maximum: 0;
-                                    step: 1;
-                                    value <=> root.floor-db;
-                                    changed(value) => { root.floor-moved(value); }
-                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                                }
-                            }
-                            if !root.auto-range: Row {
-                                RowName { text: "Range"; }
-                                Slider {
-                                    minimum: 10;
-                                    maximum: 120;
-                                    step: 5;
-                                    value <=> root.range-db;
-                                    changed(value) => { root.range-moved(value); }
-                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
-                                }
-                            }
                             Row {
                                 RowName { text: "Colors"; }
                                 ComboBox {
@@ -1145,7 +1138,7 @@ export component MainWindow inherits Window {
                 pictures := TouchArea {
                     x: root.panel-right ? 0px : area.panel-space;
                     y: 0px;
-                    width: parent.width - area.panel-space;
+                    width: parent.width - area.panel-space - area.scale-space;
                     height: parent.height;
                     mouse-cursor: crosshair;
                     // Tune on the press, then follow the pointer while it is held down.
@@ -1240,6 +1233,63 @@ export component MainWindow inherits Window {
                         width: 1px;
                         height: parent.height;
                         background: #ff5050;
+                    }
+                }
+
+                // The dB scale of both pictures. Beside them, not inside, so a click or the wheel
+                // here does not tune.
+                Rectangle {
+                    x: pictures.x + pictures.width + 8px;
+                    width: area.scale-width;
+                    height: parent.height;
+                    background: #80808026;
+                    border-radius: 8px;
+
+                    VerticalLayout {
+                        padding-top: 6px;
+                        padding-bottom: 6px;
+                        spacing: 4px;
+
+                        HorizontalLayout {
+                            alignment: center;
+                            CheckBox {
+                                accessible-label: "Automatic range";
+                                checked <=> root.auto-range;
+                                toggled => { root.auto-range-toggled(self.checked); }
+                                Tooltip {
+                                    text: @markdown("Automatic range: the scale follows the noise floor.\nUntick it to set the floor and range yourself.");
+                                }
+                            }
+                        }
+                        SideName { word: @image-url("../assets/auto.png"); }
+                        // Parts the automatic box's name from the floor's.
+                        Rectangle { height: 8px; }
+                        SideName { word: @image-url("../assets/floor.png"); }
+                        Slider {
+                            accessible-label: "Floor, dB";
+                            orientation: vertical;
+                            enabled: !root.auto-range;
+                            minimum: -140;
+                            maximum: 0;
+                            step: 1;
+                            value <=> root.floor-db;
+                            changed(value) => { root.floor-moved(value); }
+                        }
+                        ScaleText { text: round(root.floor-db); }
+                        // Parts the floor's value from the range's name.
+                        Rectangle { height: 8px; }
+                        SideName { word: @image-url("../assets/range.png"); }
+                        Slider {
+                            accessible-label: "Range, dB";
+                            orientation: vertical;
+                            enabled: !root.auto-range;
+                            minimum: 10;
+                            maximum: 120;
+                            step: 5;
+                            value <=> root.range-db;
+                            changed(value) => { root.range-moved(value); }
+                        }
+                        ScaleText { text: round(root.range-db); }
                     }
                 }
             }

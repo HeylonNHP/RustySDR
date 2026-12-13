@@ -159,6 +159,7 @@ fn the_window_works_by_keyboard_alone() {
     assert!(in_bar.contains(&false), "station box");
     assert!(in_bar.contains(&true), "centre box");
     assert_eq!(tunes_at(150.0, 600.0), None, "over the panel");
+    assert_eq!(tunes_at(1_078.0, 600.0), None, "over the dB scale");
     assert_eq!(tunes_at(700.0, 600.0), Some(false), "over the pictures");
 
     the_panel_hides_resizes_and_swaps_sides(&window, &tunes_at, &used);

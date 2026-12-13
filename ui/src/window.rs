@@ -757,6 +757,12 @@ impl Link {
         window.set_plot_image(Image::from_rgb8(plot));
         let waterfall = spectrum.waterfall(size.width, size.waterfall_height);
         window.set_waterfall_image(Image::from_rgb8(waterfall));
+        // The greyed sliders show where the automatic scale is.
+        if spectrum.automatic() {
+            let (floor, range) = spectrum.levels();
+            window.set_floor_db(floor.round());
+            window.set_range_db(range.round());
+        }
         // The labels beside the grid's lines are written only when a line has moved.
         let grid = spectrum.grid(size.width, size.plot_height);
         let mut shown = self.grid.borrow_mut();

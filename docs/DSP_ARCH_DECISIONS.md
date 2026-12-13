@@ -533,7 +533,7 @@ Code: `ui/src/spectrum.rs` (drawing, plain Rust), `ui/src/window.rs` and `app.sl
 | Narrow signals | Each column shows the strongest of its bins. | |
 | Smoothing | The plot only, an average with weight 1/`spectrum_averaging`; it starts again when the centre moves. Waterfall rows are unsmoothed. | BD. |
 | Automatic range | From 5 dB under the middle value of the plot, 60 dB tall, following slowly. One scale for both pictures. | BR. |
-| Sliders | Floor -140 to 0 dB and range 10 to 120 dB, shown while automatic is off, starting where the automatic scale was. | BR. |
+| Sliders | Floor -140 to 0 dB and range 10 to 120 dB, starting where the automatic scale was. Since 2026-12-13, asked for by the user: they stand upright with the "Auto" box in a strip at the right of the pictures, as in SDR++, which stays when the panel is hidden. To keep the strip narrow its names read from the bottom up; they are pictures (`ui/assets/`, Noto Sans), as the software renderer cannot turn text. While automatic is on they are greyed and follow the scale. | BR. |
 | Colour maps | Blue to yellow (first), Heat, Grey, Green. The config's `color_map` picks one by name; `default` or an unknown name gives the first. | BT. |
 | Marker | A line at the station and the channel shaded, through both pictures, placed from the tuning rather than the frame. | Moves as soon as the station does. |
 | Stop and Start | The pictures stay after Stop and are cleared at Start. | |

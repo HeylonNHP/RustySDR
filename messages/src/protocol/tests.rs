@@ -14,6 +14,7 @@ fn active_vfo_is_found_by_id() {
             zero_tail: ZeroTail::DEFAULT,
             tone: Tone::default(),
             cut: AudioCut::default(),
+            noise_reduction: NoiseReduction::default(),
             stereo: StereoMode::default(),
             stereo_threshold: StereoThreshold::default(),
             click_suppressor: true,

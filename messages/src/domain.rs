@@ -251,6 +251,38 @@ impl Tone {
     }
 }
 
+/// Noise reduction for speech: how far noise may be turned down, and whether it is in use.
+/// Off, the audio is left exactly as it is, and the amount is remembered. It does nothing in
+/// wide FM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NoiseReduction {
+    pub on: bool,
+    db: u8,
+}
+
+impl NoiseReduction {
+    pub const MIN_DB: u8 = 6;
+    pub const MAX_DB: u8 = 24;
+    pub const DEFAULT: Self = Self { on: false, db: 12 };
+
+    /// Rejects amounts outside 6 to 24 dB.
+    pub fn new(on: bool, db: u8) -> Option<Self> {
+        (Self::MIN_DB..=Self::MAX_DB)
+            .contains(&db)
+            .then_some(Self { on, db })
+    }
+
+    pub fn db(self) -> u8 {
+        self.db
+    }
+}
+
+impl Default for NoiseReduction {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 /// How wide FM's stereo is decoded: not at all, always when there is a pilot, or only as far as
 /// the signal is good enough, like a car radio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

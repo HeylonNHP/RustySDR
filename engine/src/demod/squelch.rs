@@ -10,6 +10,14 @@
 use messages::Squelch;
 use num_complex::Complex32;
 
+/// The power of the channel's samples in dB below full scale, or `None` without any.
+pub(super) fn power_db(channel: &[Complex32]) -> Option<f32> {
+    (!channel.is_empty()).then(|| {
+        let power = channel.iter().map(Complex32::norm_sqr).sum::<f32>() / channel.len() as f32;
+        10.0 * power.max(1e-12).log10()
+    })
+}
+
 /// How far below the threshold the level must fall before the gate starts to close.
 const HYSTERESIS_DB: f32 = 2.0;
 /// How long the level must stay below that before the gate closes, in seconds.
@@ -72,10 +80,7 @@ impl SquelchGate {
     /// Update the gate from the channel's samples and apply it to the audio made from them.
     pub fn process(&mut self, channel: &[Complex32], audio: &mut [f32]) {
         // Measured whether or not the squelch is on, so it can be set from what is seen.
-        let measured = (!channel.is_empty()).then(|| {
-            let power = channel.iter().map(Complex32::norm_sqr).sum::<f32>() / channel.len() as f32;
-            10.0 * power.max(1e-12).log10()
-        });
+        let measured = power_db(channel);
         if measured.is_some() {
             self.level_db = measured;
         }

@@ -976,6 +976,10 @@ impl Link {
             let link = self.clone();
             move |on, db| link.act(|model| model.set_tone(on, db))
         });
+        window.on_noise_reduction_changed({
+            let link = self.clone();
+            move |on, db| link.act(|model| model.set_noise_reduction(on, db))
+        });
         window.on_choose_stereo({
             let link = self.clone();
             move |index| link.act(|model| model.choose_stereo(index))
@@ -1385,6 +1389,8 @@ impl Link {
             window.set_low_pass_on(model.low_pass_on());
             window.set_tone_on(model.tone_on());
             window.set_tone_db(model.tone_db());
+            window.set_noise_reduction_on(model.noise_reduction_on());
+            window.set_noise_reduction_db(model.noise_reduction_db());
             window.set_tail_on(model.tail_on());
             window.set_hold_index(model.hold_index());
             window.set_margin_index(model.margin_index());

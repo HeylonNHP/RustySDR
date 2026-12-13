@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
 use crate::{ConfigError, SessionConfig};
-use crate::{SavedCut, SavedTail, SavedTone};
+use crate::{SavedCut, SavedNoiseReduction, SavedTail, SavedTone};
 
 /// A setting that the program writes back.
 #[derive(Debug, Clone, PartialEq)]
@@ -213,6 +213,13 @@ fn tone(tone: SavedTone) -> Value {
     table.into()
 }
 
+fn noise_reduction(saved: SavedNoiseReduction) -> Value {
+    let mut table = InlineTable::new();
+    table.insert("on", saved.on.into());
+    table.insert("db", saved.db.into());
+    table.into()
+}
+
 fn cut(cut: SavedCut) -> Value {
     let mut table = InlineTable::new();
     table.insert("high_pass", cut.high_pass.into());
@@ -232,7 +239,7 @@ fn tail(tail: SavedTail) -> Value {
 
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 40] = [
+    let values: [(&str, Option<Value>); 44] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
@@ -260,6 +267,10 @@ fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(
         ("tone_am", session.tone_am.map(tone)),
         ("tone_usb", session.tone_usb.map(tone)),
         ("tone_lsb", session.tone_lsb.map(tone)),
+        ("nr_fm_n", session.nr_fm_n.map(noise_reduction)),
+        ("nr_am", session.nr_am.map(noise_reduction)),
+        ("nr_usb", session.nr_usb.map(noise_reduction)),
+        ("nr_lsb", session.nr_lsb.map(noise_reduction)),
         ("cut_fm_w", session.cut_fm_w.map(cut)),
         ("cut_fm_n", session.cut_fm_n.map(cut)),
         ("cut_am", session.cut_am.map(cut)),

@@ -9,6 +9,7 @@ mod am;
 pub mod chain;
 mod fm;
 mod post;
+mod reduction;
 pub mod squelch;
 mod ssb;
 mod stereo;

@@ -14,8 +14,9 @@ use std::thread::JoinHandle;
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    DirectSampling, FftSize, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware, SampleRate,
-    SpectrumFrame, Squelch, StereoMode, StereoThreshold, Tone, TunerBandwidth, ZeroTail,
+    DirectSampling, FftSize, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware,
+    NoiseReduction, SampleRate, SpectrumFrame, Squelch, StereoMode, StereoThreshold, Tone,
+    TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -129,6 +130,8 @@ pub struct ListenSettings {
     pub tone: Tone,
     /// The audio cuts for the mode in use.
     pub cut: AudioCut,
+    /// The noise reduction for the mode in use.
+    pub noise_reduction: NoiseReduction,
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
@@ -354,6 +357,7 @@ impl Session {
                 am_detector: settings.am_detector,
                 tone: settings.tone,
                 cut: settings.cut,
+                noise_reduction: settings.noise_reduction,
                 stereo: settings.stereo,
                 stereo_threshold: settings.stereo_threshold,
                 click_suppressor: settings.click_suppressor,
@@ -560,6 +564,22 @@ impl Session {
             worker.set_cut(cut);
         }
         self.settings.cut = cut;
+    }
+
+    /// Change the noise reduction while receiving. Switching it on or off leaves a short gap.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if the new chain cannot be built.
+    pub fn set_noise_reduction(
+        &mut self,
+        noise_reduction: NoiseReduction,
+    ) -> Result<(), RunnerError> {
+        if let Some(worker) = &mut self.worker {
+            worker.set_noise_reduction(noise_reduction)?;
+        }
+        self.settings.noise_reduction = noise_reduction;
+        Ok(())
     }
 
     /// Change the tone control while receiving.

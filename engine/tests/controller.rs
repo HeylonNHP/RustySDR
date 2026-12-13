@@ -34,6 +34,7 @@ fn listen() -> ListenSettings {
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
         cut: AudioCut::default(),
+        noise_reduction: messages::NoiseReduction::default(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
         click_suppressor: true,
@@ -319,6 +320,7 @@ impl Harness {
                 widths: Widths::default(),
                 tones: Tones::default(),
                 cuts: Cuts::default(),
+                noise_reductions: engine::controller::NoiseReductions::default(),
                 zero_tails: ZeroTails::default(),
                 volume: Volume::new(0.5).expect("volume"),
                 muted: false,
@@ -1614,4 +1616,31 @@ fn front_end_settings_are_kept_whether_or_not_the_radio_has_them() {
     assert!(error.is_some());
     assert!(!state.device.hardware.offset_tuning);
     harness.quit();
+}
+
+#[test]
+fn each_mode_keeps_its_own_noise_reduction() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let after = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        state.vfos[0].settings.noise_reduction
+    };
+    let mode = |mode| Command::SetMode { vfo, mode };
+    let off = messages::NoiseReduction::default();
+    let set = |on, db| messages::NoiseReduction::new(on, db).expect("amount");
+    let choose = |reduction| Command::SetNoiseReduction { vfo, reduction };
+    assert_eq!(after(mode(DemodMode::FmNarrow)), off);
+    assert_eq!(after(Command::Start), off);
+    // On, then another amount, while running.
+    assert_eq!(after(choose(set(true, 18))), set(true, 18));
+    assert_eq!(after(choose(set(true, 9))), set(true, 9));
+    assert_eq!(after(mode(DemodMode::Am)), off);
+    assert_eq!(after(mode(DemodMode::FmNarrow)), set(true, 9));
 }

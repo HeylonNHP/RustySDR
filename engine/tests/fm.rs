@@ -6,7 +6,9 @@ use std::ops::ControlFlow;
 use engine::demod::{AUDIO_RATE_HZ, chain::Demodulator, peak_deviation_hz};
 use engine::device::{BLOCK_SAMPLES, OpenRadio, synthetic};
 use engine::frontend::FrontEnd;
-use messages::{ChannelWidth, DeEmphasis, DemodMode, Frequency, SampleRate, Squelch};
+use messages::{
+    ChannelWidth, DeEmphasis, DemodMode, Frequency, NoiseReduction, SampleRate, Squelch,
+};
 use num_complex::Complex32;
 
 const CENTER_HZ: u64 = 100_000_000;
@@ -609,4 +611,163 @@ fn every_selectable_rate_builds_for_every_channel() {
             }
         }
     }
+}
+
+/// The audio of `blocks` through a squelched narrow-FM receiver, with a station that goes off
+/// half way, and the reducer on or off.
+fn squelched_through_an_over(reduce: bool) -> Vec<f32> {
+    let case = Case {
+        mode: DemodMode::FmNarrow,
+        width: ChannelWidth::NARROW_12_5_KHZ,
+        ..Case::wide(1_024_000)
+    };
+    let mut open = open(case, 0);
+    let mut blocks = read_blocks(&mut open, 40);
+    for block in &mut blocks[20..] {
+        block.fill(Complex32::default());
+    }
+    add_noise(&mut blocks, 0.001);
+    let mut demod = Demodulator::new(
+        rate(case.rate_hz),
+        case.mode,
+        case.width,
+        DeEmphasis::Off,
+        0,
+    )
+    .expect("demodulator");
+    demod.set_noise_reduction(NoiseReduction::new(reduce, 12).expect("amount"));
+    demod.set_squelch(Some(Squelch::from_db(-20.0).expect("squelch")));
+    let mut audio = Vec::new();
+    for block in &blocks {
+        demod.process(block, &mut audio);
+    }
+    audio
+}
+
+#[test]
+fn noise_reduction_keeps_the_squelch_in_step_with_the_audio() {
+    let plain = squelched_through_an_over(false);
+    let reduced = squelched_through_an_over(true);
+    assert_eq!(plain.len(), reduced.len());
+    // The last sample that is not silence: where the gate finished closing.
+    let end = |audio: &[f32]| audio.iter().rposition(|s| s.abs() > 1e-6).expect("audio");
+    let late = end(&reduced) as f64 - end(&plain) as f64;
+    // One frame: 1024 samples at the 51.2 kHz the channel is worked at, 960 at 48 kHz. The gate
+    // moves a chunk of the channel filter's output at a time, so the measure is that coarse.
+    assert!(
+        (400.0..1_500.0).contains(&late),
+        "the gate closed {late} samples later"
+    );
+}
+
+/// Narrow FM at 1.024 MS/s: each part is seconds of carrier and the size of the 1 kHz tone on it,
+/// or no carrier at all. There is a little noise throughout.
+fn overs(parts: &[(f64, Option<f64>)]) -> Vec<Vec<Complex32>> {
+    const RATE: f64 = 1_024_000.0;
+    let mut phase = 0.0_f64;
+    let mut signal = Vec::new();
+    for &(seconds, over) in parts {
+        for n in 0..(seconds * RATE) as usize {
+            signal.push(match over {
+                Some(size) => {
+                    let angle = TAU * 1_000.0 * n as f64 / RATE;
+                    phase += TAU * 2_500.0 * size * angle.sin() / RATE;
+                    Complex32::new(phase.cos() as f32, phase.sin() as f32)
+                },
+                None => Complex32::default(),
+            });
+        }
+    }
+    let mut blocks: Vec<Vec<Complex32>> = signal.chunks(BLOCK_SAMPLES).map(<[_]>::to_vec).collect();
+    add_noise(&mut blocks, 0.001);
+    blocks
+}
+
+#[test]
+fn noise_reduction_does_not_swallow_quiet_speech_after_a_silence() {
+    // Carrier, then speech; two seconds of nothing; and the same again. The speech is quiet, as
+    // one part of a voice is: a full-strength tone stands far above anything learned.
+    let over = [(0.2, Some(0.0)), (0.4, Some(0.1))];
+    let mut parts = vec![(0.3, None)];
+    parts.extend(over);
+    parts.push((2.0, None));
+    parts.extend(over);
+    let heard = |reduce| {
+        let mut demod = Demodulator::new(
+            rate(1_024_000),
+            DemodMode::FmNarrow,
+            ChannelWidth::NARROW_12_5_KHZ,
+            DeEmphasis::Off,
+            0,
+        )
+        .expect("demodulator");
+        demod.set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"));
+        demod.set_squelch(Some(Squelch::from_db(-20.0).expect("squelch")));
+        let mut audio = Vec::new();
+        for block in &overs(&parts) {
+            demod.process(block, &mut audio);
+        }
+        audio
+    };
+    let (plain, reduced) = (heard(false), heard(true));
+    let late = 960;
+    // The quiet speech of each over, clear of its ends.
+    for (name, from) in [("first", 0.5), ("second", 3.1)] {
+        let at = |seconds: f64| (seconds * AUDIO) as usize;
+        let span = at(from + 0.02)..at(from + 0.3);
+        let change = 20.0
+            * (level(&reduced[span.start + late..span.end + late], 1_000.0)
+                / level(&plain[span], 1_000.0))
+            .log10();
+        assert!(
+            change.abs() < 3.0,
+            "the {name} over's speech changed by {change:.1} dB"
+        );
+    }
+}
+
+/// Narrow FM of a 1 kHz tone on a steady carrier, the tone keyed 200 ms off and on, in noise.
+fn keyed_narrow_fm(reduce: bool) -> Vec<f32> {
+    const RATE: f64 = 1_024_000.0;
+    let syllable = 204_800;
+    let mut phase = 0.0_f64;
+    let signal: Vec<Complex32> = (0..(4.0 * RATE) as usize)
+        .map(|n| {
+            if !(n / syllable).is_multiple_of(2) {
+                phase += TAU * 1_500.0 * (TAU * 1_000.0 * n as f64 / RATE).sin() / RATE;
+            }
+            Complex32::new(phase.cos() as f32, phase.sin() as f32) * 0.5
+        })
+        .collect();
+    let mut blocks: Vec<Vec<Complex32>> = signal.chunks(BLOCK_SAMPLES).map(<[_]>::to_vec).collect();
+    add_noise(&mut blocks, 0.3);
+    let mut demod = Demodulator::new(
+        rate(1_024_000),
+        DemodMode::FmNarrow,
+        ChannelWidth::NARROW_12_5_KHZ,
+        DeEmphasis::Off,
+        0,
+    )
+    .expect("demodulator");
+    demod.set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"));
+    let mut audio = Vec::new();
+    for block in &blocks {
+        demod.process(block, &mut audio);
+    }
+    audio
+}
+
+#[test]
+fn noise_reduction_quietens_narrow_fm_between_syllables() {
+    let (plain, reduced) = (keyed_narrow_fm(false), keyed_narrow_fm(true));
+    let late = 960;
+    let on = 17 * 9_600 + 3_000..18 * 9_600 - 3_000;
+    let off = 18 * 9_600 + 4_000..19 * 9_600 - 1_000;
+    let kept =
+        level(&reduced[on.start + late..on.end + late], 1_000.0) / level(&plain[on], 1_000.0);
+    let quieter =
+        20.0 * (rms(&plain[off.clone()]) / rms(&reduced[off.start + late..off.end + late])).log10();
+    println!("tone scaled by {kept}, gap down {quieter:.1} dB");
+    assert!((0.8..1.2).contains(&kept), "the tone was scaled by {kept}");
+    assert!(quieter > 9.0, "the gap went down only {quieter:.1} dB");
 }

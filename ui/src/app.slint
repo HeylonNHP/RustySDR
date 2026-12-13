@@ -278,6 +278,9 @@ export component MainWindow inherits Window {
     in-out property <bool> tone-on;
     in-out property <float> tone-db;
     callback tone-changed(bool, float);
+    in-out property <bool> noise-reduction-on;
+    in-out property <float> noise-reduction-db: 12;
+    callback noise-reduction-changed(bool, float);
     in-out property <bool> high-pass-on;
     in-out property <bool> low-pass-on;
     callback high-pass-toggled(bool, bool);
@@ -665,6 +668,31 @@ export component MainWindow inherits Window {
                                     current-index <=> root.de-emphasis-index;
                                     selected => { root.choose-de-emphasis(self.current-index); }
                                     changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            if !root.wide-fm: CheckBox {
+                                text: "Noise reduction";
+                                checked <=> root.noise-reduction-on;
+                                toggled => { root.noise-reduction-changed(self.checked, root.noise-reduction-db); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Turns down hiss and other steady noise behind speech. It can change the voice a little, and it takes steady tones for noise, so leave it off for music, Morse and data. Each mode keeps its own setting.");
+                                }
+                            }
+                            if !root.wide-fm: Row {
+                                Slider {
+                                    enabled: root.noise-reduction-on;
+                                    minimum: 6;
+                                    maximum: 24;
+                                    step: 1;
+                                    value <=> root.noise-reduction-db;
+                                    changed(value) => { root.noise-reduction-changed(root.noise-reduction-on, value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                Text {
+                                    text: "Up to " + round(root.noise-reduction-db) + " dB";
+                                    min-width: 90px;
+                                    vertical-alignment: center;
                                 }
                             }
                             CheckBox {

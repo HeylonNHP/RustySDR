@@ -41,6 +41,7 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
                 zero_tail: ZeroTail::DEFAULT,
                 tone: messages::Tone::default(),
                 cut: messages::AudioCut::default(),
+                noise_reduction: messages::NoiseReduction::default(),
                 stereo: messages::StereoMode::default(),
                 stereo_threshold: messages::StereoThreshold::default(),
                 click_suppressor: true,
@@ -343,4 +344,20 @@ fn the_fft_size_is_chosen_from_the_sizes_offered() {
     assert_eq!(listed.fft_size_names()[0], "128");
     assert_eq!(listed.fft_size_names().len(), 9);
     assert_eq!(listed.fft_size_index(), 0);
+}
+
+#[test]
+fn the_noise_reduction_amount_is_held_to_its_range() {
+    let mut view = model(1, state(false, Some("a")));
+    for (asked, sent) in [(12.4, 12), (0.0, 6), (99.0, 24)] {
+        let command = view.set_noise_reduction(true, asked);
+        let reduction = messages::NoiseReduction::new(true, sent).expect("amount");
+        assert_eq!(
+            command,
+            Some(Command::SetNoiseReduction {
+                vfo: VfoId(0),
+                reduction
+            })
+        );
+    }
 }

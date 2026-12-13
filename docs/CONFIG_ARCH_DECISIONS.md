@@ -386,6 +386,8 @@ folded_sections = []     # any of "radio", "receiver", "audio", "display", "diag
 # tone_fm_w = { on = false, db = 0 }
 # tone_usb = { on = false, db = 0 }
 # tone_lsb = { on = false, db = 0 }
+# Noise reduction: on, and the most noise is turned down by, 6 to 24 dB.
+# nr_fm_n = { on = true, db = 12 }                           # also nr_am, nr_usb, nr_lsb
 # Wide FM's stereo: "mono", "stereo" or "auto", and the signal quality in dB (12 to 35) at which
 # automatic stereo is complete.
 # stereo = "auto"

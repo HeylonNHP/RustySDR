@@ -12,7 +12,7 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{CaptureDelay, DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
 use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
-use settings::{SavedCut, SavedTail, SavedTone};
+use settings::{SavedCut, SavedNoiseReduction, SavedTail, SavedTone};
 use ui::Saved;
 
 use crate::names::{
@@ -120,6 +120,10 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
                 new.tone_am = new.tone_am.or(old.tone_am);
                 new.tone_usb = new.tone_usb.or(old.tone_usb);
                 new.tone_lsb = new.tone_lsb.or(old.tone_lsb);
+                new.nr_fm_n = new.nr_fm_n.or(old.nr_fm_n);
+                new.nr_am = new.nr_am.or(old.nr_am);
+                new.nr_usb = new.nr_usb.or(old.nr_usb);
+                new.nr_lsb = new.nr_lsb.or(old.nr_lsb);
                 new.cut_fm_w = new.cut_fm_w.or(old.cut_fm_w);
                 new.cut_fm_n = new.cut_fm_n.or(old.cut_fm_n);
                 new.cut_am = new.cut_am.or(old.cut_am);
@@ -200,6 +204,12 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
             db: i64::from(vfo.tone.db()),
         })
     };
+    let nr_if = |mode| {
+        (vfo.mode == mode).then(|| SavedNoiseReduction {
+            on: vfo.noise_reduction.on,
+            db: i64::from(vfo.noise_reduction.db()),
+        })
+    };
     let cut_if = |mode| {
         (vfo.mode == mode).then_some(SavedCut {
             high_pass: vfo.cut.high_pass,
@@ -231,6 +241,10 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         tone_am: tone_if(DemodMode::Am),
         tone_usb: tone_if(DemodMode::SsbUpper),
         tone_lsb: tone_if(DemodMode::SsbLower),
+        nr_fm_n: nr_if(DemodMode::FmNarrow),
+        nr_am: nr_if(DemodMode::Am),
+        nr_usb: nr_if(DemodMode::SsbUpper),
+        nr_lsb: nr_if(DemodMode::SsbLower),
         cut_fm_w: cut_if(DemodMode::FmWide),
         cut_fm_n: cut_if(DemodMode::FmNarrow),
         cut_am: cut_if(DemodMode::Am),

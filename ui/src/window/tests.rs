@@ -761,6 +761,25 @@ fn watch_zero_tail(window: &MainWindow, used: &Rc<Used>) {
     window.on_submit_margin(move |_| note());
 }
 
+/// As for the tone control: one callback for the box and the slider.
+fn watch_noise_reduction(window: &MainWindow, used: &Rc<Used>) {
+    window.set_noise_reduction_on(true);
+    let toggled = used.note("noise reduction on");
+    let moved = used.note("noise reduction amount");
+    let weak = window.as_weak();
+    window.on_noise_reduction_changed(move |on, _| {
+        if on {
+            moved();
+        } else {
+            toggled();
+            // Unticking it would take the slider out of reach.
+            if let Some(window) = weak.upgrade() {
+                window.set_noise_reduction_on(true);
+            }
+        }
+    });
+}
+
 /// Enable every control and record its use.
 fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
     window.set_fm(true);
@@ -798,6 +817,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
             }
         }
     });
+    watch_noise_reduction(window, used);
     window.set_squelch_on(true);
     watch_zero_tail(window, used);
     watch_cuts(window, used);

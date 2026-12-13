@@ -128,6 +128,10 @@ impl Post {
         self.squelch.level_db()
     }
 
+    pub(super) fn squelch_threshold_db(&self) -> Option<f32> {
+        self.threshold.map(Squelch::db)
+    }
+
     pub(super) fn squelch_open(&self) -> bool {
         match &self.zero_tail {
             Some(gate) if gate.is_on() => gate.is_open(),

@@ -239,6 +239,10 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         tone_am: Some(config::SavedTone { on: true, db: 7 }),
         tone_usb: None,
         tone_lsb: Some(config::SavedTone { on: true, db: -4 }),
+        nr_fm_n: Some(config::SavedNoiseReduction { on: true, db: 18 }),
+        nr_am: None,
+        nr_usb: Some(config::SavedNoiseReduction { on: false, db: 9 }),
+        nr_lsb: None,
         ssb_width_hz: Some(2_400),
         cut_fm_w: None,
         cut_fm_n: Some(config::SavedCut {

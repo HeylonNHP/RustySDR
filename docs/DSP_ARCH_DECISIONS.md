@@ -1410,7 +1410,8 @@ replaces the "lockout" left out in answer DZ.
   the width searched around it (half a step in range mode, half the channel width in channel
   mode). Strictly nearer, so one exactly halfway between two steps takes neither.
 - **The window.** A section of its own under the range or channel list, shown in both modes. Type
-  MHz and press Add or Enter. Click an entry to put it in the box, then press Change. ✕ removes.
+  MHz and press Add or Enter. Click an entry to put it in the box, then press Change. × removes. (The window's font has no ✕, so the button shows blank; the
+  channel list's ✕ buttons may be blank too.)
   The list is kept in order without repeats.
 - **Saving.** `excluded_hz` in `[scanner]`, a list of whole hertz. A zero in it is dropped.
 - **Not done.** No import or export, notes or ranges. The "steps in a pass" count still includes

@@ -1508,31 +1508,58 @@ export component ScannerWindow inherits Window {
             min-height: 90px;
             vertical-stretch: 1;
             background: #0c0f1c;
+            border-radius: 4px;
+            border-width: 1px;
+            border-color: #80808040;
+            if root.excluded.length == 0: Text {
+                text: "Nothing excluded.";
+                color: #8a90a0;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
             ScrollView {
                 VerticalLayout {
-                    spacing: 2px;
-                    for mhz[index] in root.excluded: Row {
-                        Button {
-                            text: mhz + " MHz";
-                            horizontal-stretch: 1;
-                            primary: index == root.excluded-selected;
+                    // Rows keep their own height however few there are.
+                    alignment: start;
+                    spacing: 1px;
+                    for mhz[index] in root.excluded: Rectangle {
+                        height: 30px;
+                        background: index == root.excluded-selected ? #ff8a7a38
+                            : (pick.has-hover && !root.scanning ? #ffffff14 : transparent);
+                        pick := TouchArea {
                             enabled: !root.scanning;
                             clicked => {
                                 root.excluded-selected = index;
                                 root.new-excluded = mhz;
                             }
                         }
-                        Button {
-                            text: "✕";
-                            enabled: !root.scanning;
-                            clicked => { root.remove-excluded(index); }
+                        // After the touch area, so the ✕ gets its own clicks.
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 4px;
+                            padding-top: 3px;
+                            padding-bottom: 3px;
+                            spacing: 6px;
+                            Text {
+                                text: mhz + " MHz";
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                            }
+                            Button {
+                                // A plain ×, as the font behind the window has no ✕.
+                                text: "×";
+                                min-width: 32px;
+                                max-width: 32px;
+                                enabled: !root.scanning;
+                                clicked => { root.remove-excluded(index); }
+                            }
                         }
                     }
                 }
             }
         }
         Text {
-            text: "The scan never stops on these, in either mode. Click one to change it in the box, then press Change.";
+            text: "The scan never stops on these, in either mode. Click one to change it in the box, then press Change. × removes it.";
             wrap: word-wrap;
             font-size: 11px;
         }

@@ -760,6 +760,12 @@ impl Link {
         window.set_plot_image(Image::from_rgb8(plot));
         let waterfall = spectrum.waterfall(size.width, size.waterfall_height);
         window.set_waterfall_image(Image::from_rgb8(waterfall));
+        // The greyed sliders show where the automatic scale is.
+        if spectrum.automatic() {
+            let (floor, range) = spectrum.levels();
+            window.set_floor_db(floor.round());
+            window.set_range_db(range.round());
+        }
         // The labels beside the grid's lines are written only when a line has moved.
         let grid = spectrum.grid(size.width, size.plot_height);
         let mut shown = self.grid.borrow_mut();
@@ -978,6 +984,10 @@ impl Link {
         window.on_tone_changed({
             let link = self.clone();
             move |on, db| link.act(|model| model.set_tone(on, db))
+        });
+        window.on_noise_reduction_changed({
+            let link = self.clone();
+            move |on, db| link.act(|model| model.set_noise_reduction(on, db))
         });
         window.on_choose_stereo({
             let link = self.clone();
@@ -1430,6 +1440,8 @@ impl Link {
             window.set_low_pass_on(model.low_pass_on());
             window.set_tone_on(model.tone_on());
             window.set_tone_db(model.tone_db());
+            window.set_noise_reduction_on(model.noise_reduction_on());
+            window.set_noise_reduction_db(model.noise_reduction_db());
             window.set_tail_on(model.tail_on());
             window.set_hold_index(model.hold_index());
             window.set_margin_index(model.margin_index());

@@ -533,7 +533,7 @@ Code: `ui/src/spectrum.rs` (drawing, plain Rust), `ui/src/window.rs` and `app.sl
 | Narrow signals | Each column shows the strongest of its bins. | |
 | Smoothing | The plot only, an average with weight 1/`spectrum_averaging`; it starts again when the centre moves. Waterfall rows are unsmoothed. | BD. |
 | Automatic range | From 5 dB under the middle value of the plot, 60 dB tall, following slowly. One scale for both pictures. | BR. |
-| Sliders | Floor -140 to 0 dB and range 10 to 120 dB, shown while automatic is off, starting where the automatic scale was. | BR. |
+| Sliders | Floor -140 to 0 dB and range 10 to 120 dB, starting where the automatic scale was. Since 2026-12-13, asked for by the user: they stand upright with the "Auto" box in a strip at the right of the pictures, as in SDR++, which stays when the panel is hidden. To keep the strip narrow its names read from the bottom up; they are pictures (`ui/assets/`, Noto Sans), as the software renderer cannot turn text. While automatic is on they are greyed and follow the scale. | BR. |
 | Colour maps | Blue to yellow (first), Heat, Grey, Green. The config's `color_map` picks one by name; `default` or an unknown name gives the first. | BT. |
 | Marker | A line at the station and the channel shaded, through both pictures, placed from the tuning rather than the frame. | Moves as soon as the station does. |
 | Stop and Start | The pictures stay after Stop and are cleared at Start. | |
@@ -1479,3 +1479,39 @@ sections that mention them describe the program as it was.
 | The scan | What the scanner window was left with; its window is opened. The step is the mode's usual one, as it is not saved. | |
 | Ctrl-C and `SIGTERM` (Unix) | Close the window as by hand; a second Ctrl-C ends the program at once. | `--listen` stopped cleanly, and a recording must be finished. |
 | `--probe-radio`, `--measure` | Kept. | Radio setup and step 8 use them. |
+
+## Noise reduction (2026-12-13)
+
+The "Standard" level of [NOISE_REDUCTION_RESEARCH.md](NOISE_REDUCTION_RESEARCH.md), asked for by
+the user: our own spectral reducer (`engine/src/dsp/noise_reduction.rs`), for NFM, AM and SSB.
+
+| Choice | Value | Why |
+|---|---|---|
+| Method | SPP-MMSE noise estimate, decision-directed signal-to-noise ratio, log-spectral amplitude gain, and WDSP's averaging of the gains against musical noise | The parts of WDSP's "NR2", written from the published formulas. The averaging is from `emnr.c` (GPL-2.0-or-later) and is credited in the file. |
+| Frames | The next power of two above 20 ms (21 ms at 48 kHz), four overlapping, at the channel's working rate | Needs no resampling and does not depend on the sound device's rate. |
+| Place in the chain | FM and AM: straight after detection, before the resampler, de-emphasis, cuts and tone. SSB: before its gain. (The research proposed `post.rs`.) | One place for every mode, and the gates behind it need no change but the delay below. |
+| A sudden fall in noise | When a frame holds under a quarter of the power the noise is thought to have, the estimate is scaled down with it at once | FM and AM roar when there is no carrier. Without this, quiet speech after a silence came out 4.6 to 8 dB down. |
+| Control | A tick box and a "Up to N dB" slider, 6 to 24, 12 to begin with; hidden in wide FM; off to begin with; each mode keeps its own (`[session] nr_fm_n`, `nr_am`, `nr_usb`, `nr_lsb`) | The limit on attenuation is the control over how natural it sounds. |
+| Switching | On or off builds a new chain (a short gap); the amount changes without one | As the other settings that allocate. |
+| SSB | The reducer runs before the automatic gain, and each sample's gain waits for it | Behind the gain, the noise floor rises and falls and cannot be estimated. The gain is still set from the signal as received. |
+| Squelch | The channel samples the gates judge are delayed to match the audio. The level shown, and the open or closed state the scanner reads, are not | Otherwise the end of every transmission is clipped; and a scanner reads the level 10 ms after moving. |
+| Recordings | Take the audio as heard, noise-reduced | They are taken after the chain. |
+
+Measured with speech from ALSA's speaker-test recordings and added white noise, at 48 kHz, with a
+temporary test that was not kept. Segmental SNR over the speech, before and after:
+
+| Input SNR | Full band, 12 dB | Full band, 24 dB | 300–2700 Hz, 12 dB | 300–2700 Hz, 24 dB |
+|---|---|---|---|---|
+| 0 dB | −3.5 → 3.1 | → 5.5 | −4.9 → −0.3 | → 1.8 |
+| 10 dB | 5.0 → 12.9 | → 14.6 | 2.7 → 6.8 | → 7.2 |
+| 20 dB | 14.9 → 21.1 | → 21.9 | 12.5 → 13.9 | → 13.7 |
+
+Speech with no noise added came out with its error 30 to 31 dB down. Sixty seconds of audio took
+99 ms on an i9-14900HX, under 0.2% of one core. These are the reducer alone, not a receive chain.
+In tests of the whole chain with made-up signals, the gaps between keyed tones went down about
+18 dB in narrow FM and more than 9 dB in SSB.
+
+**Not checked:** how it sounds on real stations; FM noise (only white noise was used for the
+figures); processor use on the Pi 4 and the 2010 laptop (`--measure`). The research suggested
+freezing the estimate while the squelch is closed; following sudden falls does that job, with the
+squelch on or off.

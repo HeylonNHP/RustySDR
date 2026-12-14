@@ -2,14 +2,15 @@
 //! resample, then treat the audio.
 
 use messages::{
-    AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode, SampleRate,
-    Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
+    AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
+    NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
 };
 use num_complex::Complex32;
 
 use super::am::AmDemod;
 use super::fm::{ClickSuppressor, Discriminator};
 use super::post::Post;
+use super::reduction::Reduction;
 use super::ssb::{self, SsbDemod};
 use super::stereo::{StereoDecoder, width_fits_stereo};
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
@@ -17,6 +18,7 @@ use crate::dsp::decimate::Decimator;
 use crate::dsp::design::{STOPBAND_DB, lowpass};
 use crate::dsp::fir::OverlapAdd;
 use crate::dsp::mixer::Mixer;
+use crate::dsp::noise_reduction::NoiseReducer;
 use crate::dsp::resample::Resampler;
 
 /// Audio bandwidth of broadcast FM, in hertz.
@@ -45,11 +47,21 @@ enum Detector {
 }
 
 impl Detector {
-    fn process(&mut self, channel: &[Complex32], out: &mut Vec<f32>) {
+    fn process(
+        &mut self,
+        channel: &[Complex32],
+        out: &mut Vec<f32>,
+        reducer: Option<&mut NoiseReducer>,
+    ) {
+        // SSB reduces the noise itself, ahead of its gain; the others' audio is reduced here.
+        let start = out.len();
         match self {
             Self::Fm(discriminator) => discriminator.process(channel, out),
             Self::Am(am) => am.process(channel, out),
-            Self::Ssb(ssb) => ssb.process(channel, out),
+            Self::Ssb(ssb) => return ssb.process(channel, out, reducer),
+        }
+        if let Some(reducer) = reducer {
+            reducer.process(&mut out[start..]);
         }
     }
 }
@@ -73,6 +85,8 @@ pub struct Demodulator {
     detector: Detector,
     /// Patches the sharp noise clicks of a weak wide-FM signal.
     clicks: Option<ClickSuppressor>,
+    /// Noise reduction, when it is on.
+    noise: Option<Box<Reduction>>,
     resampler: Resampler,
     /// Treats the audio; the left channel's, or the only one.
     post: Post,
@@ -210,6 +224,7 @@ impl Demodulator {
                 ))),
             },
             clicks: (mode == DemodMode::FmWide).then(ClickSuppressor::new),
+            noise: None,
             resampler,
             post: Post::new(mode, de_emphasis, output_rate_hz, intermediate_hz),
             right_post: None,
@@ -294,6 +309,20 @@ impl Demodulator {
         self.each_post(|post| post.set_tone(tone));
     }
 
+    /// Set the noise reduction; it does nothing in wide FM. Switching it on allocates, so do
+    /// that where the demodulator is built; changing the amount does not, and has no gap.
+    pub fn set_noise_reduction(&mut self, noise_reduction: NoiseReduction) {
+        if !noise_reduction.on || self.mode == DemodMode::FmWide {
+            self.noise = None;
+            return;
+        }
+        let most_db = f32::from(noise_reduction.db());
+        match &mut self.noise {
+            Some(noise) => noise.reducer.set_most_db(most_db),
+            None => self.noise = Some(Box::new(Reduction::new(self.intermediate_hz, most_db))),
+        }
+    }
+
     /// Set the squelch, or `None` for off. It takes effect on the next block, or with the
     /// zero tail once the delayed audio gets there.
     pub fn set_squelch(&mut self, squelch: Option<Squelch>) {
@@ -357,7 +386,22 @@ impl Demodulator {
     /// The channel's power at the last block, in dB below full scale: the number the squelch
     /// threshold is compared with.
     pub fn channel_level_db(&self) -> Option<f32> {
-        self.post.level_db()
+        match &self.noise {
+            Some(noise) => noise.level_db(),
+            None => self.post.level_db(),
+        }
+    }
+
+    /// Whether the channel has a signal the squelch would pass, as of the newest samples. With
+    /// noise reduction the audio, and so [`Demodulator::squelch_open`], runs a little behind.
+    pub fn signal_passes(&self) -> bool {
+        self.squelch_open()
+            || self.noise.as_ref().is_some_and(|noise| {
+                self.post
+                    .squelch_threshold_db()
+                    .zip(noise.level_db())
+                    .is_some_and(|(threshold, level)| level >= threshold)
+            })
     }
 
     /// Whether the squelch is passing audio now.
@@ -386,7 +430,11 @@ impl Demodulator {
         self.channel.process(channel_input, &mut self.filtered);
 
         self.baseband.clear();
-        self.detector.process(&self.filtered, &mut self.baseband);
+        self.detector.process(
+            &self.filtered,
+            &mut self.baseband,
+            self.noise.as_mut().map(|noise| &mut noise.reducer),
+        );
 
         if let Some(clicks) = &mut self.clicks {
             clicks.process(&mut self.baseband);
@@ -403,7 +451,12 @@ impl Demodulator {
             },
             None => self.resampler.process(&self.baseband, audio),
         }
-        self.post.process(&self.filtered, &mut audio[start..]);
+        // The squelch must judge the channel as it was when this audio was received.
+        let channel = match &mut self.noise {
+            Some(noise) => noise.delayed(&self.filtered),
+            None => &self.filtered,
+        };
+        self.post.process(channel, &mut audio[start..]);
     }
 
     /// The right channel's audio for the last block, as long as the left's, while decoding

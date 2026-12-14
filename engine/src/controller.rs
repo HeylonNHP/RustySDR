@@ -12,8 +12,9 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
     DeviceId, DeviceInfo, DeviceSettings, Event, FftSize, FrameRate, Frequency, Gain, Hardware,
-    RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot, StereoMode,
-    StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume, ZeroTail,
+    NoiseReduction, RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot,
+    StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
+    ZeroTail,
 };
 use ringbuf::HeapCons;
 
@@ -98,12 +99,27 @@ impl<T: Copy> PerMode<T> {
 pub type Tones = PerMode<Tone>;
 /// Each mode's audio cuts.
 pub type Cuts = PerMode<AudioCut>;
+/// Each mode's noise reduction; wide FM's is never used.
+pub type NoiseReductions = PerMode<NoiseReduction>;
 /// Each mode's zero-tail squelch.
 pub type ZeroTails = PerMode<ZeroTail>;
 
 impl Default for Tones {
     fn default() -> Self {
         let off = Tone::default();
+        Self {
+            wide_fm: off,
+            narrow_fm: off,
+            am: off,
+            usb: off,
+            lsb: off,
+        }
+    }
+}
+
+impl Default for NoiseReductions {
+    fn default() -> Self {
+        let off = NoiseReduction::default();
         Self {
             wide_fm: off,
             narrow_fm: off,
@@ -196,6 +212,8 @@ pub struct Defaults {
     pub tones: Tones,
     /// The audio cuts; `listen.cut` is replaced by the mode's at the start.
     pub cuts: Cuts,
+    /// The noise reduction; `listen.noise_reduction` is replaced by the mode's at the start.
+    pub noise_reductions: NoiseReductions,
     /// The zero-tail squelches; `listen.zero_tail` is replaced by the mode's at the start.
     pub zero_tails: ZeroTails,
     pub volume: Volume,
@@ -228,6 +246,7 @@ pub fn spawn<B: Backend>(
     let mut defaults = defaults;
     defaults.listen.tone = defaults.tones.of(defaults.listen.mode);
     defaults.listen.cut = defaults.cuts.of(defaults.listen.mode);
+    defaults.listen.noise_reduction = defaults.noise_reductions.of(defaults.listen.mode);
     defaults.listen.zero_tail = defaults.zero_tails.of(defaults.listen.mode);
     let listen = &mut defaults.listen;
     if listen.center.is_none() {
@@ -511,6 +530,7 @@ impl<B: Backend> Controller<B> {
             },
             Command::SetTone { vfo, tone } => self.set_tone(vfo, tone),
             Command::SetCut { vfo, cut } => self.set_cut(vfo, cut),
+            Command::SetNoiseReduction { vfo, reduction } => self.set_reduction(vfo, reduction),
             Command::SetStereo { vfo, stereo } => {
                 self.if_known(vfo, |this| this.set_stereo(stereo));
             },
@@ -832,6 +852,7 @@ impl<B: Backend> Controller<B> {
             self.widths.remember(mode, width);
             self.apply_tone(self.defaults.tones.of(mode));
             self.apply_cut(self.defaults.cuts.of(mode));
+            self.apply_noise_reduction(self.defaults.noise_reductions.of(mode));
             self.apply_zero_tail(self.defaults.zero_tails.of(mode));
         }
         self.send_state();
@@ -866,6 +887,29 @@ impl<B: Backend> Controller<B> {
             self.apply_tone(tone);
             self.send_state();
         }
+    }
+
+    fn set_reduction(&mut self, vfo: VfoId, noise_reduction: NoiseReduction) {
+        if self.known(vfo) {
+            let mode = self.defaults.listen.mode;
+            if self.apply_noise_reduction(noise_reduction) {
+                self.defaults.noise_reductions.set(mode, noise_reduction);
+            }
+            self.send_state();
+        }
+    }
+
+    /// Give the receiver its noise reduction. Returns whether it took it.
+    fn apply_noise_reduction(&mut self, noise_reduction: NoiseReduction) -> bool {
+        if let Some(running) = &mut self.running
+            && let Err(error) = running.session.set_noise_reduction(noise_reduction)
+        {
+            tracing::warn!(event = "noise_reduction_failed", %error);
+            self.report("The receiver could not change the noise reduction.".to_owned());
+            return false;
+        }
+        self.defaults.listen.noise_reduction = noise_reduction;
+        true
     }
 
     fn apply_cut(&mut self, cut: AudioCut) {
@@ -1306,6 +1350,7 @@ impl<B: Backend> Controller<B> {
                     de_emphasis: listen.de_emphasis,
                     tone: listen.tone,
                     cut: listen.cut,
+                    noise_reduction: listen.noise_reduction,
                     stereo: listen.stereo,
                     stereo_threshold: listen.stereo_threshold,
                     click_suppressor: listen.click_suppressor,

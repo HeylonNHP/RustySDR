@@ -74,7 +74,8 @@ pub(super) fn width_fits_stereo(width_hz: u32) -> bool {
 
 #[derive(Debug)]
 pub(super) struct StereoDecoder {
-    decimator: Decimator,
+    /// `None` when the MPX rate is already the working rate: nothing to remove or alias.
+    decimator: Option<Decimator>,
     scratch_in: Vec<Complex32>,
     scratch_out: Vec<Complex32>,
     /// The pilot band-pass, and the MPX waiting to be filtered: its memory, then new samples.
@@ -138,13 +139,18 @@ impl StereoDecoder {
             });
         }
         let fs = f64::from(rate_hz);
-        let stop = fs - MPX_PASS_HZ;
-        let taps = lowpass(
-            f64::midpoint(MPX_PASS_HZ, stop),
-            stop - MPX_PASS_HZ,
-            f64::from(mpx_hz),
-            STOPBAND_DB,
-        );
+        // A filter only has a job when the rate is divided. At factor 1 its transition band
+        // would not even fit below half the rate.
+        let decimator = (factor > 1).then(|| {
+            let stop = fs - MPX_PASS_HZ;
+            let taps = lowpass(
+                f64::midpoint(MPX_PASS_HZ, stop),
+                stop - MPX_PASS_HZ,
+                f64::from(mpx_hz),
+                STOPBAND_DB,
+            );
+            Decimator::new(taps, factor as usize)
+        });
         // The pilot band-pass is the low-pass moved up to the pilot.
         let prototype = lowpass(PILOT_HALF_BAND_HZ, PILOT_TRANSITION_HZ, fs, STOPBAND_DB);
         let middle = (prototype.len() - 1) / 2;
@@ -160,7 +166,7 @@ impl StereoDecoder {
         let one_pole = |seconds: f64, rate: f64| 1.0 - (-1.0 / (seconds * rate)).exp();
         let x = PI * 38_000.0 / f64::from(mpx_hz);
         Ok(Self {
-            decimator: Decimator::new(taps, factor as usize),
+            decimator,
             scratch_in: Vec::new(),
             scratch_out: Vec::new(),
             history: vec![0.0; pilot_taps.len() - 1],
@@ -242,12 +248,16 @@ impl StereoDecoder {
 
     /// Decode `mpx`, appending the left and right audio.
     pub(super) fn process(&mut self, mpx: &[f32], left: &mut Vec<f32>, right: &mut Vec<f32>) {
-        self.scratch_in.clear();
-        self.scratch_in
-            .extend(mpx.iter().map(|&x| Complex32::new(x, 0.0)));
         self.scratch_out.clear();
-        self.decimator
-            .process(&self.scratch_in, &mut self.scratch_out);
+        if let Some(decimator) = &mut self.decimator {
+            self.scratch_in.clear();
+            self.scratch_in
+                .extend(mpx.iter().map(|&x| Complex32::new(x, 0.0)));
+            decimator.process(&self.scratch_in, &mut self.scratch_out);
+        } else {
+            self.scratch_out
+                .extend(mpx.iter().map(|&x| Complex32::new(x, 0.0)));
+        }
         let taps = self.pilot_taps.len();
         let first = self.history.len();
         self.history

@@ -155,6 +155,17 @@ fn it_builds_for_the_rates_the_receiver_uses() {
 }
 
 #[test]
+fn it_builds_and_runs_where_the_rate_needs_no_decimation() {
+    // Rates just under twice the target have no divisor to use: the factor is 1.
+    for mpx_hz in [228_000, 230_000, 236_000] {
+        let mut decoder = StereoDecoder::new(mpx_hz, 48_000).expect("decoder");
+        let (mut left, mut right) = (Vec::new(), Vec::new());
+        decoder.process(&vec![0.0; 4_096], &mut left, &mut right);
+        assert_eq!(left.len(), right.len(), "{mpx_hz}");
+    }
+}
+
+#[test]
 fn only_wide_channels_carry_the_difference() {
     assert!(width_fits_stereo(200_000) && width_fits_stereo(140_000));
     assert!(!width_fits_stereo(120_000));

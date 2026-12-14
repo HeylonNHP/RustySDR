@@ -2,8 +2,8 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
-    DirectSampling, FftSize, FrameRate, FrequencyCorrection, Squelch, StereoMode, StereoThreshold,
-    Tone, VfoId, VfoSettings, Volume, ZeroTail,
+    DirectSampling, FftSize, FrameRate, FrequencyCorrection, NoiseReduction, Squelch, StereoMode,
+    StereoThreshold, Tone, VfoId, VfoSettings, Volume, ZeroTail,
 };
 
 use super::ViewModel;
@@ -492,6 +492,29 @@ impl ViewModel {
             .clamp(f32::from(Tone::MIN_DB), f32::from(Tone::MAX_DB)) as i8;
         let tone = Tone::new(on, db)?;
         self.for_vfo(|vfo| Command::SetTone { vfo, tone })
+    }
+
+    pub(crate) fn noise_reduction_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.noise_reduction.on)
+    }
+
+    pub(crate) fn noise_reduction_db(&self) -> f32 {
+        f32::from(
+            self.vfo()
+                .map_or(NoiseReduction::DEFAULT, |vfo| vfo.noise_reduction)
+                .db(),
+        )
+    }
+
+    /// The noise reduction's box or slider changed. Both come from the window, which may be
+    /// ahead of the last state received.
+    pub(crate) fn set_noise_reduction(&mut self, on: bool, db: f32) -> Option<Command> {
+        let db = db.round().clamp(
+            f32::from(NoiseReduction::MIN_DB),
+            f32::from(NoiseReduction::MAX_DB),
+        ) as u8;
+        let reduction = NoiseReduction::new(on, db)?;
+        self.for_vfo(|vfo| Command::SetNoiseReduction { vfo, reduction })
     }
 
     pub(crate) fn tail_on(&self) -> bool {

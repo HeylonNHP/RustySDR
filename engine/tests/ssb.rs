@@ -3,7 +3,7 @@
 use std::f64::consts::TAU;
 
 use engine::demod::{AUDIO_RATE_HZ, chain::Demodulator};
-use messages::{AgcSpeed, ChannelWidth, DeEmphasis, DemodMode, SampleRate};
+use messages::{AgcSpeed, ChannelWidth, DeEmphasis, DemodMode, NoiseReduction, SampleRate};
 use num_complex::Complex32;
 
 const RATE_HZ: u32 = 1_024_000;
@@ -136,4 +136,52 @@ fn the_gain_comes_down_at_once_and_goes_up_as_fast_as_chosen() {
     assert!(medium > 0.01 && medium < 0.2, "{medium}");
     assert!(slow < 0.02, "{slow}");
     assert!(after(AgcSpeed::Slow, 1.9) > 0.02);
+}
+
+/// White noise across the whole capture, the same every time.
+fn add_noise(samples: &mut [Complex32], amplitude: f32) {
+    let mut state = 0x2545_F491_4F6C_DD1D_u64;
+    let mut next = move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        ((state >> 40) as f32 / (1_u64 << 23) as f32) - 1.0
+    };
+    for sample in samples {
+        *sample += Complex32::new(next(), next()) * amplitude;
+    }
+}
+
+fn rms(audio: &[f32]) -> f64 {
+    (audio.iter().map(|&s| f64::from(s).powi(2)).sum::<f64>() / audio.len() as f64).sqrt()
+}
+
+#[test]
+fn noise_reduction_quietens_the_gaps_and_keeps_the_tone_with_the_gain_in_step() {
+    // A tone keyed 200 ms on and off, in noise: the gain rises in every gap.
+    let mut signal = samples(&[(1_000.0, 0.1)], 4.0);
+    let syllable = RATE_HZ as usize / 5;
+    for (n, sample) in signal.iter_mut().enumerate() {
+        if (n / syllable).is_multiple_of(2) {
+            *sample = Complex32::default();
+        }
+    }
+    add_noise(&mut signal, 0.05);
+    let heard = |reduce| {
+        let mut demod = demodulator(DemodMode::SsbUpper, AgcSpeed::Fast);
+        demod.set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"));
+        run(&mut demod, &signal)
+    };
+    let (plain, reduced) = (heard(false), heard(true));
+    // The reducer holds its audio back by one frame, about 1000 samples at 48 kHz.
+    let late = 1_000;
+    // The middle of the 18th syllable (on) and of the 19th (off).
+    let on = 17 * 9_600 + 3_000..18 * 9_600 - 3_000;
+    let off = 18 * 9_600 + 5_000..19 * 9_600 - 1_000;
+    let kept =
+        level(&reduced[on.start + late..on.end + late], 1_000.0) / level(&plain[on], 1_000.0);
+    assert!((0.8..1.2).contains(&kept), "the tone was scaled by {kept}");
+    let quieter =
+        20.0 * (rms(&plain[off.clone()]) / rms(&reduced[off.start + late..off.end + late])).log10();
+    assert!(quieter > 9.0, "the gap went down only {quieter:.1} dB");
 }

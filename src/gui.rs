@@ -8,15 +8,17 @@ use std::time::Duration;
 use anyhow::{Context, Result};
 #[cfg(feature = "audio_output")]
 use engine::controller::Sound;
-use engine::controller::{AudioSink, Backend, Cuts, Defaults, Tones, Widths, ZeroTails};
+use engine::controller::{
+    AudioSink, Backend, Cuts, Defaults, NoiseReductions, Tones, Widths, ZeroTails,
+};
 use engine::device::{self, DeviceError, OpenRadio, synthetic};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, RecordingRate,
-    RecordingSettings, SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth, Volume,
-    ZeroTail,
+    FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, NoiseReduction,
+    RecordingRate, RecordingSettings, SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth,
+    Volume, ZeroTail,
 };
 use settings::{Config, SessionConfig};
 
@@ -287,6 +289,25 @@ fn tones(session: &SessionConfig) -> Tones {
     tones
 }
 
+/// Each mode's noise reduction as it was left.
+fn noise_reductions(session: &SessionConfig) -> NoiseReductions {
+    let mut reductions = NoiseReductions::default();
+    for (mode, key, saved) in [
+        (DemodMode::FmNarrow, "nr_fm_n", session.nr_fm_n),
+        (DemodMode::Am, "nr_am", session.nr_am),
+        (DemodMode::SsbUpper, "nr_usb", session.nr_usb),
+        (DemodMode::SsbLower, "nr_lsb", session.nr_lsb),
+    ] {
+        let reduction = restored(key, saved, |saved| {
+            NoiseReduction::new(saved.on, u8::try_from(saved.db).ok()?)
+        });
+        if let Some(reduction) = reduction {
+            reductions.set(mode, reduction);
+        }
+    }
+    reductions
+}
+
 /// What the receiver starts with: as it was left, and otherwise from the config.
 /// The radio's front-end settings as the session left them.
 fn hardware_from(session: &SessionConfig) -> messages::Hardware {
@@ -336,6 +357,7 @@ fn defaults(
     // Replaced by the controller with the mode's.
     let zero_tail = zero_tails.of(mode);
     let tones = tones(session);
+    let noise_reductions = noise_reductions(session);
     let stereo =
         restored("stereo", session.stereo.as_deref(), stereo_from_config).unwrap_or_default();
     let stereo_threshold = restored("stereo_threshold_db", session.stereo_threshold_db, |db| {
@@ -434,6 +456,7 @@ fn defaults(
             am_detector,
             tone: Tone::default(),
             cut,
+            noise_reduction: NoiseReduction::default(),
             stereo,
             stereo_threshold,
             click_suppressor,
@@ -453,6 +476,7 @@ fn defaults(
         widths,
         tones,
         cuts,
+        noise_reductions,
         zero_tails,
         volume,
         muted: session.muted.unwrap_or(false),

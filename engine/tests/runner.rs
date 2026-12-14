@@ -30,6 +30,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         am_detector: AmDetector::Envelope,
         tone: Tone::default(),
         cut: AudioCut::default(),
+        noise_reduction: messages::NoiseReduction::default(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
         click_suppressor: true,

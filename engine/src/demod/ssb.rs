@@ -11,6 +11,7 @@ use messages::{AgcSpeed, DemodMode};
 use num_complex::Complex32;
 
 use crate::dsp::mixer::Mixer;
+use crate::dsp::noise_reduction::NoiseReducer;
 
 /// The passband starts this far from the dial frequency, in hertz.
 pub(super) const LOW_EDGE_HZ: f64 = 150.0;
@@ -75,8 +76,9 @@ impl Agc {
         }
     }
 
-    /// Takes a sample in and gives an earlier one out at the held level, once there is one.
-    fn process(&mut self, sample: Complex32) -> Option<Complex32> {
+    /// Takes a sample in and gives an earlier one out, with the gain that holds it at the level,
+    /// once there is one.
+    fn process(&mut self, sample: Complex32) -> Option<(Complex32, f32)> {
         let size = sample.norm();
         if size > self.level {
             self.level += self.attack * (size - self.level);
@@ -91,7 +93,7 @@ impl Agc {
             return None;
         }
         let gain = (TARGET / self.level.max(TARGET / MOST_GAIN)).min(MOST_GAIN);
-        self.ahead.pop_front().map(|old| old * gain)
+        self.ahead.pop_front().map(|old| (old, gain))
     }
 }
 
@@ -101,6 +103,8 @@ pub(super) struct SsbDemod {
     /// Moves the sideband back from around zero.
     back: Mixer,
     levelled: Vec<Complex32>,
+    /// The gain for each sample of `levelled`, and those waiting for the noise reducer's audio.
+    gains: VecDeque<f32>,
 }
 
 impl SsbDemod {
@@ -110,15 +114,42 @@ impl SsbDemod {
             // The mixer moves signals down by what it is given.
             back: Mixer::new(rate_hz, -middle_hz),
             levelled: Vec::new(),
+            gains: VecDeque::new(),
         }
     }
 
-    pub(super) fn process(&mut self, channel: &[Complex32], out: &mut Vec<f32>) {
+    /// Demodulate, and reduce the noise if there is a `reducer`: before the gain, so that the
+    /// noise it measures does not rise and fall with it.
+    pub(super) fn process(
+        &mut self,
+        channel: &[Complex32],
+        out: &mut Vec<f32>,
+        reducer: Option<&mut NoiseReducer>,
+    ) {
         self.levelled.clear();
-        let agc = &mut self.agc;
-        self.levelled
-            .extend(channel.iter().filter_map(|&sample| agc.process(sample)));
+        // The reducer gives its audio this much later, and each gain waits for its sample.
+        let late = reducer.as_ref().map_or(0, |reducer| reducer.latency());
+        while self.gains.len() < late {
+            self.gains.push_front(0.0);
+        }
+        self.gains.truncate(late);
+        for &sample in channel {
+            if let Some((old, gain)) = self.agc.process(sample) {
+                self.levelled.push(old);
+                self.gains.push_back(gain);
+            }
+        }
         self.back.process(&mut self.levelled);
-        out.extend(self.levelled.iter().map(|s| s.re.clamp(-1.0, 1.0)));
+        let start = out.len();
+        out.extend(self.levelled.iter().map(|s| s.re));
+        if let Some(reducer) = reducer {
+            reducer.process(&mut out[start..]);
+        }
+        for (sample, gain) in out[start..]
+            .iter_mut()
+            .zip(self.gains.drain(..self.levelled.len()))
+        {
+            *sample = (*sample * gain).clamp(-1.0, 1.0);
+        }
     }
 }

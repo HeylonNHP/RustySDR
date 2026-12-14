@@ -157,6 +157,7 @@ fn a_slow_spectrum_loses_only_its_own_samples_and_the_audio_loses_nothing() {
             am_detector: messages::AmDetector::Envelope,
             tone: Tone::default(),
             cut: AudioCut::default(),
+            noise_reduction: messages::NoiseReduction::default(),
             stereo: StereoMode::default(),
             stereo_threshold: StereoThreshold::default(),
             click_suppressor: true,

@@ -10,6 +10,7 @@ pub mod deemphasis;
 pub mod design;
 pub mod fir;
 pub mod mixer;
+pub mod noise_reduction;
 pub mod resample;
 pub mod sideband;
 pub mod speech_cut;

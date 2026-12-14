@@ -175,6 +175,15 @@ pub struct SessionConfig {
     pub tone_usb: Option<SavedTone>,
     #[serde(deserialize_with = "lenient")]
     pub tone_lsb: Option<SavedTone>,
+    /// Each mode's noise reduction. There is none in wide FM.
+    #[serde(deserialize_with = "lenient")]
+    pub nr_fm_n: Option<SavedNoiseReduction>,
+    #[serde(deserialize_with = "lenient")]
+    pub nr_am: Option<SavedNoiseReduction>,
+    #[serde(deserialize_with = "lenient")]
+    pub nr_usb: Option<SavedNoiseReduction>,
+    #[serde(deserialize_with = "lenient")]
+    pub nr_lsb: Option<SavedNoiseReduction>,
     /// Each mode's audio cuts.
     #[serde(deserialize_with = "lenient")]
     pub cut_fm_w: Option<SavedCut>,
@@ -230,6 +239,13 @@ pub struct SessionConfig {
 /// A tone control as it was left.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SavedTone {
+    pub on: bool,
+    pub db: i64,
+}
+
+/// A noise reduction as it was left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SavedNoiseReduction {
     pub on: bool,
     pub db: i64,
 }

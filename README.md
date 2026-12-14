@@ -10,7 +10,7 @@ pick a station, and listen, with a live spectrum and waterfall to see what is on
 ## What it does
 
 - **Listens** to wide FM, narrow FM, AM and SSB (USB/LSB), with a choice of channel width,
-  de-emphasis, a tone control, audio cuts, a squelch (with an optional "no squelch tail"), and a
+  de-emphasis, a tone control, audio cuts, noise reduction for the narrow modes, a squelch (with an optional "no squelch tail"), and a
   stereo decoder for broadcast FM.
 - **Shows** a spectrum and a scrolling waterfall. Click on either to tune, scroll to step, or type
   a frequency. Drag the strip between them to give either more room.
@@ -152,6 +152,7 @@ and the checks a change must pass (format, clippy, tests, release build, `cargo 
 | [`DSP_ARCH_DECISIONS.md`](./docs/DSP_ARCH_DECISIONS.md) | Settled decisions: threading, buffering, VFOs, minimum spec, MVP scope |
 | [`MVP_PLAN.md`](./docs/MVP_PLAN.md) | Draft build order for the first working version |
 | [`SUPPORT_RECORD.md`](./docs/SUPPORT_RECORD.md) | What has been measured on which machine |
+| [`FEATURE_GAPS.md`](./docs/FEATURE_GAPS.md) | What other SDR software has that this does not yet (a survey, not a plan) |
 
 ## License
 

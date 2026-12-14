@@ -6,8 +6,8 @@ use std::time::Duration;
 use crate::domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
     DeviceId, DirectSampling, FftSize, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware,
-    RecordingPhase, RecordingSettings, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
-    TunerBandwidth, VfoId, Volume, ZeroTail,
+    NoiseReduction, RecordingPhase, RecordingSettings, SampleRate, Squelch, StereoMode,
+    StereoThreshold, Tone, TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 use crate::scan::{ScanReport, ScanSetup};
 
@@ -45,6 +45,8 @@ pub struct VfoSettings {
     pub tone: Tone,
     /// The current mode's; each mode keeps its own.
     pub cut: AudioCut,
+    /// The current mode's; each mode keeps its own. It does nothing in wide FM.
+    pub noise_reduction: NoiseReduction,
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
@@ -184,6 +186,11 @@ pub enum Command {
     SetTone {
         vfo: VfoId,
         tone: Tone,
+    },
+    /// Set the current mode's noise reduction.
+    SetNoiseReduction {
+        vfo: VfoId,
+        reduction: NoiseReduction,
     },
     /// Choose how wide FM's stereo is decoded.
     SetStereo {

@@ -19,6 +19,7 @@ fn layout() -> Layout {
                 settle_ms: "10".to_owned(),
                 resume_s: "2".to_owned(),
                 hold_s: String::new(),
+                excluded_hz: Vec::new(),
             },
             channels_csv: String::new(),
         },

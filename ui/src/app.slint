@@ -1265,9 +1265,9 @@ export component MainWindow inherits Window {
 export component ScannerWindow inherits Window {
     title: "RustySDR scanner";
     preferred-width: 520px;
-    preferred-height: 720px;
+    preferred-height: 820px;
     min-width: 420px;
-    min-height: 560px;
+    min-height: 640px;
 
     in-out property <bool> range-mode: true;
     in-out property <string> from-text;
@@ -1279,6 +1279,11 @@ export component ScannerWindow inherits Window {
     in-out property <string> new-channel;
     in-out property <string> file-path;
     in property <[string]> channels;
+    in-out property <string> new-excluded;
+    // The excluded frequencies, in MHz.
+    in property <[string]> excluded;
+    // The excluded frequency clicked, to be changed; -1 for none.
+    in-out property <int> excluded-selected: -1;
     in property <string> size-text;
     in property <string> status-text;
     in property <string> message;
@@ -1294,6 +1299,9 @@ export component ScannerWindow inherits Window {
     callback toggle-channel(int);
     callback import-file(string);
     callback export-file(string);
+    callback add-excluded(string);
+    callback change-excluded(int, string);
+    callback remove-excluded(int);
 
     function edit() {
         root.edited(root.range-mode, root.from-text, root.to-text, root.threshold,
@@ -1396,6 +1404,61 @@ export component ScannerWindow inherits Window {
             }
         }
 
+        Text {
+            text: "Excluded frequencies";
+            font-weight: 700;
+        }
+        Row {
+            RowName { text: "MHz"; }
+            LineEdit {
+                enabled: !root.scanning;
+                text <=> root.new-excluded;
+                accepted(value) => { root.add-excluded(value); }
+            }
+            Button {
+                text: "Add";
+                enabled: !root.scanning;
+                clicked => { root.add-excluded(root.new-excluded); }
+            }
+            Button {
+                text: "Change";
+                enabled: !root.scanning && root.excluded-selected >= 0;
+                clicked => { root.change-excluded(root.excluded-selected, root.new-excluded); }
+            }
+        }
+        Rectangle {
+            min-height: 90px;
+            vertical-stretch: 1;
+            background: #0c0f1c;
+            ScrollView {
+                VerticalLayout {
+                    spacing: 2px;
+                    for mhz[index] in root.excluded: Row {
+                        Button {
+                            text: mhz + " MHz";
+                            horizontal-stretch: 1;
+                            primary: index == root.excluded-selected;
+                            enabled: !root.scanning;
+                            clicked => {
+                                root.excluded-selected = index;
+                                root.new-excluded = mhz;
+                            }
+                        }
+                        Button {
+                            text: "✕";
+                            enabled: !root.scanning;
+                            clicked => { root.remove-excluded(index); }
+                        }
+                    }
+                }
+            }
+        }
+        Text {
+            text: "The scan never stops on these, in either mode. Click one to change it in the box, then press Change.";
+            wrap: word-wrap;
+            font-size: 11px;
+        }
+
         Row {
             RowName { text: "Level"; }
             Slider {
@@ -1467,7 +1530,5 @@ export component ScannerWindow inherits Window {
             color: #ff9a8a;
             wrap: word-wrap;
         }
-        // Takes the spare height, so the controls above keep their size.
-        if root.range-mode: Rectangle { vertical-stretch: 1; }
     }
 }

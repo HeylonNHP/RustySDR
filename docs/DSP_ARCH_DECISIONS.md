@@ -1397,6 +1397,26 @@ saving. Choices made without asking:
   scanner sees at most one frame per frame period. The spectrum looks at only about a quarter of
   the samples (EI).
 
+### Excluded frequencies (2026-12-11)
+
+Asked for by the user, and kept simple on purpose: a list of frequencies the scan never stops on,
+which the user can add to, change and remove from, saved like the other scanner settings. This
+replaces the "lockout" left out in answer DZ.
+
+- **Where it is checked.** `ScanSetup` carries the list. The scanner skips a target when it picks a
+  candidate (`candidate()` in `engine/src/scanner/mod.rs`, beside the 3 s rejection), so an
+  excluded frequency is never tuned to or held. Hops and the targets' numbering are untouched.
+- **What matches.** A target matches an excluded frequency if it is the same or nearer than half
+  the width searched around it (half a step in range mode, half the channel width in channel
+  mode). Strictly nearer, so one exactly halfway between two steps takes neither.
+- **The window.** A section of its own under the range or channel list, shown in both modes. Type
+  MHz and press Add or Enter. Click an entry to put it in the box, then press Change. ✕ removes.
+  The list is kept in order without repeats.
+- **Saving.** `excluded_hz` in `[scanner]`, a list of whole hertz. A zero in it is dropped.
+- **Not done.** No import or export, notes or ranges. The "steps in a pass" count still includes
+  excluded steps. A strong excluded signal wide enough to reach the next step's search can still
+  make that step a candidate. It is then held only if the squelch opens there.
+
 ### Radio front-end settings (2026-12-07)
 
 The radio's frequency correction (ppm), direct sampling (off, I or Q branch), offset tuning and

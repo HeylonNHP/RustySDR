@@ -200,7 +200,13 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
                 "scanner",
                 "hold_s",
                 scanner.hold_s.as_str().into(),
-            )
+            )?;
+            let excluded: Array = scanner
+                .excluded_hz
+                .iter()
+                .map(|&hz| i64::try_from(hz).unwrap_or(i64::MAX))
+                .collect();
+            set(document, "scanner", "excluded_hz", excluded.into())
         },
         Setting::Session(session) => save_session(document, session),
     }

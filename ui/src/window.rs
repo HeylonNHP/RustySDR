@@ -292,6 +292,8 @@ struct Link {
     scanner: Rc<RefCell<Option<ScannerWindow>>>,
     /// What the scanner window's list showed last.
     scanner_channels: Rc<RefCell<Vec<String>>>,
+    /// What the scanner window's excluded list showed last.
+    scanner_excluded: Rc<RefCell<Vec<String>>>,
 }
 
 /// The labels for a grid's lines, as the window takes them.
@@ -343,6 +345,7 @@ impl Link {
             save: Rc::default(),
             scanner: Rc::default(),
             scanner_channels: Rc::default(),
+            scanner_excluded: Rc::default(),
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
         window.set_color_maps(ModelRc::new(VecModel::from(maps)));
@@ -1200,6 +1203,40 @@ impl Link {
                 link.refresh_scanner();
             }
         });
+        window.on_add_excluded({
+            let (link, weak) = (self.clone(), window.as_weak());
+            move |text| {
+                link.model.borrow_mut().add_excluded(&text);
+                link.excluded_edited(&weak);
+            }
+        });
+        window.on_change_excluded({
+            let (link, weak) = (self.clone(), window.as_weak());
+            move |index, text| {
+                link.model.borrow_mut().change_excluded(index, &text);
+                link.excluded_edited(&weak);
+            }
+        });
+        window.on_remove_excluded({
+            let link = self.clone();
+            move |index| {
+                link.model.borrow_mut().remove_excluded(index);
+                link.save_scanner();
+                link.refresh_scanner();
+            }
+        });
+    }
+
+    /// After adding or changing an excluded frequency: keep it, and empty the box if it was
+    /// taken. A mistyped value stays in the box to be put right.
+    fn excluded_edited(&self, window: &slint::Weak<ScannerWindow>) {
+        let taken = self.model.borrow().scanner().message.is_empty();
+        if taken && let Some(window) = window.upgrade() {
+            window.set_new_excluded(SharedString::new());
+            window.set_excluded_selected(-1);
+        }
+        self.save_scanner();
+        self.refresh_scanner();
     }
 
     /// Keep what the scanner window holds, and its list.
@@ -1230,6 +1267,14 @@ impl Link {
             let list: Vec<SharedString> = names.iter().map(Into::into).collect();
             window.set_channels(ModelRc::new(VecModel::from(list)));
             *self.scanner_channels.borrow_mut() = names;
+        }
+        let excluded = model.excluded_names();
+        if *self.scanner_excluded.borrow() != excluded {
+            let list: Vec<SharedString> = excluded.iter().map(Into::into).collect();
+            window.set_excluded(ModelRc::new(VecModel::from(list)));
+            // The entry clicked may have moved or gone.
+            window.set_excluded_selected(-1);
+            *self.scanner_excluded.borrow_mut() = excluded;
         }
     }
 

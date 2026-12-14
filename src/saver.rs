@@ -185,6 +185,7 @@ fn setting(saved: Saved) -> Setting {
             settle_ms: saved.settle_ms,
             resume_s: saved.resume_s,
             hold_s: saved.hold_s,
+            excluded_hz: saved.excluded_hz,
         })),
         Saved::ScannerChannels(csv) => Setting::ScannerChannels(csv),
         Saved::Tuned { device, vfo } => Setting::Session(Box::new(session(device, vfo))),

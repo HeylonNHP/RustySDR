@@ -146,6 +146,8 @@ pub struct Scanner {
     /// Where the next look starts, so a pass goes on past the last hit.
     resume_from: usize,
     rejected: Vec<(usize, Instant)>,
+    /// The user's excluded frequencies, in hertz.
+    excluded: Vec<u64>,
 }
 
 impl Scanner {
@@ -180,6 +182,17 @@ impl Scanner {
             },
             resume_from: 0,
             rejected: Vec::new(),
+            excluded: setup.excluded.iter().map(|f| f.hz()).collect(),
+        })
+    }
+
+    /// Whether the target at `hz` is one the user excluded: the same frequency, or nearer to one
+    /// than the half-width searched around it. Strictly nearer, so an excluded frequency exactly
+    /// between two steps does not take both.
+    fn excluded(&self, hz: u64) -> bool {
+        self.excluded.iter().any(|&excluded| {
+            let distance = hz.abs_diff(excluded);
+            distance == 0 || distance < self.half_hz
         })
     }
 
@@ -267,7 +280,7 @@ impl Scanner {
     }
 
     /// The first target in view, from where the last look ended, whose peak is over the
-    /// threshold and which has not just been turned down.
+    /// threshold, which has not just been turned down and which the user has not excluded.
     fn candidate(&self, frame: &SpectrumFrame, run: &Range<usize>) -> Option<usize> {
         let count = run.len();
         let from = if run.contains(&self.resume_from) {
@@ -279,6 +292,7 @@ impl Scanner {
             .map(|k| run.start + (from + k) % count)
             .find(|&index| {
                 !self.rejected.iter().any(|&(i, _)| i == index)
+                    && !self.excluded(self.targets.at(index))
                     && peak_db(frame, self.targets.at(index), self.half_hz) >= self.threshold_db
             })
     }

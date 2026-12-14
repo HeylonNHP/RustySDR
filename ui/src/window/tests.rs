@@ -369,6 +369,7 @@ fn the_window_is_restored_and_changes_are_reported_for_saving(window: &MainWindo
                 settle_ms: "10".to_owned(),
                 resume_s: "2".to_owned(),
                 hold_s: String::new(),
+                excluded_hz: Vec::new(),
             },
             channels_csv: String::new(),
         },

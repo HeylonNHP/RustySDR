@@ -10,6 +10,7 @@ fn setup(mode: ScanMode, step_hz: u32) -> ScanSetup {
         step_hz,
         threshold: ScanThreshold::DEFAULT,
         timing: ScanTiming::DEFAULT,
+        excluded: Vec::new(),
     }
 }
 

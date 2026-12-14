@@ -1467,6 +1467,7 @@ fn scan_setup(from: u64, to: u64) -> messages::ScanSetup {
         // Everything counts as a peak, so the scan goes straight to checking.
         threshold: messages::ScanThreshold::from_db(-140.0).expect("threshold"),
         timing: messages::ScanTiming::new(0, 0, None).expect("timing"),
+        excluded: Vec::new(),
     }
 }
 

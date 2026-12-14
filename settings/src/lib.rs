@@ -511,6 +511,8 @@ pub struct ScannerConfig {
     pub resume_s: String,
     #[serde(deserialize_with = "text_or_number")]
     pub hold_s: String,
+    /// Frequencies the scan never stops on, in hertz.
+    pub excluded_hz: Vec<u64>,
 }
 
 /// A box's value written by hand as a number, `settle_ms = 20`, is read as the text `"20"`. The
@@ -540,6 +542,7 @@ impl Default for ScannerConfig {
             settle_ms: "10".into(),
             resume_s: "2".into(),
             hold_s: String::new(),
+            excluded_hz: Vec::new(),
         }
     }
 }

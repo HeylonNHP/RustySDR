@@ -33,6 +33,7 @@ fn setup(mode: ScanMode, timing: ScanTiming) -> ScanSetup {
         step_hz: 25_000,
         threshold: ScanThreshold::from_db(-60.0).unwrap(),
         timing,
+        excluded: Vec::new(),
     }
 }
 
@@ -277,6 +278,46 @@ fn only_the_listed_channels_are_looked_at() {
         rig.tick(MS, Some(&listed), None, false),
         [Action::Station(mhz(100.1))]
     );
+}
+
+#[test]
+fn an_excluded_frequency_is_never_stopped_on() {
+    let mut setup = setup(range(99.8, 100.2), ScanTiming::DEFAULT);
+    // Off the 25 kHz grid, but within half a step of 99.9 MHz.
+    setup.excluded = vec![mhz(99.905)];
+    let mut rig = Rig::new(&setup, mhz(100.0));
+    let (excluded, other) = (mhz(99.9), mhz(100.1));
+    let f = frame(mhz(100.0), &[excluded, other]);
+    assert_eq!(
+        rig.tick(MS, Some(&f), None, false),
+        [Action::Station(other)]
+    );
+    // Passed over on every look, not only the first.
+    rig.tick(100 * MS, None, Some(-80.0), false);
+    let only_excluded = frame(mhz(100.0), &[excluded]);
+    assert_eq!(rig.tick(MS, Some(&only_excluded), None, false), NOTHING);
+}
+
+#[test]
+fn an_excluded_channel_is_never_stopped_on() {
+    let channels = ScanMode::Channels(vec![mhz(100.1), mhz(100.3)]);
+    let mut setup = setup(channels, ScanTiming::DEFAULT);
+    setup.excluded = vec![mhz(100.1)];
+    let mut rig = Rig::new(&setup, mhz(100.2));
+    let f = frame(mhz(100.2), &[mhz(100.1), mhz(100.3)]);
+    assert_eq!(
+        rig.tick(MS, Some(&f), None, false),
+        [Action::Station(mhz(100.3))]
+    );
+}
+
+#[test]
+fn an_exclusion_halfway_between_steps_takes_neither() {
+    let mut setup = setup(range(99.8, 100.2), ScanTiming::DEFAULT);
+    setup.excluded = vec![mhz(100.0125)];
+    let rig = Rig::new(&setup, mhz(100.0));
+    assert!(!rig.scanner.excluded(100_000_000));
+    assert!(!rig.scanner.excluded(100_025_000));
 }
 
 #[test]

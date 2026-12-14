@@ -95,6 +95,9 @@ pub struct ScanSetup {
     pub step_hz: u32,
     pub threshold: ScanThreshold,
     pub timing: ScanTiming,
+    /// Frequencies never stopped on. A frequency the scan looks at is left out when it is one of
+    /// these, or nearer to one than half the distance it searches either side.
+    pub excluded: Vec<Frequency>,
 }
 
 impl ScanSetup {

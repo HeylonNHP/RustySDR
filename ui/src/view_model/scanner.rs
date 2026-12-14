@@ -26,6 +26,8 @@ pub(crate) struct ScannerPanel {
     /// Empty or 0 for no limit.
     pub hold_s: String,
     pub channels: Vec<Channel>,
+    /// Frequencies the scan never stops on, in rising order, in either mode.
+    pub excluded: Vec<Frequency>,
     /// What went wrong with the last thing asked of the window, in plain words.
     pub message: String,
 }
@@ -42,6 +44,7 @@ impl Default for ScannerPanel {
             resume_s: (f64::from(timing.resume_ms()) / 1e3).to_string(),
             hold_s: String::new(),
             channels: Vec::new(),
+            excluded: Vec::new(),
             message: String::new(),
         }
     }
@@ -78,6 +81,7 @@ impl ViewModel {
             resume_s: resume_s.to_owned(),
             hold_s: hold_s.to_owned(),
             channels: std::mem::take(&mut self.scanner.channels),
+            excluded: std::mem::take(&mut self.scanner.excluded),
             message: String::new(),
         };
     }
@@ -132,6 +136,7 @@ impl ViewModel {
             step_hz: u32::try_from(STEPS_HZ[self.step_index()]).unwrap_or(u32::MAX),
             threshold,
             timing,
+            excluded: panel.excluded.clone(),
         };
         if setup.steps().is_none() {
             return Err(if panel.range {
@@ -268,6 +273,63 @@ impl ViewModel {
         channels_csv(&self.scanner.channels)
     }
 
+    /// The excluded frequencies as shown, in MHz.
+    pub(crate) fn excluded_names(&self) -> Vec<String> {
+        self.scanner
+            .excluded
+            .iter()
+            .map(|&f| format_mhz(f))
+            .collect()
+    }
+
+    /// A frequency was typed into the excluded list's box.
+    pub(crate) fn add_excluded(&mut self, text: &str) {
+        if let Some(frequency) = self.excluded_typed(text) {
+            self.put_excluded(frequency);
+        }
+    }
+
+    /// The excluded frequency at `index` was changed to what is typed.
+    pub(crate) fn change_excluded(&mut self, index: i32, text: &str) {
+        let Some(index) = usize::try_from(index)
+            .ok()
+            .filter(|&i| i < self.scanner.excluded.len())
+        else {
+            "Click an excluded frequency to change it first.".clone_into(&mut self.scanner.message);
+            return;
+        };
+        if let Some(frequency) = self.excluded_typed(text) {
+            self.scanner.excluded.remove(index);
+            self.put_excluded(frequency);
+        }
+    }
+
+    pub(crate) fn remove_excluded(&mut self, index: i32) {
+        if let Ok(index) = usize::try_from(index)
+            && index < self.scanner.excluded.len()
+        {
+            self.scanner.excluded.remove(index);
+        }
+    }
+
+    fn excluded_typed(&mut self, text: &str) -> Option<Frequency> {
+        let frequency = parse_mhz(text);
+        self.scanner.message = if frequency.is_some() {
+            String::new()
+        } else {
+            format!("\u{201c}{text}\u{201d} is not a frequency in MHz.")
+        };
+        frequency
+    }
+
+    /// Add to the excluded list, keeping it in order and without repeats.
+    fn put_excluded(&mut self, frequency: Frequency) {
+        let list = &mut self.scanner.excluded;
+        if let Err(at) = list.binary_search(&frequency) {
+            list.insert(at, frequency);
+        }
+    }
+
     /// What is kept of the window for next time, apart from the channel list.
     pub(crate) fn scanner_saved(&self) -> crate::saved::ScannerSaved {
         let panel = &self.scanner;
@@ -279,6 +341,7 @@ impl ViewModel {
             settle_ms: panel.settle_ms.clone(),
             resume_s: panel.resume_s.clone(),
             hold_s: panel.hold_s.clone(),
+            excluded_hz: panel.excluded.iter().map(|f| f.hz()).collect(),
         }
     }
 
@@ -294,6 +357,15 @@ impl ViewModel {
         self.scanner.settle_ms.clone_from(&saved.settle_ms);
         self.scanner.resume_s.clone_from(&saved.resume_s);
         self.scanner.hold_s.clone_from(&saved.hold_s);
+        // A zero, which no frequency can be, is dropped.
+        let mut excluded: Vec<Frequency> = saved
+            .excluded_hz
+            .iter()
+            .filter_map(|&hz| Frequency::from_hz(hz))
+            .collect();
+        excluded.sort_unstable();
+        excluded.dedup();
+        self.scanner.excluded = excluded;
         match parse_channels(&start.channels_csv) {
             Ok(channels) => self.scanner.channels = channels,
             Err(reason) => {

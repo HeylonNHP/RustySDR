@@ -307,6 +307,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
             settle_ms: "15".into(),
             resume_s: "3.5".into(),
             hold_s: "30".into(),
+            excluded_hz: vec![121_500_000, 243_000_000],
         })),
         Setting::ScannerChannels("Freq (Hz),Enable,Notes\n121500000,1,Guard\n".into()),
         Setting::Session(Box::new(session.clone())),
@@ -344,6 +345,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         assert!((loaded.scanner.threshold_db + 72.0).abs() < 1e-9);
         assert_eq!(loaded.scanner.resume_s, "3.5");
         assert_eq!(loaded.scanner.hold_s, "30");
+        assert_eq!(loaded.scanner.excluded_hz, [121_500_000, 243_000_000]);
         assert_eq!(
             std::fs::read_to_string(dir.join(settings::store::CHANNELS_FILE)).expect("list"),
             "Freq (Hz),Enable,Notes\n121500000,1,Guard\n"

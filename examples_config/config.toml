@@ -160,6 +160,7 @@ threshold_db = -60.0  # the spectrum level a peak must reach to be looked at
 settle_ms = "10"      # wait after moving before reading the signal
 resume_s = "2"        # how long after a signal ends before scanning on
 hold_s = ""           # the longest to stay on one signal; empty for no limit
+excluded_hz = []      # frequencies the scan never stops on, in hertz, e.g. [162400000]
 
 # ---------------------------------------------------------------
 # Live recording state (NOT config):

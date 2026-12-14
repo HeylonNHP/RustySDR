@@ -29,6 +29,8 @@ pub struct ScannerSaved {
     pub settle_ms: String,
     pub resume_s: String,
     pub hold_s: String,
+    /// Frequencies the scan never stops on, in hertz.
+    pub excluded_hz: Vec<u64>,
 }
 
 /// What the scanner window starts with.

@@ -103,6 +103,44 @@ fn the_channel_list_is_sorted_and_only_ticked_channels_are_scanned() {
 }
 
 #[test]
+fn excluded_frequencies_are_added_changed_and_removed_and_go_into_the_scan() {
+    let mut model = running_model();
+    for text in ["162.4", "100.5", "162.4", "nonsense"] {
+        model.add_excluded(text);
+    }
+    assert!(model.scanner().message.contains("nonsense"));
+    assert_eq!(model.excluded_names(), ["100.500", "162.400"]);
+    // A change keeps the list in order, and a bad value leaves it as it was.
+    model.change_excluded(0, "170");
+    assert_eq!(model.excluded_names(), ["162.400", "170.000"]);
+    model.change_excluded(0, "x");
+    assert_eq!(model.excluded_names(), ["162.400", "170.000"]);
+    assert!(model.scanner().message.contains("\u{201c}x\u{201d}"));
+    model.change_excluded(5, "120");
+    assert!(model.scanner().message.contains("Click"));
+    // Changed onto one already there: one entry, not two.
+    model.change_excluded(0, "170");
+    assert_eq!(model.excluded_names(), ["170.000"]);
+    model.add_excluded("118.1");
+    model.remove_excluded(1);
+    assert_eq!(model.excluded_names(), ["118.100"]);
+    model.scanner_edited(true, "100", "200", -60.0, "10", "2", "");
+    assert_eq!(model.scan_setup().expect("a scan").excluded, [mhz("118.1")]);
+}
+
+#[test]
+fn a_saved_exclusion_of_zero_is_dropped() {
+    let mut start = crate::saved::ScannerStart {
+        settings: ViewModel::default().scanner_saved(),
+        channels_csv: String::new(),
+    };
+    start.settings.excluded_hz = vec![200_000_000, 0, 100_000_000, 100_000_000];
+    let mut model = ViewModel::default();
+    model.restore_scanner(&start);
+    assert_eq!(model.excluded_names(), ["100.000", "200.000"]);
+}
+
+#[test]
 fn csv_goes_round_and_accepts_what_other_programs_write() {
     let list = vec![
         Channel {
@@ -146,7 +184,13 @@ fn a_bad_csv_leaves_the_list_as_it_was() {
 fn what_was_kept_comes_back_and_a_bad_list_is_said() {
     let mut model = running_model();
     model.add_channel("118.1");
+    model.add_excluded("162.4");
     model.scanner_edited(false, "100", "101", -80.0, "20", "3", "45");
+    assert_eq!(
+        model.scanner().excluded,
+        [mhz("162.4")],
+        "kept through an edit"
+    );
     let kept = crate::saved::ScannerStart {
         settings: model.scanner_saved(),
         channels_csv: model.export_channels(),

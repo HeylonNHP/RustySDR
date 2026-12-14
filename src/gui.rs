@@ -552,6 +552,7 @@ pub(crate) fn run(
                 settle_ms: config.scanner.settle_ms.clone(),
                 resume_s: config.scanner.resume_s.clone(),
                 hold_s: config.scanner.hold_s.clone(),
+                excluded_hz: config.scanner.excluded_hz.clone(),
             },
             // Not there yet is the same as an empty list.
             channels_csv: std::fs::read_to_string(dir.join(settings::store::CHANNELS_FILE))

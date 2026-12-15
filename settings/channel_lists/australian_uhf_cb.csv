@@ -1,0 +1,81 @@
+Freq (Hz),Enable,Notes
+476425000,1,CH 1 - Repeater output (pairs with 31)
+476450000,1,CH 2 - Repeater output (pairs with 32)
+476475000,1,CH 3 - Repeater output (pairs with 33)
+476500000,1,CH 4 - Repeater output (pairs with 34)
+476525000,1,CH 5 - Repeater output (pairs with 35); emergency only
+476550000,1,CH 6 - Repeater output (pairs with 36)
+476575000,1,CH 7 - Repeater output (pairs with 37)
+476600000,1,CH 8 - Repeater output (pairs with 38)
+476625000,1,CH 9 - Simplex
+476650000,1,CH 10 - Simplex
+476675000,1,CH 11 - Simplex; calling (convention)
+476700000,1,CH 12 - Simplex
+476725000,1,CH 13 - Simplex
+476750000,1,CH 14 - Simplex
+476775000,1,CH 15 - Simplex
+476800000,1,CH 16 - Simplex
+476825000,1,CH 17 - Simplex
+476850000,1,CH 18 - Simplex
+476875000,1,CH 19 - Simplex
+476900000,1,CH 20 - Simplex
+476925000,1,CH 21 - Simplex
+476950000,1,CH 22 - Telemetry and telecommand only
+476975000,1,CH 23 - Telemetry and telecommand only
+477000000,1,CH 24 - Simplex
+477025000,1,CH 25 - Simplex
+477050000,1,CH 26 - Simplex
+477075000,1,CH 27 - Simplex
+477100000,1,CH 28 - Simplex
+477125000,1,CH 29 - Simplex
+477150000,1,CH 30 - Simplex
+477175000,1,CH 31 - Repeater input (pairs with 1)
+477200000,1,CH 32 - Repeater input (pairs with 2)
+477225000,1,CH 33 - Repeater input (pairs with 3)
+477250000,1,CH 34 - Repeater input (pairs with 4)
+477275000,1,CH 35 - Repeater input (pairs with 5); emergency only
+477300000,1,CH 36 - Repeater input (pairs with 6)
+477325000,1,CH 37 - Repeater input (pairs with 7)
+477350000,1,CH 38 - Repeater input (pairs with 8)
+477375000,1,CH 39 - Simplex
+477400000,1,CH 40 - Simplex
+476437500,1,CH 41 - Repeater output (pairs with 71)
+476462500,1,CH 42 - Repeater output (pairs with 72)
+476487500,1,CH 43 - Repeater output (pairs with 73)
+476512500,1,CH 44 - Repeater output (pairs with 74)
+476537500,1,CH 45 - Repeater output (pairs with 75)
+476562500,1,CH 46 - Repeater output (pairs with 76)
+476587500,1,CH 47 - Repeater output (pairs with 77)
+476612500,1,CH 48 - Repeater output (pairs with 78)
+476637500,1,CH 49 - Simplex
+476662500,1,CH 50 - Simplex
+476687500,1,CH 51 - Simplex
+476712500,1,CH 52 - Simplex
+476737500,1,CH 53 - Simplex
+476762500,1,CH 54 - Simplex
+476787500,1,CH 55 - Simplex
+476812500,1,CH 56 - Simplex
+476837500,1,CH 57 - Simplex
+476862500,1,CH 58 - Simplex
+476887500,1,CH 59 - Simplex
+476912500,1,CH 60 - Simplex
+476937500,1,CH 61 - Reserved in the licence
+476962500,1,CH 62 - Reserved in the licence
+476987500,1,CH 63 - Reserved in the licence
+477012500,1,CH 64 - Simplex
+477037500,1,CH 65 - Simplex
+477062500,1,CH 66 - Simplex
+477087500,1,CH 67 - Simplex
+477112500,1,CH 68 - Simplex
+477137500,1,CH 69 - Simplex
+477162500,1,CH 70 - Simplex
+477187500,1,CH 71 - Repeater input (pairs with 41)
+477212500,1,CH 72 - Repeater input (pairs with 42)
+477237500,1,CH 73 - Repeater input (pairs with 43)
+477262500,1,CH 74 - Repeater input (pairs with 44)
+477287500,1,CH 75 - Repeater input (pairs with 45)
+477312500,1,CH 76 - Repeater input (pairs with 46)
+477337500,1,CH 77 - Repeater input (pairs with 47)
+477362500,1,CH 78 - Repeater input (pairs with 48)
+477387500,1,CH 79 - Simplex
+477412500,1,CH 80 - Simplex

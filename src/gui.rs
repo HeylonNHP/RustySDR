@@ -505,6 +505,53 @@ fn verbose(log: Toggle) -> ui::Verbose {
     }
 }
 
+/// The scanner's saved channel lists: the built-in ones and those in the config directory.
+fn channel_lists(dir: &Path) -> ui::ChannelLists {
+    let say = |error: settings::ConfigError| error.to_string();
+    ui::ChannelLists {
+        list: Box::new({
+            let dir = dir.to_path_buf();
+            move || {
+                settings::channel_lists::list(&dir)
+                    .map(|entries| {
+                        entries
+                            .into_iter()
+                            .map(|e| ui::ChannelListInfo {
+                                name: e.name,
+                                built_in: e.built_in,
+                            })
+                            .collect()
+                    })
+                    .map_err(say)
+            }
+        }),
+        load: Box::new({
+            let dir = dir.to_path_buf();
+            move |name| settings::channel_lists::load(&dir, name).map_err(say)
+        }),
+        save: Box::new({
+            let dir = dir.to_path_buf();
+            move |name, csv| {
+                let saved = settings::channel_lists::save(&dir, name, csv);
+                if saved.is_ok() {
+                    tracing::info!(event = "channel_list_saved", name);
+                }
+                saved.map_err(say)
+            }
+        }),
+        delete: Box::new({
+            let dir = dir.to_path_buf();
+            move |name| {
+                let deleted = settings::channel_lists::delete(&dir, name);
+                if deleted.is_ok() {
+                    tracing::info!(event = "channel_list_deleted", name);
+                }
+                deleted.map_err(say)
+            }
+        }),
+    }
+}
+
 /// Set when Ctrl-C or the system asks the program to end, so that it can end as for a closed
 /// window, with any recording finished. A second Ctrl-C ends it at once. Unix only.
 fn quit_requested() -> Arc<AtomicBool> {
@@ -619,6 +666,7 @@ pub(crate) fn run(
                 cpu: Box::new(crate::measure::cpu_time),
             }),
             quit: quit_requested(),
+            channel_lists: Some(channel_lists(dir)),
         },
     );
     saver.finish();

@@ -30,7 +30,9 @@ mod generated {
 }
 
 pub use measure::{CpuClock, Drawing, Measure, Report};
-pub use saved::{Layout, Saved, ScannerSaved, ScannerStart, Verbose};
+pub use saved::{
+    ChannelListInfo, ChannelLists, Layout, Saved, ScannerSaved, ScannerStart, Verbose,
+};
 pub use spectrum::DisplayOptions;
 pub use startup::Startup;
 pub use window::{UiError, run};

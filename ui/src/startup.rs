@@ -4,6 +4,7 @@ use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
 use crate::measure::Measure;
+use crate::saved::ChannelLists;
 
 /// What was asked for on the command line, and how the program is asked to end from outside.
 #[derive(Debug, Default)]
@@ -18,4 +19,6 @@ pub struct Startup {
     pub measure: Option<Measure>,
     /// Once set, the window closes as if by hand.
     pub quit: Arc<AtomicBool>,
+    /// The saved channel lists. Without them the scanner window offers none.
+    pub channel_lists: Option<ChannelLists>,
 }

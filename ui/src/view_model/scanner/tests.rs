@@ -266,3 +266,33 @@ fn a_receiver_that_would_not_start_forgets_what_was_to_follow() {
     model.apply(Event::State(state(true, Some("a"))));
     assert_eq!(model.take_after_start(), Vec::new());
 }
+
+#[test]
+fn the_built_in_cb_list_is_read_whole() {
+    let csv = include_str!("../../../../settings/channel_lists/australian_uhf_cb.csv");
+    let channels = parse_channels(csv).expect("the list parses");
+    // All 80 channels, including 61 to 63, which are reserved for transmitting.
+    assert_eq!(channels.len(), 80);
+    assert!(channels.iter().all(|c| c.enabled));
+    assert_eq!(channels[0].frequency.hz(), 476_425_000);
+    assert_eq!(channels[79].frequency.hz(), 477_412_500);
+    // Channel 5 is the emergency channel.
+    assert!(
+        channels
+            .iter()
+            .any(|c| c.frequency.hz() == 476_525_000 && c.note.contains("emergency"))
+    );
+}
+
+#[test]
+fn a_saved_list_replaces_the_channels_and_a_bad_one_changes_nothing() {
+    let mut model = ViewModel::default();
+    model.add_channel("100");
+    model.use_channel_list("Mine", "Freq (Hz),Enable,Notes\n146500000,1,x\n");
+    assert_eq!(model.scanner().channels.len(), 1);
+    assert_eq!(model.scanner().channels[0].frequency.hz(), 146_500_000);
+    assert!(model.scanner().message.contains("Mine"));
+    model.use_channel_list("Broken", "not a number\n146500000\nrubbish\n");
+    assert_eq!(model.scanner().channels.len(), 1);
+    assert!(model.scanner().message.contains("Broken"));
+}

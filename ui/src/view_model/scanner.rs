@@ -269,6 +269,22 @@ impl ViewModel {
         }
     }
 
+    /// Replace the list with a saved one, called `name`. On a fault the list is left as it was.
+    pub(crate) fn use_channel_list(&mut self, name: &str, text: &str) {
+        match parse_channels(text) {
+            Ok(channels) => {
+                self.scanner.message = format!(
+                    "Loaded \u{201c}{name}\u{201d}: {} channels.",
+                    channels.len()
+                );
+                self.scanner.channels = channels;
+            },
+            Err(reason) => {
+                self.scanner.message = format!("\u{201c}{name}\u{201d} was not used: {reason}");
+            },
+        }
+    }
+
     pub(crate) fn export_channels(&self) -> String {
         channels_csv(&self.scanner.channels)
     }

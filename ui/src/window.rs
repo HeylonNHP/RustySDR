@@ -15,7 +15,7 @@ use thiserror::Error;
 
 use crate::generated::{MainWindow, ScannerWindow, Tick};
 use crate::measure::{Meter, Report};
-use crate::saved::{Layout, SECTIONS, Saved, Verbose, WindowWatch};
+use crate::saved::{ChannelListInfo, ChannelLists, Layout, SECTIONS, Saved, Verbose, WindowWatch};
 use crate::spectrum::{DisplayOptions, Grid, Line, MAX_PIXELS, Spectrum};
 use crate::startup::Startup;
 use crate::view_model::{Target, ViewModel};
@@ -44,11 +44,12 @@ pub fn run(
     layout: &Layout,
     save: Sender<Saved>,
     verbose: Verbose,
-    startup: Startup,
+    mut startup: Startup,
 ) -> Result<Option<Report>, UiError> {
     let window = MainWindow::new()?;
     let link = Link::connect(&window, commands, &display);
     link.restore(&window, layout, save);
+    link.saved_lists.borrow_mut().source = startup.channel_lists.take().map(Rc::new);
     let verbose = Rc::new(verbose);
     link.connect_verbose(&window, &verbose);
     // The scanner's window is shown on its own; left open it would keep the program running
@@ -294,6 +295,15 @@ struct Link {
     scanner_channels: Rc<RefCell<Vec<String>>>,
     /// What the scanner window's excluded list showed last.
     scanner_excluded: Rc<RefCell<Vec<String>>>,
+    /// The saved channel lists, where there are any, and what the window's dropdown holds.
+    saved_lists: Rc<RefCell<SavedLists>>,
+}
+
+/// Where the saved channel lists are kept, and the ones the dropdown shows.
+#[derive(Default)]
+struct SavedLists {
+    source: Option<Rc<ChannelLists>>,
+    shown: Vec<ChannelListInfo>,
 }
 
 /// The labels for a grid's lines, as the window takes them.
@@ -346,6 +356,7 @@ impl Link {
             scanner: Rc::default(),
             scanner_channels: Rc::default(),
             scanner_excluded: Rc::default(),
+            saved_lists: Rc::default(),
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
         window.set_color_maps(ModelRc::new(VecModel::from(maps)));
@@ -1155,6 +1166,7 @@ impl Link {
             }
             self.connect_scanner(&window);
             *self.scanner.borrow_mut() = Some(window);
+            self.refresh_saved_lists(None);
         }
         self.refresh_scanner();
         if let Some(window) = &*self.scanner.borrow() {
@@ -1227,6 +1239,18 @@ impl Link {
                 link.refresh_scanner();
             }
         });
+        window.on_load_list({
+            let link = self.clone();
+            move |index| link.load_saved_list(index)
+        });
+        window.on_save_list({
+            let link = self.clone();
+            move |name| link.save_saved_list(name.trim())
+        });
+        window.on_delete_list({
+            let link = self.clone();
+            move |index| link.delete_saved_list(index)
+        });
         window.on_add_excluded({
             let (link, weak) = (self.clone(), window.as_weak());
             move |text| {
@@ -1249,6 +1273,121 @@ impl Link {
                 link.refresh_scanner();
             }
         });
+    }
+
+    /// The saved list at `index` of the dropdown, and where the lists are kept.
+    fn saved_list_at(&self, index: i32) -> Option<(Rc<ChannelLists>, ChannelListInfo)> {
+        let lists = self.saved_lists.borrow();
+        let source = lists.source.clone()?;
+        let entry = usize::try_from(index)
+            .ok()
+            .and_then(|i| lists.shown.get(i))?
+            .clone();
+        Some((source, entry))
+    }
+
+    fn load_saved_list(&self, index: i32) {
+        let Some((source, entry)) = self.saved_list_at(index) else {
+            return;
+        };
+        match (source.load)(&entry.name) {
+            Ok(text) => {
+                self.model.borrow_mut().use_channel_list(&entry.name, &text);
+                self.save_scanner();
+            },
+            Err(error) => self.model.borrow_mut().scanner_message(format!(
+                "Could not load \u{201c}{}\u{201d}: {error}",
+                entry.name
+            )),
+        }
+        self.refresh_scanner();
+    }
+
+    fn save_saved_list(&self, name: &str) {
+        let source = self.saved_lists.borrow().source.clone();
+        let message = match source {
+            None => "There is nowhere to keep saved lists.".to_owned(),
+            Some(_) if name.is_empty() => "Type a name to save the list under.".to_owned(),
+            Some(_) if self.model.borrow().scanner().channels.is_empty() => {
+                "The list is empty; there is nothing to save.".to_owned()
+            },
+            Some(source) => {
+                let csv = self.model.borrow().export_channels();
+                match (source.save)(name, &csv) {
+                    Ok(()) => {
+                        self.refresh_saved_lists(Some(name));
+                        format!("Saved the list as \u{201c}{name}\u{201d}.")
+                    },
+                    Err(error) => format!("Could not save the list: {error}"),
+                }
+            },
+        };
+        self.model.borrow_mut().scanner_message(message);
+        self.refresh_scanner();
+    }
+
+    fn delete_saved_list(&self, index: i32) {
+        let Some((source, entry)) = self.saved_list_at(index) else {
+            return;
+        };
+        let message = if entry.built_in {
+            format!(
+                "\u{201c}{}\u{201d} comes with the program and cannot be deleted.",
+                entry.name
+            )
+        } else {
+            match (source.delete)(&entry.name) {
+                Ok(()) => {
+                    self.refresh_saved_lists(None);
+                    format!("Deleted \u{201c}{}\u{201d}.", entry.name)
+                },
+                Err(error) => format!("Could not delete the list: {error}"),
+            }
+        };
+        self.model.borrow_mut().scanner_message(message);
+        self.refresh_scanner();
+    }
+
+    /// Read the saved lists again into the scanner window's dropdown, choosing `select` if it is
+    /// there, and otherwise keeping the choice as near as it can be.
+    fn refresh_saved_lists(&self, select: Option<&str>) {
+        let Some(source) = self.saved_lists.borrow().source.clone() else {
+            return;
+        };
+        let entries = match (source.list)() {
+            Ok(entries) => entries,
+            Err(error) => {
+                self.model
+                    .borrow_mut()
+                    .scanner_message(format!("Could not read the saved lists: {error}"));
+                return;
+            },
+        };
+        if let Some(window) = &*self.scanner.borrow() {
+            let names: Vec<SharedString> = entries
+                .iter()
+                .map(|e| {
+                    if e.built_in {
+                        format!("{} (built in)", e.name).into()
+                    } else {
+                        e.name.as_str().into()
+                    }
+                })
+                .collect();
+            let built_in: Vec<bool> = entries.iter().map(|e| e.built_in).collect();
+            let chosen = select
+                .and_then(|name| entries.iter().position(|e| e.name == name))
+                .unwrap_or_else(|| {
+                    usize::try_from(window.get_list_index())
+                        .unwrap_or(0)
+                        .min(entries.len().saturating_sub(1))
+                });
+            window.set_list_names(ModelRc::new(VecModel::from(names)));
+            window.set_list_built_in(ModelRc::new(VecModel::from(built_in)));
+            // After the list: setting a list resets which entry is chosen.
+            window.set_list_index(i32::try_from(chosen).unwrap_or(0));
+        }
+        self.saved_lists.borrow_mut().shown = entries;
     }
 
     /// After adding or changing an excluded frequency: keep it, and empty the box if it was

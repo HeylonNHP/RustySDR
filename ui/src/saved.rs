@@ -118,6 +118,33 @@ impl std::fmt::Debug for Verbose {
     }
 }
 
+/// One saved channel list the scanner window can load.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChannelListInfo {
+    pub name: String,
+    /// Comes with the program: it cannot be replaced or deleted.
+    pub built_in: bool,
+}
+
+/// The saved channel lists, which the binary owns. Each error is said to the user as given.
+#[allow(clippy::type_complexity)]
+pub struct ChannelLists {
+    /// Every list there is.
+    pub list: Box<dyn Fn() -> Result<Vec<ChannelListInfo>, String>>,
+    /// The CSV text of a list, by name.
+    pub load: Box<dyn Fn(&str) -> Result<String, String>>,
+    /// Keep CSV text as a list, by name.
+    pub save: Box<dyn Fn(&str, &str) -> Result<(), String>>,
+    /// Delete a list, by name.
+    pub delete: Box<dyn Fn(&str) -> Result<(), String>>,
+}
+
+impl std::fmt::Debug for ChannelLists {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ChannelLists").finish_non_exhaustive()
+    }
+}
+
 /// Decides when the window's size is worth saving.
 ///
 /// A size counts once it has been seen twice running, so that nothing passing by while the window

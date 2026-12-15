@@ -129,7 +129,16 @@ impl PresetName {
 
     /// The preset's file, directly inside `folder`.
     fn file_in(&self, folder: &Path) -> Result<PathBuf, ConfigError> {
-        let path = folder.join(format!("{}.toml", self.0));
+        self.file_with_extension(folder, "toml")
+    }
+
+    /// The file for this name with `extension`, directly inside `folder`.
+    pub(crate) fn file_with_extension(
+        &self,
+        folder: &Path,
+        extension: &str,
+    ) -> Result<PathBuf, ConfigError> {
+        let path = folder.join(format!("{}.{extension}", self.0));
         // The checks above already rule this out; this is a second line of defence.
         if path.parent() == Some(folder) {
             Ok(path)

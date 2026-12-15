@@ -1376,6 +1376,11 @@ export component ScannerWindow inherits Window {
     in-out property <string> new-channel;
     in-out property <string> file-path;
     in property <[string]> channels;
+    // The saved channel lists, which one is chosen, and whether each comes with the program.
+    in property <[string]> list-names;
+    in property <[bool]> list-built-in;
+    in-out property <int> list-index: 0;
+    in-out property <string> list-name;
     in-out property <string> new-excluded;
     // The excluded frequencies, in MHz.
     in property <[string]> excluded;
@@ -1396,6 +1401,9 @@ export component ScannerWindow inherits Window {
     callback toggle-channel(int);
     callback import-file(string);
     callback export-file(string);
+    callback load-list(int);
+    callback save-list(string);
+    callback delete-list(int);
     callback add-excluded(string);
     callback change-excluded(int, string);
     callback remove-excluded(int);
@@ -1479,6 +1487,46 @@ export component ScannerWindow inherits Window {
             }
             Text {
                 text: "Click a channel to tick or untick it. Only ticked channels are scanned.";
+                wrap: word-wrap;
+                font-size: 11px;
+            }
+            Row {
+                RowName { text: "List"; }
+                ComboBox {
+                    horizontal-stretch: 1;
+                    enabled: !root.scanning && root.list-names.length > 0;
+                    model: root.list-names;
+                    current-index <=> root.list-index;
+                }
+                Button {
+                    text: "Load";
+                    enabled: !root.scanning && root.list-names.length > 0;
+                    clicked => { root.load-list(root.list-index); }
+                }
+                Button {
+                    text: "Delete";
+                    enabled: !root.scanning && root.list-index >= 0
+                        && root.list-index < root.list-built-in.length
+                        && !root.list-built-in[root.list-index];
+                    clicked => { root.delete-list(root.list-index); }
+                }
+            }
+            Row {
+                RowName { text: "Save as"; }
+                LineEdit {
+                    enabled: !root.scanning;
+                    placeholder-text: "name for this list";
+                    text <=> root.list-name;
+                    accepted(value) => { root.save-list(value); }
+                }
+                Button {
+                    text: "Save";
+                    enabled: !root.scanning;
+                    clicked => { root.save-list(root.list-name); }
+                }
+            }
+            Text {
+                text: "Load replaces the list above. Saved lists are kept with your settings.";
                 wrap: word-wrap;
                 font-size: 11px;
             }

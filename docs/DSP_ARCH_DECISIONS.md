@@ -1418,6 +1418,28 @@ replaces the "lockout" left out in answer DZ.
   excluded steps. A strong excluded signal wide enough to reach the next step's search can still
   make that step a candidate. It is then held only if the squelch opens there.
 
+### Saved channel lists (2026-12-15)
+
+Asked for by the user: save the scanner's channel list under a name and load it again from a
+dropdown, and ship some lists with the program.
+
+- **Where.** One CSV file a list, in `channel_lists/` in the config directory, in the same format as
+  Import and Export. The code is `settings/src/channel_lists.rs`; the window gets it as
+  `ui::ChannelLists` (closures, like `Verbose`) so `ui` still never touches the config directory.
+- **Built in.** Compiled in from `settings/channel_lists/*.csv`, listed first as "(built in)", and
+  cannot be replaced or deleted. A user file with the same name is ignored. The first is
+  "Australian UHF CB".
+- **Names.** Checked like preset names (`PresetName`), so a name cannot leave the folder.
+- **The window.** In channel mode: a dropdown with Load and Delete, and a name box with Save. Load
+  replaces the list; it is not undone, but the list above is kept for next time as before.
+- **Australian UHF CB.** All 80 channels, 476.425 to 477.4125 MHz: channels 1 to 40 on 25 kHz steps from
+  476.425, 41 to 80 offset by 12.5 kHz. Channels 61 to 63 are reserved by the licence (no
+  transmitting) but are kept, as the scanner only receives. Repeater pairs, the emergency channels (5 and 35), the calling channel (11) and
+  channels 22 and 23 (telemetry and telecommand only) are noted. The frequencies were read from
+  Wikipedia and a retailer's table, which agree; the ACMA class licence itself was not read, so
+  check it before treating the list as authoritative. A 2025 instrument is said to restrict
+  channel 5 (476.525 MHz); that was not checked either.
+
 ### Radio front-end settings (2026-12-07)
 
 The radio's frequency correction (ppm), direct sampling (off, I or Q branch), offset tuning and

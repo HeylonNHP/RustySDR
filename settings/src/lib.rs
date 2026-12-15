@@ -18,6 +18,7 @@
 //! `[session]`; see [`SessionConfig`].
 //! Window geometry IS persisted (validated on restore).
 
+pub mod channel_lists;
 pub mod dir;
 pub mod files;
 pub mod geometry;

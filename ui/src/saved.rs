@@ -54,6 +54,8 @@ pub enum Saved {
     NewRowsOnly(bool),
     FloorDb(f32),
     RangeDb(f32),
+    /// The height of the automatic scale.
+    AutoRangeDb(f32),
     /// The window's size when not maximized, in logical pixels.
     WindowSize {
         width: u32,

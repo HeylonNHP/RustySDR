@@ -495,8 +495,9 @@ below is the original list.
   - *Adaptive waterfall resolution/refresh* — `examples_config/config.toml` sets `fft_height = 256`
     (pixels) and `fft_rate` comes from `fft_rate = 30`. What is still open is the **policy** for
     adjusting them per backend, which is the part `GUI_PLAN.md` says to decide after measuring.
-  - *Palette presets* — `color_map = "default"` names a preset, but which presets exist is still
-    undecided; `GUI_PLAN.md` §8.3.4 offers heat, grayscale and blue-orange as candidates.
+  - *Palette presets* — settled since 2026-12-15: ten presets (Blue to yellow, Heat, Grey, Green,
+    Red, amber, green, Viridis, Turbo, Amber, Night red, Molten), with `color_map = "default"`
+    naming the first. `GUI_PLAN.md` §8.3.4 and §12.3 item 10 record the decision.
   - *Scroll direction* and *spectrum-as-overlay versus a separate plot* — genuinely undecided, and
     nothing in the config speaks to either.
 - **[`ARCH_PLAN.md` §12.8](ARCH_PLAN.md#12-open-questions-resolve-before-implementing) still lists "Config

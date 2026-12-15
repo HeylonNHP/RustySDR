@@ -162,6 +162,7 @@ fn setting(saved: Saved) -> Setting {
         Saved::NewRowsOnly(on) => Setting::NewRowsOnly(on),
         Saved::FloorDb(db) => Setting::FloorDb(f64::from(db.round())),
         Saved::RangeDb(db) => Setting::RangeDb(f64::from(db.round())),
+        Saved::AutoRangeDb(db) => Setting::AutoRangeDb(f64::from(db.round())),
         Saved::WindowSize { width, height } => Setting::WindowSize { width, height },
         Saved::Maximized(on) => Setting::Maximized(on),
         Saved::PanelShown(on) => Setting::PanelShown(on),

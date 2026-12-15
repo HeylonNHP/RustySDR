@@ -554,6 +554,7 @@ pub(crate) fn run(
         automatic_range: config.spectrum.auto_range,
         floor_db: config.spectrum.floor_db as f32,
         range_db: config.spectrum.range_db as f32,
+        auto_range_db: config.spectrum.auto_range_db as f32,
         show_waterfall: config.ui.show_waterfall,
         new_rows_only: config.spectrum.waterfall_new_rows_only,
         frame_rate: defaults.frame_rate,

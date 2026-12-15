@@ -215,6 +215,13 @@ fn check(config: &mut Config, warnings: &mut Vec<ConfigWarning>) {
         50.0,
     );
     fix.float(&mut s.range_db, d.range_db, "spectrum.range_db", 1.0, 200.0);
+    fix.float(
+        &mut s.auto_range_db,
+        d.auto_range_db,
+        "spectrum.auto_range_db",
+        10.0,
+        120.0,
+    );
 
     let (d, s) = (&defaults.demod, &mut config.demod);
     fix.float(

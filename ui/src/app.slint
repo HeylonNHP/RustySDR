@@ -265,6 +265,8 @@ export component MainWindow inherits Window {
     in-out property <bool> auto-range: true;
     in-out property <float> floor-db: -90;
     in-out property <float> range-db: 60;
+    in-out property <float> auto-range-db: 60;
+    callback auto-range-db-moved(float);
     in property <[string]> color-maps;
     in-out property <int> color-map-index;
 
@@ -1018,6 +1020,23 @@ export component MainWindow inherits Window {
                                 Tooltip {
                                     text: @markdown("Saves processor time on the waterfall: each update\ncolours only the new rows and moves the old ones down.\nWith automatic range, the scale then moves in 1 dB steps.");
                                 }
+                            }
+                            Row {
+                                RowName { text: "Auto range"; }
+                                Slider {
+                                    horizontal-stretch: 1;
+                                    accessible-label: "Automatic range height, dB";
+                                    minimum: 10;
+                                    maximum: 120;
+                                    step: 5;
+                                    value <=> root.auto-range-db;
+                                    changed(value) => { root.auto-range-db-moved(value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                    Tooltip {
+                                        text: @markdown("How many dB tall the automatic scale is.\nLess makes weak signals stand out more, but strong\nones then fill the top. More fits strong signals in.");
+                                    }
+                                }
+                                ScaleText { text: round(root.auto-range-db); }
                             }
                             Row {
                                 RowName { text: "FFT size"; }

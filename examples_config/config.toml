@@ -82,10 +82,13 @@ peak_hold = 3            # seconds (0 = off)
 spectrum_averaging = 5   # frames (0 = off)
 waterfall_history = 200  # lines of history to keep (0 = continuous scroll)
 waterfall_new_rows_only = false  # true: color only the new waterfall rows
-color_map = "default"    # name of the color map preset
+color_map = "default"    # name of the color map preset: default, Blue to yellow,
+                         # Heat, Grey, Green, Red, amber, green, Viridis, Turbo,
+                         # Amber, Night red, Molten
 auto_range = true        # the dB scale follows the noise; if false, the two below
 floor_db = -90.0
 range_db = 60.0
+auto_range_db = 60.0     # how tall the automatic scale is; less shows weak signals better
 
 # Zoom model: dynamic FFT (no fixed-FFT aliasing) is the default; if you ever
 # add a fixed-FFT path, mark it clearly.

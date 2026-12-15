@@ -105,6 +105,23 @@ fn the_automatic_scale_follows_the_noise_slowly_and_hands_over_to_the_sliders() 
 }
 
 #[test]
+fn the_automatic_scale_is_as_tall_as_chosen() {
+    let mut spectrum = Spectrum::new(&DisplayOptions {
+        auto_range_db: 30.0,
+        ..DisplayOptions::default()
+    });
+    assert_eq!(spectrum.levels().1, 30.0);
+    spectrum.set_auto_range(5.0);
+    assert_eq!(spectrum.levels().1, 10.0);
+    spectrum.set_auto_range(500.0);
+    assert_eq!(spectrum.levels().1, 120.0);
+    // Turning automatic off keeps the scale as it was.
+    spectrum.set_auto_range(40.0);
+    spectrum.set_automatic(false);
+    assert_eq!(spectrum.levels().1, 40.0);
+}
+
+#[test]
 fn the_color_map_comes_from_the_config_or_is_the_first() {
     let named = |color_map: &str| {
         Spectrum::new(&DisplayOptions {
@@ -122,6 +139,43 @@ fn the_color_map_comes_from_the_config_or_is_the_first() {
     assert_eq!(spectrum.colors[255], Rgb8Pixel::new(255, 255, 255));
     spectrum.choose_color_map(99);
     assert_eq!(spectrum.color_map(), 2);
+}
+
+#[test]
+fn the_colour_maps_have_distinct_names_and_are_reachable_by_name() {
+    let names: Vec<&str> = Spectrum::color_map_names().collect();
+    let mut seen = std::collections::HashSet::new();
+    for name in &names {
+        assert!(seen.insert(*name), "two colour maps share the name {name}");
+    }
+    // The presets added on 2026-12-15, with the colour at each end of the ramp.
+    let added = [
+        ("Viridis", (68, 1, 84), (253, 231, 37)),
+        ("Turbo", (48, 18, 59), (122, 4, 3)),
+        ("Amber", (13, 7, 0), (255, 208, 82)),
+        ("Night red", (26, 0, 0), (255, 192, 160)),
+        ("Molten", (189, 0, 0), (0, 0, 132)),
+    ];
+    for (name, quiet, strong) in added {
+        let Some(index) = names.iter().position(|n| n.eq_ignore_ascii_case(name)) else {
+            panic!("{name} is not offered");
+        };
+        let spectrum = Spectrum::new(&DisplayOptions {
+            color_map: name.to_owned(),
+            ..DisplayOptions::default()
+        });
+        assert_eq!(spectrum.color_map(), index, "{name} is not the one chosen");
+        assert_eq!(
+            spectrum.colors[0],
+            Rgb8Pixel::new(quiet.0, quiet.1, quiet.2),
+            "{name} does not start at its quietest colour"
+        );
+        assert_eq!(
+            spectrum.colors[255],
+            Rgb8Pixel::new(strong.0, strong.1, strong.2),
+            "{name} does not end at its strongest colour"
+        );
+    }
 }
 
 #[test]

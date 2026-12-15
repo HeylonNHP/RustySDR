@@ -220,10 +220,9 @@ fn saving_a_setting_changes_only_its_own_line() {
     assert!(!dir.join("config.toml.new").exists());
 }
 
-#[test]
-fn saved_settings_load_again_even_into_an_empty_file() {
-    let dir = scratch_dir("save_empty");
-    let session = config::SessionConfig {
+/// Every session field set, so the round trip has something to lose.
+fn full_session() -> config::SessionConfig {
+    config::SessionConfig {
         frequency_hz: Some(101_500_000),
         center_hz: Some(101_244_000),
         mode: Some("fm_n".into()),
@@ -275,7 +274,13 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         squelch_db: Some(-45.0),
         volume: Some(0.25),
         muted: Some(true),
-    };
+    }
+}
+
+#[test]
+fn saved_settings_load_again_even_into_an_empty_file() {
+    let dir = scratch_dir("save_empty");
+    let session = full_session();
     let all = [
         Setting::FrameRate(20),
         Setting::FftSize(8_192),
@@ -287,6 +292,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         Setting::CaptureDelayMs(500),
         Setting::FloorDb(-100.0),
         Setting::RangeDb(40.0),
+        Setting::AutoRangeDb(30.0),
         Setting::WindowSize {
             width: 900,
             height: 600,
@@ -330,6 +336,7 @@ fn saved_settings_load_again_even_into_an_empty_file() {
         assert_eq!(loaded.device.capture_delay_ms, 500);
         assert!((loaded.spectrum.floor_db + 100.0).abs() < 1e-9);
         assert!((loaded.spectrum.range_db - 40.0).abs() < 1e-9);
+        assert!((loaded.spectrum.auto_range_db - 30.0).abs() < 1e-9);
         assert_eq!(loaded.ui.geometry.width, 900);
         assert_eq!(loaded.ui.geometry.height, 600);
         assert!(loaded.ui.maximized && !loaded.ui.panel_shown && loaded.ui.panel_on_right);

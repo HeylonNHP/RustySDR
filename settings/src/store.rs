@@ -29,6 +29,7 @@ pub enum Setting {
     NewRowsOnly(bool),
     FloorDb(f64),
     RangeDb(f64),
+    AutoRangeDb(f64),
     /// The window's size when not maximized, in logical pixels.
     WindowSize {
         width: u32,
@@ -135,6 +136,7 @@ fn apply(document: &mut DocumentMut, setting: &Setting) -> Result<(), ConfigErro
         ),
         Setting::FloorDb(db) => set(document, "spectrum", "floor_db", (*db).into()),
         Setting::RangeDb(db) => set(document, "spectrum", "range_db", (*db).into()),
+        Setting::AutoRangeDb(db) => set(document, "spectrum", "auto_range_db", (*db).into()),
         Setting::WindowSize { width, height } => {
             let ui = table(document.as_item_mut(), "ui")?;
             let geometry = ui

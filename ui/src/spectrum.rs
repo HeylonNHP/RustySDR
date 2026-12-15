@@ -20,6 +20,8 @@ const CONTINUOUS_ROWS: u32 = 256;
 /// The automatic range starts this far under the noise floor and is this tall.
 const BELOW_FLOOR_DB: f32 = 5.0;
 const AUTO_RANGE_DB: f32 = 60.0;
+/// The limits of the automatic scale's height.
+pub(crate) const AUTO_HEIGHT_DB: (f32, f32) = (10.0, 120.0);
 /// How much of the way the automatic floor moves to a new frame's, so it does not flicker.
 const FLOOR_FOLLOWS: f32 = 0.05;
 /// When only new rows are coloured, how far the floor must have moved before the scale does
@@ -39,7 +41,7 @@ const LINE: Rgb8Pixel = Rgb8Pixel::new(140, 205, 255);
 /// A colour map: its name and the colours it passes through, evenly spaced from quiet to strong.
 type ColorMap = (&'static str, &'static [(u8, u8, u8)]);
 
-const COLOR_MAPS: [ColorMap; 5] = [
+const COLOR_MAPS: [ColorMap; 10] = [
     (
         "Blue to yellow",
         &[
@@ -76,6 +78,73 @@ const COLOR_MAPS: [ColorMap; 5] = [
             (40, 200, 60),
         ],
     ),
+    // The lightness rises evenly with the signal, so a weak signal cannot be
+    // mistaken for a strong one. Safe for colour-blind eyes and for printing
+    // in grey.
+    (
+        "Viridis",
+        &[
+            (68, 1, 84),
+            (59, 82, 139),
+            (33, 145, 140),
+            (92, 200, 99),
+            (253, 231, 37),
+        ],
+    ),
+    // The bright rainbow the newer SDR programs use.
+    (
+        "Turbo",
+        &[
+            (48, 18, 59),
+            (70, 107, 227),
+            (40, 188, 235),
+            (164, 252, 60),
+            (245, 105, 24),
+            (122, 4, 3),
+        ],
+    ),
+    // An amber phosphor tube: one hue, and gentle on the eyes at night.
+    (
+        "Amber",
+        &[
+            (13, 7, 0),
+            (74, 47, 8),
+            (141, 91, 16),
+            (205, 136, 23),
+            (255, 174, 30),
+            (255, 208, 82),
+        ],
+    ),
+    // Aviation red: light near 700 nm leaves night vision alone.
+    (
+        "Night red",
+        &[
+            (26, 0, 0),
+            (74, 8, 0),
+            (140, 16, 0),
+            (200, 30, 0),
+            (255, 58, 26),
+            (255, 144, 96),
+            (255, 192, 160),
+        ],
+    ),
+    // Hot metal cooling: the ramp runs from hot to cold, so the strongest
+    // signal is the coolest colour. The waterfall reads like an ember fading
+    // rather than a fire growing.
+    (
+        "Molten",
+        &[
+            (189, 0, 0),
+            (231, 0, 0),
+            (255, 32, 0),
+            (255, 130, 16),
+            (255, 243, 0),
+            (255, 255, 189),
+            (123, 186, 255),
+            (16, 93, 222),
+            (0, 0, 132),
+        ],
+    ),
 ];
 
 /// How the interface's pictures are set up, from the config.
@@ -92,6 +161,8 @@ pub struct DisplayOptions {
     pub automatic_range: bool,
     pub floor_db: f32,
     pub range_db: f32,
+    /// How tall the automatic scale is.
+    pub auto_range_db: f32,
     pub show_waterfall: bool,
     /// Colour only the new waterfall rows, not the whole picture at each update.
     pub new_rows_only: bool,
@@ -109,6 +180,7 @@ impl Default for DisplayOptions {
             automatic_range: true,
             floor_db: -90.0,
             range_db: 60.0,
+            auto_range_db: 60.0,
             show_waterfall: true,
             new_rows_only: false,
             frame_rate: FrameRate::new(30).expect("fps"),
@@ -144,6 +216,8 @@ pub(crate) struct Spectrum {
     /// The sliders' floor and range, used while not automatic.
     floor: f32,
     range: f32,
+    /// How tall the automatic scale is.
+    auto_range: f32,
     map: usize,
     colors: Vec<Rgb8Pixel>,
     new_rows_only: bool,
@@ -199,6 +273,7 @@ impl Spectrum {
             followed_floor: None,
             floor: level(options.floor_db, FIRST_FLOOR_DB, FLOOR_DB),
             range: level(options.range_db, AUTO_RANGE_DB, RANGE_DB),
+            auto_range: level(options.auto_range_db, AUTO_RANGE_DB, AUTO_HEIGHT_DB),
             map,
             colors: table(map),
             new_rows_only: options.new_rows_only,
@@ -296,7 +371,7 @@ impl Spectrum {
             } else {
                 self.followed_floor
             };
-            (floor.unwrap_or(FIRST_FLOOR_DB), AUTO_RANGE_DB)
+            (floor.unwrap_or(FIRST_FLOOR_DB), self.auto_range)
         } else {
             (self.floor, self.range)
         }
@@ -322,6 +397,15 @@ impl Spectrum {
 
     pub(crate) fn set_range(&mut self, db: f32) {
         self.range = db.clamp(RANGE_DB.0, RANGE_DB.1);
+    }
+
+    /// How tall the automatic scale is.
+    pub(crate) fn auto_range(&self) -> f32 {
+        self.auto_range
+    }
+
+    pub(crate) fn set_auto_range(&mut self, db: f32) {
+        self.auto_range = db.clamp(AUTO_HEIGHT_DB.0, AUTO_HEIGHT_DB.1);
     }
 
     pub(crate) fn color_map_names() -> impl Iterator<Item = &'static str> {

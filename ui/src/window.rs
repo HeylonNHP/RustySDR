@@ -636,6 +636,19 @@ impl Link {
                 link.draw();
             }
         });
+        window.on_auto_range_db_moved({
+            let link = self.clone();
+            move |db| {
+                let height = {
+                    let mut spectrum = link.spectrum.borrow_mut();
+                    spectrum.set_auto_range(db);
+                    spectrum.auto_range()
+                };
+                link.save(Saved::AutoRangeDb(height));
+                link.show_scale();
+                link.draw();
+            }
+        });
         window.on_color_map_chosen({
             let link = self.clone();
             move |index| {
@@ -717,6 +730,7 @@ impl Link {
         window.set_new_rows_only(spectrum.new_rows_only());
         window.set_floor_db(floor.round());
         window.set_range_db(range.round());
+        window.set_auto_range_db(spectrum.auto_range().round());
         window.set_color_map_index(i32::try_from(spectrum.color_map()).unwrap_or(0));
     }
 

@@ -1287,9 +1287,11 @@ resolution/refresh are realistic.** See §8.4 for honest performance expectation
 Map spectrum magnitude (dB) to a color via a palette. The palette is a lookup table (LUT) indexed by
 the quantized magnitude.
 
-- **Palette options:** "heat" (black → red → yellow → white), "grayscale" (black → white), "blue-
-  orange" (a common SDR palette), or a user-selectable palette. A user-selectable palette is a nice UI
-  feature — let the user pick from a few presets (heat, grayscale, blue-orange, etc.).
+- **Palette options:** a fixed set of presets, taken from what other SDR programs use — Blue to
+  yellow (first, and what `default` means), Heat, Grey, Green, Red, amber, green, Viridis, Turbo,
+  Amber, Night red, Molten. The config's `color_map` picks one by name; an unknown name falls back to
+  the first. No custom palettes and no colour-map editor: the presets cover the range and keep the
+  config simple.
 - **Pre-compute the palette as a LUT.** Applying the palette to a pixel buffer is a simple lookup:
   for each bin, look up the magnitude in the LUT and write the resulting color. Cheap.
 - **Quantization:** the FFT produces `f32` magnitude/power. Quantize to a range (e.g., 0–255 for an
@@ -1664,7 +1666,7 @@ is not the budget concern. The waterfall is.
    consistent. The implementation is the same (just the row order in the pixel buffer). Decide in Phase 1
    or 2.
 
-10. ~~**Palette presets.**~~ **SETTLED 2026-12-02:** three presets, heat (default), grayscale and blue-orange; no custom palettes. Original text: Which palettes to offer (heat, grayscale, blue-orange, etc.) and whether to let
+10. ~~**Palette presets.**~~ **SETTLED 2026-12-02:** three presets, heat (default), grayscale and blue-orange; no custom palettes. **REVISED 2026-12-15:** ten presets — Blue to yellow (first, and what `default` means), Heat, Grey, Green, Red, amber, green, Viridis, Turbo, Amber, Night red, Molten — still no custom palettes and no colour-map editor. Original text: Which palettes to offer (heat, grayscale, blue-orange, etc.) and whether to let
     the user customize. Decide in Phase 2. A few presets + user-selectable is a nice feature; implement in
     Phase 2 or 3.
 

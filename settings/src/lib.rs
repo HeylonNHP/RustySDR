@@ -391,6 +391,10 @@ pub struct SpectrumConfig {
     pub floor_db: f64,
     #[serde(default = "spectrum_range_db_default")]
     pub range_db: f64,
+    /// How tall the automatic scale is, in dB. Less shows weak signals better; more fits
+    /// stronger ones in.
+    #[serde(default = "spectrum_auto_range_db_default")]
+    pub auto_range_db: f64,
     #[serde(default = "spectrum_zoom_model_default")]
     pub zoom_model: String,
 }
@@ -428,6 +432,9 @@ fn spectrum_floor_db_default() -> f64 {
 fn spectrum_range_db_default() -> f64 {
     60.0
 }
+fn spectrum_auto_range_db_default() -> f64 {
+    60.0
+}
 fn spectrum_zoom_model_default() -> String {
     "dynamic_fft".into()
 }
@@ -447,6 +454,7 @@ impl Default for SpectrumConfig {
             auto_range: spectrum_auto_range_default(),
             floor_db: spectrum_floor_db_default(),
             range_db: spectrum_range_db_default(),
+            auto_range_db: spectrum_auto_range_db_default(),
             zoom_model: spectrum_zoom_model_default(),
         }
     }

@@ -250,6 +250,11 @@ impl ViewModel {
         }
     }
 
+    pub(crate) fn clear_channels(&mut self) {
+        self.scanner.channels.clear();
+        self.scanner.message.clear();
+    }
+
     pub(crate) fn toggle_channel(&mut self, index: i32) {
         if let Ok(index) = usize::try_from(index)
             && let Some(channel) = self.scanner.channels.get_mut(index)

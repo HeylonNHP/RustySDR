@@ -1400,6 +1400,9 @@ export component ScannerWindow inherits Window {
     callback add-channel(string);
     callback remove-channel(int);
     callback toggle-channel(int);
+    callback clear-channels();
+    // Clear all was pressed, and is waiting to be confirmed.
+    in-out property <bool> confirm-clear;
     callback import-file(string);
     callback export-file(string);
     callback load-list(int);
@@ -1506,6 +1509,33 @@ export component ScannerWindow inherits Window {
                             text: "Click a channel to tick or untick it. Only ticked channels are scanned.";
                             wrap: word-wrap;
                             font-size: 11px;
+                        }
+                        if !root.confirm-clear || root.scanning || root.channels.length == 0: Row {
+                            alignment: end;
+                            Button {
+                                text: "Clear all";
+                                enabled: !root.scanning && root.channels.length > 0;
+                                clicked => { root.confirm-clear = true; }
+                            }
+                        }
+                        if root.confirm-clear && !root.scanning && root.channels.length > 0: Row {
+                            Text {
+                                text: "Remove all " + root.channels.length + " channels from the list?";
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                wrap: word-wrap;
+                            }
+                            Button {
+                                text: "Cancel";
+                                clicked => { root.confirm-clear = false; }
+                            }
+                            Button {
+                                text: "Clear";
+                                clicked => {
+                                    root.confirm-clear = false;
+                                    root.clear-channels();
+                                }
+                            }
                         }
                     }
                 }

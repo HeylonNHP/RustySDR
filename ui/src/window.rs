@@ -1205,6 +1205,14 @@ impl Link {
                 link.refresh_scanner();
             }
         });
+        window.on_clear_channels({
+            let link = self.clone();
+            move || {
+                link.model.borrow_mut().clear_channels();
+                link.save_scanner();
+                link.refresh_scanner();
+            }
+        });
         window.on_toggle_channel({
             let link = self.clone();
             move |index| {

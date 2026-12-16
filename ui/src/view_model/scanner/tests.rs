@@ -103,6 +103,17 @@ fn the_channel_list_is_sorted_and_only_ticked_channels_are_scanned() {
 }
 
 #[test]
+fn clearing_empties_the_channel_list_and_leaves_the_exclusions() {
+    let mut model = running_model();
+    model.add_channel("118.1");
+    model.add_channel("121.5");
+    model.add_excluded("162.4");
+    model.clear_channels();
+    assert_eq!(model.scanner().channels, []);
+    assert_eq!(model.excluded_names(), ["162.400"]);
+}
+
+#[test]
 fn excluded_frequencies_are_added_changed_and_removed_and_go_into_the_scan() {
     let mut model = running_model();
     for text in ["162.4", "100.5", "162.4", "nonsense"] {

@@ -1367,6 +1367,7 @@ export component ScannerWindow inherits Window {
     min-height: 640px;
 
     in-out property <bool> range-mode: true;
+    in-out property <bool> channels-open: true;
     in-out property <string> from-text;
     in-out property <string> to-text;
     in-out property <float> threshold: -60;
@@ -1449,186 +1450,128 @@ export component ScannerWindow inherits Window {
 
         if !root.range-mode: VerticalLayout {
             spacing: 6px;
-            Row {
-                RowName { text: "Add MHz"; }
-                LineEdit {
-                    enabled: !root.scanning;
-                    text <=> root.new-channel;
-                    accepted(value) => { root.add-channel(value); root.new-channel = ""; }
-                }
-                Button {
-                    text: "Add";
-                    enabled: !root.scanning;
-                    clicked => { root.add-channel(root.new-channel); root.new-channel = ""; }
-                }
-            }
+            // Like a Section, but written out: a Section's controls keep to their preferred
+            // height, and the channel list should take the window's spare height.
             Rectangle {
-                min-height: 150px;
-                vertical-stretch: 1;
-                background: #0c0f1c;
-                ScrollView {
-                    VerticalLayout {
-                        spacing: 2px;
-                        for name[index] in root.channels: Row {
-                            Button {
-                                text: name;
-                                horizontal-stretch: 1;
-                                enabled: !root.scanning;
-                                clicked => { root.toggle-channel(index); }
-                            }
-                            Button {
-                                text: "✕";
-                                enabled: !root.scanning;
-                                clicked => { root.remove-channel(index); }
-                            }
-                        }
-                    }
-                }
-            }
-            Text {
-                text: "Click a channel to tick or untick it. Only ticked channels are scanned.";
-                wrap: word-wrap;
-                font-size: 11px;
-            }
-            Row {
-                RowName { text: "List"; }
-                ComboBox {
-                    horizontal-stretch: 1;
-                    enabled: !root.scanning && root.list-names.length > 0;
-                    model: root.list-names;
-                    current-index <=> root.list-index;
-                }
-                Button {
-                    text: "Load";
-                    enabled: !root.scanning && root.list-names.length > 0;
-                    clicked => { root.load-list(root.list-index); }
-                }
-                Button {
-                    text: "Delete";
-                    enabled: !root.scanning && root.list-index >= 0
-                        && root.list-index < root.list-built-in.length
-                        && !root.list-built-in[root.list-index];
-                    clicked => { root.delete-list(root.list-index); }
-                }
-            }
-            Row {
-                RowName { text: "Save as"; }
-                LineEdit {
-                    enabled: !root.scanning;
-                    placeholder-text: "name for this list";
-                    text <=> root.list-name;
-                    accepted(value) => { root.save-list(value); }
-                }
-                Button {
-                    text: "Save";
-                    enabled: !root.scanning;
-                    clicked => { root.save-list(root.list-name); }
-                }
-            }
-            Text {
-                text: "Load replaces the list above. Saved lists are kept with your settings.";
-                wrap: word-wrap;
-                font-size: 11px;
-            }
-            Row {
-                RowName { text: "File"; }
-                LineEdit {
-                    enabled: !root.scanning;
-                    placeholder-text: "channels.csv";
-                    text <=> root.file-path;
-                }
-                Button {
-                    text: "Import";
-                    enabled: !root.scanning;
-                    clicked => { root.import-file(root.file-path); }
-                }
-                Button {
-                    text: "Export";
-                    clicked => { root.export-file(root.file-path); }
-                }
-            }
-        }
-
-        Text {
-            text: "Excluded frequencies";
-            font-weight: 700;
-        }
-        Row {
-            RowName { text: "MHz"; }
-            LineEdit {
-                enabled: !root.scanning;
-                text <=> root.new-excluded;
-                accepted(value) => { root.add-excluded(value); }
-            }
-            Button {
-                text: "Add";
-                enabled: !root.scanning;
-                clicked => { root.add-excluded(root.new-excluded); }
-            }
-            Button {
-                text: "Change";
-                enabled: !root.scanning && root.excluded-selected >= 0;
-                clicked => { root.change-excluded(root.excluded-selected, root.new-excluded); }
-            }
-        }
-        Rectangle {
-            min-height: 90px;
-            vertical-stretch: 1;
-            background: #0c0f1c;
-            border-radius: 4px;
-            border-width: 1px;
-            border-color: #80808040;
-            if root.excluded.length == 0: Text {
-                text: "Nothing excluded.";
-                color: #8a90a0;
-                horizontal-alignment: center;
-                vertical-alignment: center;
-            }
-            ScrollView {
+                vertical-stretch: root.channels-open ? 1 : 0;
+                background: #80808026;
+                border-radius: 8px;
                 VerticalLayout {
-                    // Rows keep their own height however few there are.
-                    alignment: start;
-                    spacing: 1px;
-                    for mhz[index] in root.excluded: Rectangle {
-                        height: 30px;
-                        background: index == root.excluded-selected ? #ff8a7a38
-                            : (pick.has-hover && !root.scanning ? #ffffff14 : transparent);
-                        pick := TouchArea {
-                            enabled: !root.scanning;
-                            clicked => {
-                                root.excluded-selected = index;
-                                root.new-excluded = mhz;
-                            }
-                        }
-                        // After the touch area, so the ✕ gets its own clicks.
-                        HorizontalLayout {
-                            padding-left: 10px;
-                            padding-right: 4px;
-                            padding-top: 3px;
-                            padding-bottom: 3px;
-                            spacing: 6px;
-                            Text {
-                                text: mhz + " MHz";
-                                horizontal-stretch: 1;
-                                vertical-alignment: center;
+                    padding: 4px;
+                    spacing: 6px;
+                    Button {
+                        vertical-stretch: 0;
+                        text: (root.channels-open ? "▾ " : "▸ ") + "Channels";
+                        clicked => { root.channels-open = !root.channels-open; }
+                    }
+                    if root.channels-open: VerticalLayout {
+                        spacing: 6px;
+                        Row {
+                            RowName { text: "Add MHz"; }
+                            LineEdit {
+                                enabled: !root.scanning;
+                                text <=> root.new-channel;
+                                accepted(value) => { root.add-channel(value); root.new-channel = ""; }
                             }
                             Button {
-                                // A plain ×, as the font behind the window has no ✕.
-                                text: "×";
-                                min-width: 32px;
-                                max-width: 32px;
+                                text: "Add";
                                 enabled: !root.scanning;
-                                clicked => { root.remove-excluded(index); }
+                                clicked => { root.add-channel(root.new-channel); root.new-channel = ""; }
                             }
+                        }
+                        Rectangle {
+                            min-height: 150px;
+                            vertical-stretch: 1;
+                            background: #0c0f1c;
+                            ScrollView {
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    for name[index] in root.channels: Row {
+                                        Button {
+                                            text: name;
+                                            horizontal-stretch: 1;
+                                            enabled: !root.scanning;
+                                            clicked => { root.toggle-channel(index); }
+                                        }
+                                        Button {
+                                            text: "✕";
+                                            enabled: !root.scanning;
+                                            clicked => { root.remove-channel(index); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        Text {
+                            text: "Click a channel to tick or untick it. Only ticked channels are scanned.";
+                            wrap: word-wrap;
+                            font-size: 11px;
                         }
                     }
                 }
             }
-        }
-        Text {
-            text: "The scan never stops on these, in either mode. Click one to change it in the box, then press Change. × removes it.";
-            wrap: word-wrap;
-            font-size: 11px;
+            Section {
+                vertical-stretch: 0;
+                title: "Saved lists and files";
+                open: false;
+                Row {
+                    RowName { text: "List"; }
+                    ComboBox {
+                        horizontal-stretch: 1;
+                        enabled: !root.scanning && root.list-names.length > 0;
+                        model: root.list-names;
+                        current-index <=> root.list-index;
+                    }
+                    Button {
+                        text: "Load";
+                        enabled: !root.scanning && root.list-names.length > 0;
+                        clicked => { root.load-list(root.list-index); }
+                    }
+                    Button {
+                        text: "Delete";
+                        enabled: !root.scanning && root.list-index >= 0
+                            && root.list-index < root.list-built-in.length
+                            && !root.list-built-in[root.list-index];
+                        clicked => { root.delete-list(root.list-index); }
+                    }
+                }
+                Row {
+                    RowName { text: "Save as"; }
+                    LineEdit {
+                        enabled: !root.scanning;
+                        placeholder-text: "name for this list";
+                        text <=> root.list-name;
+                        accepted(value) => { root.save-list(value); }
+                    }
+                    Button {
+                        text: "Save";
+                        enabled: !root.scanning;
+                        clicked => { root.save-list(root.list-name); }
+                    }
+                }
+                Row {
+                    RowName { text: "File"; }
+                    LineEdit {
+                        enabled: !root.scanning;
+                        placeholder-text: "channels.csv";
+                        text <=> root.file-path;
+                    }
+                    Button {
+                        text: "Import";
+                        enabled: !root.scanning;
+                        clicked => { root.import-file(root.file-path); }
+                    }
+                    Button {
+                        text: "Export";
+                        clicked => { root.export-file(root.file-path); }
+                    }
+                }
+                Text {
+                    text: "Load replaces the list above. Saved lists are kept with your settings.";
+                    wrap: word-wrap;
+                    font-size: 11px;
+                }
+            }
         }
 
         Row {
@@ -1647,39 +1590,127 @@ export component ScannerWindow inherits Window {
             }
         }
         Text {
-            text: "The spectrum level a peak must reach to be looked at. It is not the squelch's scale: watch the picture to see where the noise sits.";
+            text: "Lowest spectrum level worth stopping for. Not the squelch scale: watch where the noise sits.";
             wrap: word-wrap;
             font-size: 11px;
         }
-        Row {
-            RowName { text: "Settle (ms)"; min-width: 110px; }
-            LineEdit {
-                enabled: !root.scanning;
-                text <=> root.settle-text;
-                edited => { root.edit(); }
+
+        Section {
+            vertical-stretch: 0;
+            title: "Excluded frequencies";
+            open: false;
+            Row {
+                RowName { text: "MHz"; }
+                LineEdit {
+                    enabled: !root.scanning;
+                    text <=> root.new-excluded;
+                    accepted(value) => { root.add-excluded(value); }
+                }
+                Button {
+                    text: "Add";
+                    enabled: !root.scanning;
+                    clicked => { root.add-excluded(root.new-excluded); }
+                }
+                Button {
+                    text: "Change";
+                    enabled: !root.scanning && root.excluded-selected >= 0;
+                    clicked => { root.change-excluded(root.excluded-selected, root.new-excluded); }
+                }
+            }
+            Rectangle {
+                height: 100px;
+                background: #0c0f1c;
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: #80808040;
+                if root.excluded.length == 0: Text {
+                    text: "Nothing excluded.";
+                    color: #8a90a0;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                ScrollView {
+                    VerticalLayout {
+                        // Rows keep their own height however few there are.
+                        alignment: start;
+                        spacing: 1px;
+                        for mhz[index] in root.excluded: Rectangle {
+                            height: 30px;
+                            background: index == root.excluded-selected ? #ff8a7a38
+                                : (pick.has-hover && !root.scanning ? #ffffff14 : transparent);
+                            pick := TouchArea {
+                                enabled: !root.scanning;
+                                clicked => {
+                                    root.excluded-selected = index;
+                                    root.new-excluded = mhz;
+                                }
+                            }
+                            // After the touch area, so the ✕ gets its own clicks.
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 4px;
+                                padding-top: 3px;
+                                padding-bottom: 3px;
+                                spacing: 6px;
+                                Text {
+                                    text: mhz + " MHz";
+                                    horizontal-stretch: 1;
+                                    vertical-alignment: center;
+                                }
+                                Button {
+                                    // A plain ×, as the font behind the window has no ✕.
+                                    text: "×";
+                                    min-width: 32px;
+                                    max-width: 32px;
+                                    enabled: !root.scanning;
+                                    clicked => { root.remove-excluded(index); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Text {
+                text: "The scan never stops on these, in either mode. Click one to change it in the box, then press Change. × removes it.";
+                wrap: word-wrap;
+                font-size: 11px;
             }
         }
-        Row {
-            RowName { text: "Resume (s)"; min-width: 110px; }
-            LineEdit {
-                enabled: !root.scanning;
-                text <=> root.resume-text;
-                edited => { root.edit(); }
+
+        Section {
+            vertical-stretch: 0;
+            title: "Timing";
+            open: false;
+            Row {
+                RowName { text: "Settle (ms)"; min-width: 110px; }
+                LineEdit {
+                    enabled: !root.scanning;
+                    text <=> root.settle-text;
+                    edited => { root.edit(); }
+                }
             }
-        }
-        Row {
-            RowName { text: "Max hold (s)"; min-width: 110px; }
-            LineEdit {
-                enabled: !root.scanning;
-                placeholder-text: "none";
-                text <=> root.hold-text;
-                edited => { root.edit(); }
+            Row {
+                RowName { text: "Resume (s)"; min-width: 110px; }
+                LineEdit {
+                    enabled: !root.scanning;
+                    text <=> root.resume-text;
+                    edited => { root.edit(); }
+                }
             }
-        }
-        Text {
-            text: "Settle: wait after moving before reading the signal. Resume: how long after a signal ends before scanning on. Max hold: the longest to stay on one signal. The scan uses the squelch to confirm, so the squelch must be on.";
-            wrap: word-wrap;
-            font-size: 11px;
+            Row {
+                RowName { text: "Max hold (s)"; min-width: 110px; }
+                LineEdit {
+                    enabled: !root.scanning;
+                    placeholder-text: "none";
+                    text <=> root.hold-text;
+                    edited => { root.edit(); }
+                }
+            }
+            Text {
+                text: "Settle: wait after moving before reading. Resume: wait after a signal ends before scanning on. Max hold: longest stay on one signal. The squelch must be on.";
+                wrap: word-wrap;
+                font-size: 11px;
+            }
         }
 
         Text {
@@ -1702,5 +1733,7 @@ export component ScannerWindow inherits Window {
             color: #ff9a8a;
             wrap: word-wrap;
         }
+        // Takes the spare height while the channel list is not there to.
+        if root.range-mode || !root.channels-open: Rectangle { vertical-stretch: 1; }
     }
 }

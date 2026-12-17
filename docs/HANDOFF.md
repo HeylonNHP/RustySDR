@@ -76,7 +76,7 @@ For the gates, also `cargo install cargo-deny typos-cli lychee`.
 | Step | Build | Done when | Radio |
 |---|---|---|---|
 | 7. GUI | 7a to 7e built, and sample rate and tuner filter controls, saving of what was tuned; some checks not yet reported | Everything works by keyboard; changes are heard | Yes |
-| 8. Target hardware | `--measure` built; one run on the 2010 laptop recorded; this PC and the Pi 4 not yet ([SUPPORT_RECORD.md](SUPPORT_RECORD.md)) | Processor use and a sustainable frame rate measured on each | Yes |
+| 8. Target hardware | `--measure` built; one run on the 2010 laptop recorded; this PC's is a 10-second check; the Pi 4B has only an informal `htop` look ("seems to run fine", about 1 core of 4 busy), no `--measure` run ([SUPPORT_RECORD.md](SUPPORT_RECORD.md)) | Processor use and a sustainable frame rate measured on each | Yes |
 
 **Do an early build on the Pi and the old laptop after step 5**, before the GUI is built.
 
@@ -169,7 +169,7 @@ to `ui`.
 **Not yet tried**
 
 - Whether the two auto-gain switches have a visible effect on the signal.
-- Anything on the Raspberry Pi. The old laptop has one measured run.
+- A `--measure` run on the Raspberry Pi. It has been run there and looked fine in `htop` (2026-12-18), but nothing was measured, and the renderer, sound and mode were not recorded. The old laptop has one measured run.
 
 **Speed-dependent tests.** Two tests in `engine/tests/runner.rs` failed in debug on the slower
 Windows PC. Reproduced on Linux with a contended core and changed on 2026-12-04: "the demodulator

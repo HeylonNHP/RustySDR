@@ -150,7 +150,7 @@ laptop: start, tune, listen in both modes, watch the waterfall, check underrun c
 Measure processor use, and find a frame rate each machine can sustain. Radio: yes.
 
 *The measuring is built (2026-12-05): `--measure 60`, recorded in
-[SUPPORT_RECORD.md](SUPPORT_RECORD.md). The 2010 laptop has one run recorded; the Pi has none.*
+[SUPPORT_RECORD.md](SUPPORT_RECORD.md). The 2010 laptop has one run recorded; the Pi has only an informal `htop` look (2026-12-18), no measured run.*
 
 Do an early build on the Pi and the laptop after step 5, so a performance problem shows up before
 the GUI is built around it.

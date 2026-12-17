@@ -43,7 +43,7 @@ everything and had no delay.
 | Machine | Measured | Result |
 |---|---|---|
 | Development PC (i9-14900HX) | Not yet | A 10-second muted check of the measuring itself, below |
-| Raspberry Pi 4, 64-bit OS | Not yet | |
+| Raspberry Pi 4B, 8 GB | 2026-12-18, htop only; no `--measure` run yet | Ran and "seems to run fine" (the user). About 1 core of 4 busy overall, 55 MB resident. Not a support record; see below |
 | 2010 first-generation Core i laptop (i7 M 640) | 2026-12-05, not maximized; the maximized run is still to do | Kept up in wide and narrow FM: nothing lost. The user: "It looked smooth and sounded clean." |
 
 ## Runs
@@ -124,3 +124,31 @@ Lost by the demodulator: 0; audio dropped: 0; lost by the spectrum (allowed): 0
 Sound gaps: 0 while measuring, 0 since Start
 Nothing lost on the way to the sound: yes
 ```
+
+### Raspberry Pi 4B (8 GB), 2026-12-18: informal look, not a support record
+
+Not a `--measure` run. The user built and ran it on the Pi (`target/maxspeed/RustySDR`, so a
+`maxspeed` build made on the Pi itself, which is allowed because it is the build host) and watched
+it in `htop` over SSH from the development PC, saying it "seems to run fine". The sample rate, mode,
+frequency, frames a second, radio, sound output, renderer, window size, OS image and kernel were
+not recorded, and nobody said whether the waterfall looked smooth or the sound was clean. The
+desktop was running `labwc` (a Wayland compositor) and `lxtask`, so the session was presumably
+Raspberry Pi OS with labwc; that is a guess from the process list.
+
+What the `htop` screenshot shows, one moment, about 1 h 8 min after boot:
+
+| Figure | Value |
+|---|---|
+| Per-core use | 21.5%, 28.7%, 28.9%, 19.6% (about 25% on average, so about 1 core of 4) |
+| RustySDR threads shown | 24.5%, 17.4%, 11.0%, 5.8%, 3.2% and five at 0.6%: about 0.6 of a core (htop's percentages are per core, and the list was cut off, so this is a lower bound) |
+| Compositor (`labwc`) | 14.2%, the next biggest user after the three busiest RustySDR threads |
+| Load average | 2.46, 2.92, 2.81 |
+| RustySDR memory | 55 MB resident, 933 MB virtual |
+| Memory in use | 524 MB of 7.64 GB; swap unused (0 of 2 GB) |
+
+So the receiver was well inside the four cores of a Pi 4 at that moment, with memory to spare. The
+compositor took a fifth of what RustySDR did, which matters on the weak machines: the window
+system's own cost counts against the 30 frames a second. This is one glance, not a measurement. To
+make it a record, follow "How to record a machine" above, and add the OS image, the kernel, the
+renderer line and whether `femtovg` (GLES, vc4/v3d) was tried, since the Pi is the target where
+the GPU path matters.

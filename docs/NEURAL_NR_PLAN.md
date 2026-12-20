@@ -25,7 +25,7 @@ spectral reducer, so that a machine too slow for it keeps using the built-in one
 | D1 | Run the ONNX model with **`tract`** (pure Rust); fall back to `ort` only if tract cannot run the graph or is too slow. | No native library to ship, build offline, or fit to a 2010 CPU without AVX. `ort` is still a release candidate and its prebuilt library may assume AVX (*unverified*). tract is what DeepFilterNet's own Rust runtime uses (real-time factor 0.19 on an i5-8250U, from its paper). |
 | D2 | Port only the **causal streaming** path of DPDFNet: Vorbis window `sin(π/2·sin²(π(n+½)/N))`, n_fft 320, hop 160, no centring, inverse FFT then the same window, overlap-add with no extra gain. | The offline path pads and centres; the streaming one does not. |
 | D3 | Read the model's **metadata** (`state_size`, `erb_norm_init`, `spec_norm_init`, sample rate, FFT size) at load, never hard-code it. | The initial state values are model-specific. |
-| D4 | **No downloader in the app** in the first version. The model file goes in `<config dir>/models/`; a missing file gives a clear message with the file name and URL. | A network client and TLS stack is a large dependency and a privacy surface; the first version should stay offline. |
+| D4 | **The app downloads the model itself, when it is needed and the user agrees** (changed 2026-12-20; phase 3b). Choosing Neural with the file missing asks "Download the model (9.7 MB, from huggingface.co)?"; nothing is fetched without a yes. The file goes in `<config dir>/models/`; placing it there by hand still works, and a message names the file and URL if the download is declined or fails. | The user wants it automatic. Asking first keeps the app from making network requests unannounced; the cost is an HTTP and TLS dependency (R7), kept in the binary and behind its own feature `model_download`. |
 | D5 | The method is a **per-mode setting next to the amount**: `NoiseReduction { on, method, db }`. The slider means "up to N dB" for both methods (for DPDFNet, as its `attn_limit_db`: the output is the enhanced audio blended with the original so noise is never turned down by more than N dB). | One slider, same meaning, whichever method. |
 | D6 | The neural code lives behind a **Cargo feature `neural_nr`**, on by default. Without it the dropdown shows only the built-in method. | Lets a slim build drop tract. |
 | D7 | Start with **one model, `dpdfnet2` at 16 kHz**. Variants (baseline, 8 kHz, 48 kHz) are a table of file names to add later. | Smallest first step; the table makes more cheap. |
@@ -83,14 +83,14 @@ audio at the channel's rate (32 / 51.2 / 64 kHz)        ← Denoiser::process, a
 - `<config dir>/models/dpdfnet2.onnx` (the folder pattern `channel_lists/` already uses; follows
   `--config-dir`). The error message names the file and
   `https://huggingface.co/Ceva-IP/DPDFNet/resolve/main/onnx/dpdfnet2.onnx`.
-- Not bundled: 10 MB per model, and a binary that carries weights must carry their notice.
+- Not bundled: 10 MB per model, and a binary that carries weights must carry their notice. Fetched on request by phase 3b.
 - Add the Apache-2.0 notice for DPDFNet to the docs (`docs/THIRD_PARTY.md`, or `README.md`).
 
 ## 4. Phases
 
 Every phase ends the same way: the five gates of CLAUDE.md §2 pass, the docs it touches are
 updated (§11.3), and it is **one commit**, so any phase can be reverted alone. A phase is not
-started until the one before it is committed. Phases 1 to 3 build the feature; 4 and 5 are
+started until the one before it is committed. Phases 1 to 3b build the feature; 4 and 5 are
 decided by measurements only the user can take.
 
 | Phase | What it delivers | Depends on |
@@ -99,6 +99,7 @@ decided by measurements only the user can take.
 | 1 | The method setting and dropdown, with the built-in method only | — |
 | 2 | The neural reducer's signal path, tested with a fake model | 1 |
 | 3 | The real model in `tract`, behind the feature | 2 |
+| 3b | Automatic download of the model, with a yes from the user | 3 |
 | 4 | Proof on real audio, and the measurements on slow machines | 3 |
 | 5 | The safety net: a guard, then optionally its own thread | 4 |
 | 6 | Notices, tooltips and the final docs | 3 |
@@ -162,6 +163,37 @@ channel rates 32, 51.2 and 64 kHz, and nothing allocates after construction.
 *Done when:* picking Neural in the dropdown with the file in place gives audio through the
 real chain; without the file, a clear message; the gates pass with and without the feature.
 
+### Phase 3b — automatic download of the model
+
+1. **When:** the user picks Neural and `<config dir>/models/dpdfnet2.onnx` is missing, or is
+   there but fails its checksum. The refusal from phase 1 becomes a question in the window:
+   "Neural noise reduction needs a 9.7 MB model file from huggingface.co. Download it now?"
+   with Download and Cancel. A saved Neural choice at start-up whose file is gone still falls
+   back to Spectral, with the same offer; nothing is fetched without a yes.
+2. **How:** a `model_download` module in the binary (`src/models.rs`, beside `saver.rs`, so
+   `engine` and `ui` stay free of network code and file access). It runs on its own thread,
+   never the window's, the demodulation's or the capture's. The window sends a new command
+   (`Command::DownloadModel`), and gets events back: progress in bytes, then done or failed
+   with a reason. The window shows a progress bar and a Cancel button.
+3. **What it checks:** the URL is fixed in the code (not read from the config or the network);
+   HTTPS only; the size is capped just above the expected 10,178,747 bytes; the SHA-256
+   (`4f0ee289…4dc94c`) must match before the file is used. The bytes go to a `.part` file in the
+   same folder and are renamed into place only when the checksum passes, so a half file is
+   never loaded. A mismatch deletes the part file and reports "the downloaded file was not the
+   expected model".
+4. **Dependency:** a small blocking HTTPS client (candidate: `ureq` with rustls) and `sha2`, in
+   the binary only, behind the Cargo feature `model_download` (default on). Checked first for
+   licence (`cargo deny`), MSRV 1.95 and tree size (R7). Without the feature the message
+   from phase 3 (file name and URL) stays.
+5. **Tests:** against a local test server on 127.0.0.1 (the URL is a parameter for tests only):
+   a good file, a wrong checksum, a file too large, a dropped connection and a cancel. None of
+   them touches the real network.
+6. Offline use is unchanged: with the file in place nothing ever connects.
+
+*Done when:* on a machine without the file, picking Neural, saying yes and waiting gives
+working Neural audio with no manual step; saying no changes nothing; the gates pass with and
+without `model_download`.
+
 ### Phase 4 — real audio, and the slow machines
 
 1. A comparison test on real narrow FM with hiss and on speech (as the spectral reducer's was
@@ -206,16 +238,18 @@ dropdown that say honestly what Neural is and costs, `BUILD.md` (the model's pla
 | R4 | The model's internal look-ahead delays its output by an unknown number of frames, so `latency()` is only approximate. | Measure with a test signal; the squelch and SSB gain tolerate about one hop. Record the figure. |
 | R5 | The initial state, normalisation or window differs from the Python reference in a way only a frame-by-frame comparison finds. | Phase 0 step 3. |
 | R6 | A new dependency tree (tract) adds build time and MSRV or licence problems. | `cargo deny`; the `neural_nr` feature; check tract's `rust-version` against 1.95. |
+| R7 | The download adds a TLS stack (the largest new dependency in the project), and a network request is a privacy surface. | A yes before every first fetch, a fixed URL, a checksum, its own feature, the code in the binary only, `cargo deny`; no telemetry and no retries in the background. |
 
 ## 6. What is still needed from the user
 
-1. Go-ahead for phases 1 to 3 (and 6), and a yes or change on D1, D4, D6 and D7.
+1. Go-ahead for phases 1 to 3, 3b and 6, and a yes or change on D1, D4, D6 and D7.
 2. In phase 4: real recordings or listening on real stations, and `--measure` runs on the Pi 4
    and the 2010 laptop. Only the user can do these.
 3. After phase 4: whether 5a (the guard) and 5b (its own thread) are wanted.
 
 (The model download and the Python reference were done in phase 0; nothing else needs downloading
-except `tract` and its dependencies from crates.io when phase 3 adds them.)
+except `tract` and its dependencies from crates.io when phase 3 adds them, and the HTTP client and
+`sha2` when phase 3b does.)
 
 ## 7. Phase 0 results (2026-12-20)
 

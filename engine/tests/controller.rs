@@ -35,6 +35,7 @@ fn listen() -> ListenSettings {
         tone: Tone::default(),
         cut: AudioCut::default(),
         noise_reduction: messages::NoiseReduction::default(),
+        noise_blanking: messages::NoiseBlanking::default(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
         click_suppressor: true,
@@ -1644,4 +1645,49 @@ fn each_mode_keeps_its_own_noise_reduction() {
     assert_eq!(after(choose(set(true, 9))), set(true, 9));
     assert_eq!(after(mode(DemodMode::Am)), off);
     assert_eq!(after(mode(DemodMode::FmNarrow)), set(true, 9));
+}
+
+#[test]
+fn the_noise_blanker_is_one_setting_for_every_mode() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let after = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        state.vfos[0].settings.noise_blanking
+    };
+    let off = messages::NoiseBlanking::default();
+    let set = |on, times| messages::NoiseBlanking::new(on, times).expect("number");
+    let choose = |blanking| Command::SetNoiseBlanking { vfo, blanking };
+    assert_eq!(
+        after(Command::SetMode {
+            vfo,
+            mode: DemodMode::FmNarrow
+        }),
+        off
+    );
+    // On while stopped, then another number while running.
+    assert_eq!(after(choose(set(true, 8))), set(true, 8));
+    assert_eq!(after(Command::Start), set(true, 8));
+    assert_eq!(after(choose(set(true, 4))), set(true, 4));
+    // Unlike noise reduction, a change of mode leaves it as it is.
+    assert_eq!(
+        after(Command::SetMode {
+            vfo,
+            mode: DemodMode::Am
+        }),
+        set(true, 4)
+    );
+    assert_eq!(
+        after(Command::SetMode {
+            vfo,
+            mode: DemodMode::FmWide
+        }),
+        set(true, 4)
+    );
 }

@@ -12,7 +12,8 @@ use std::time::Duration;
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
+    NoiseBlanking, NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::traits::{Observer as _, Producer as _, Split};
@@ -47,6 +48,8 @@ pub struct DemodSettings {
     pub cut: AudioCut,
     /// Used in every mode but wide FM.
     pub noise_reduction: NoiseReduction,
+    /// Used in every mode.
+    pub noise_blanking: NoiseBlanking,
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
@@ -78,6 +81,7 @@ impl DemodSettings {
         demod.set_tone(self.tone);
         demod.set_cut(self.cut);
         demod.set_noise_reduction(self.noise_reduction);
+        demod.set_noise_blanking(self.noise_blanking);
         demod.set_stereo(self.stereo, self.stereo_threshold);
         demod.set_click_suppressor(self.click_suppressor);
         demod.set_zero_tail(self.zero_tail);
@@ -138,6 +142,7 @@ enum Control {
     Cut(AudioCut),
     /// Only the amount: switching it on or off takes a new chain.
     NoiseReduction(NoiseReduction),
+    NoiseBlanking(NoiseBlanking),
     StereoThreshold(StereoThreshold),
     ClickSuppressor(bool),
     /// Start or stop copying the audio to a recording.
@@ -276,6 +281,12 @@ impl DemodWorker {
         Ok(())
     }
 
+    /// Change the noise blanker, on or off or how loud a spike must be, without a gap.
+    pub fn set_noise_blanking(&mut self, noise_blanking: NoiseBlanking) {
+        self.settings.noise_blanking = noise_blanking;
+        self.send(Control::NoiseBlanking(noise_blanking));
+    }
+
     /// Change the tone control, without a gap.
     pub fn set_tone(&mut self, tone: Tone) {
         self.settings.tone = tone;
@@ -396,6 +407,9 @@ fn run(
                 Control::Cut(cut) => demod.set_cut(cut),
                 Control::NoiseReduction(noise_reduction) => {
                     demod.set_noise_reduction(noise_reduction);
+                },
+                Control::NoiseBlanking(noise_blanking) => {
+                    demod.set_noise_blanking(noise_blanking);
                 },
                 Control::StereoThreshold(threshold) => demod.set_stereo_threshold(threshold),
                 Control::ClickSuppressor(on) => demod.set_click_suppressor(on),

@@ -1503,6 +1503,26 @@ sections that mention them describe the program as it was.
 | Ctrl-C and `SIGTERM` (Unix) | Close the window as by hand; a second Ctrl-C ends the program at once. | `--listen` stopped cleanly, and a recording must be finished. |
 | `--probe-radio`, `--measure` | Kept. | Radio setup and step 8 use them. |
 
+## Noise blanker (2026-12-20)
+
+An impulse blanker for ignition, power-line and switching-supply clicks, which the spectral
+reducer cannot catch. Code in `engine/src/dsp/blanker.rs`. The shape follows WDSP's `nob.c` and
+CuteSDR's `CNoiseProc`, which were read through summaries only and written afresh, not copied.
+
+| Choice | Value | Why |
+|---|---|---|
+| Place in the chain | On the radio's samples at the capture rate, first in `Demodulator::process`, before the mixer and every filter | A filter spreads a click into a thud; at the 48 kHz channel rate one sample is 21 µs, as long as a whole click. Mixing leaves power alone, so it need not come first. |
+| Not a `Denoiser` | A separate block on complex samples | `Denoiser` works in place on demodulated audio. |
+| Detection | A sample whose power is over a set multiple of a 5 ms running average, the average fed no more than that multiple, and nothing judged for the first 5 ms | A spike hardly moves the average, a station keying up lifts it within about a millisecond (tested), and start-up does not blank everything. Bad samples are zeroed first. |
+| Action | The gain falls in a straight line over 10 µs, is nothing from 5 µs before the spike to 20 µs after the last one, and rises again; the samples are held back by the 15 µs that takes | Zero gain with no ramp is a click of its own, and in FM a gap of nothing makes the discriminator click. Where nothing triggers the output is the input, exactly, 15 µs late; no squelch delay is needed. |
+| Control | A tick box and a slider, "Over N × usual" in amplitude, 2 to 20, 5 to begin with; off to begin with; one setting for every mode, wide FM included (`[session] nb`) | Ignition does not depend on the mode, and wide FM's own click suppressor works on its audio. Switching it on allocates a few dozen samples between blocks; the number changes with no gap. |
+| Cost | 10 s of 2.048 MS/s took 147 ms in a release build on the i9-14900HX (about 1.5% of one core), measured with a temporary test that was not kept. Pi 4 and the 2010 Core i: not measured | |
+| Test | Narrow FM with 4 µs spikes every 2.5 ms at 30 times the carrier: the audio's error against the clean run fell from 0.204 to 0.0015 | |
+| Not shown | The waterfall and spectrum do not show the blanking: the spectrum worker has its own ring | |
+
+Not built: an audio-stage blanker, linear-prediction fill, a threshold that follows the noise.
+The default of 5 is from CuteSDR's 4 and has not been tuned on real ignition noise.
+
 ## Noise reduction (2026-12-13)
 
 The "Standard" level of [NOISE_REDUCTION_RESEARCH.md](NOISE_REDUCTION_RESEARCH.md), asked for by

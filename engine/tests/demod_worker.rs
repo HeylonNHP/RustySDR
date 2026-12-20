@@ -41,6 +41,7 @@ fn settings() -> DemodSettings {
         tone: Tone::default(),
         cut: AudioCut::default(),
         noise_reduction: messages::NoiseReduction::default(),
+        noise_blanking: messages::NoiseBlanking::default(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
         click_suppressor: true,

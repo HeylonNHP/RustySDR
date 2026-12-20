@@ -42,6 +42,7 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
                 tone: messages::Tone::default(),
                 cut: messages::AudioCut::default(),
                 noise_reduction: messages::NoiseReduction::default(),
+                noise_blanking: messages::NoiseBlanking::default(),
                 stereo: messages::StereoMode::default(),
                 stereo_threshold: messages::StereoThreshold::default(),
                 click_suppressor: true,
@@ -357,6 +358,22 @@ fn the_noise_reduction_amount_is_held_to_its_range() {
             Some(Command::SetNoiseReduction {
                 vfo: VfoId(0),
                 reduction
+            })
+        );
+    }
+}
+
+#[test]
+fn the_noise_blanker_number_is_held_to_its_range() {
+    let mut view = model(1, state(false, Some("a")));
+    for (asked, sent) in [(5.4, 5), (0.0, 2), (99.0, 20)] {
+        let command = view.set_noise_blanking(true, asked);
+        let blanking = messages::NoiseBlanking::new(true, sent).expect("number");
+        assert_eq!(
+            command,
+            Some(Command::SetNoiseBlanking {
+                vfo: VfoId(0),
+                blanking
             })
         );
     }

@@ -161,6 +161,9 @@ pub struct SessionConfig {
     /// Wide FM's click suppressor.
     #[serde(deserialize_with = "lenient")]
     pub click_suppressor: Option<bool>,
+    /// The impulse noise blanker, which works in every mode.
+    #[serde(deserialize_with = "lenient")]
+    pub nb: Option<SavedNoiseBlanking>,
     #[serde(deserialize_with = "lenient")]
     pub ssb_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]
@@ -249,6 +252,13 @@ pub struct SavedTone {
 pub struct SavedNoiseReduction {
     pub on: bool,
     pub db: i64,
+}
+
+/// The impulse noise blanker as it was left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SavedNoiseBlanking {
+    pub on: bool,
+    pub times: i64,
 }
 
 /// The audio cuts as they were left.

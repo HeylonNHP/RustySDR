@@ -296,6 +296,9 @@ export component MainWindow inherits Window {
     in-out property <bool> tone-on;
     in-out property <float> tone-db;
     callback tone-changed(bool, float);
+    in-out property <bool> noise-blanking-on;
+    in-out property <float> noise-blanking-times: 5;
+    callback noise-blanking-changed(bool, float);
     in-out property <bool> noise-reduction-on;
     in-out property <float> noise-reduction-db: 12;
     callback noise-reduction-changed(bool, float);
@@ -691,6 +694,31 @@ export component MainWindow inherits Window {
                                     current-index <=> root.de-emphasis-index;
                                     selected => { root.choose-de-emphasis(self.current-index); }
                                     changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                            }
+                            CheckBox {
+                                text: "Noise blanker";
+                                checked <=> root.noise-blanking-on;
+                                toggled => { root.noise-blanking-changed(self.checked, root.noise-blanking-times); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Mutes the sharp clicks and pops of car ignition, power lines and cheap chargers for an instant, before they are smeared into a thud. It does nothing for steady hiss, which is noise reduction's work. Too low a number mutes the signal you want. It works in every mode.");
+                                }
+                            }
+                            Row {
+                                Slider {
+                                    enabled: root.noise-blanking-on;
+                                    minimum: 2;
+                                    maximum: 20;
+                                    step: 1;
+                                    value <=> root.noise-blanking-times;
+                                    changed(value) => { root.noise-blanking-changed(root.noise-blanking-on, value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                Text {
+                                    text: "Over " + round(root.noise-blanking-times) + " × usual";
+                                    min-width: 90px;
+                                    vertical-alignment: center;
                                 }
                             }
                             if !root.wide-fm: CheckBox {

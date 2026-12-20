@@ -16,9 +16,9 @@ use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, NoiseReduction,
-    RecordingRate, RecordingSettings, SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth,
-    Volume, ZeroTail,
+    FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, NoiseBlanking,
+    NoiseReduction, RecordingRate, RecordingSettings, SampleRate, Squelch, StereoThreshold, Tone,
+    TunerBandwidth, Volume, ZeroTail,
 };
 use settings::{Config, SessionConfig};
 
@@ -289,6 +289,14 @@ fn tones(session: &SessionConfig) -> Tones {
     tones
 }
 
+/// The noise blanker as it was left.
+fn noise_blanking(session: &SessionConfig) -> NoiseBlanking {
+    restored("nb", session.nb, |saved| {
+        NoiseBlanking::new(saved.on, u8::try_from(saved.times).ok()?)
+    })
+    .unwrap_or_default()
+}
+
 /// Each mode's noise reduction as it was left.
 fn noise_reductions(session: &SessionConfig) -> NoiseReductions {
     let mut reductions = NoiseReductions::default();
@@ -365,6 +373,7 @@ fn defaults(
     })
     .unwrap_or_default();
     let click_suppressor = session.click_suppressor.unwrap_or(true);
+    let noise_blanking = noise_blanking(session);
     let am_detector = restored(
         "am_detector",
         session.am_detector.as_deref(),
@@ -457,6 +466,7 @@ fn defaults(
             tone: Tone::default(),
             cut,
             noise_reduction: NoiseReduction::default(),
+            noise_blanking,
             stereo,
             stereo_threshold,
             click_suppressor,

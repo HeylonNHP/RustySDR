@@ -2,8 +2,8 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
-    DirectSampling, FftSize, FrameRate, FrequencyCorrection, NoiseReduction, Squelch, StereoMode,
-    StereoThreshold, Tone, VfoId, VfoSettings, Volume, ZeroTail,
+    DirectSampling, FftSize, FrameRate, FrequencyCorrection, NoiseBlanking, NoiseReduction,
+    Squelch, StereoMode, StereoThreshold, Tone, VfoId, VfoSettings, Volume, ZeroTail,
 };
 
 use super::ViewModel;
@@ -492,6 +492,29 @@ impl ViewModel {
             .clamp(f32::from(Tone::MIN_DB), f32::from(Tone::MAX_DB)) as i8;
         let tone = Tone::new(on, db)?;
         self.for_vfo(|vfo| Command::SetTone { vfo, tone })
+    }
+
+    pub(crate) fn noise_blanking_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.noise_blanking.on)
+    }
+
+    pub(crate) fn noise_blanking_times(&self) -> f32 {
+        f32::from(
+            self.vfo()
+                .map_or(NoiseBlanking::DEFAULT, |vfo| vfo.noise_blanking)
+                .times(),
+        )
+    }
+
+    /// The blanker's box or slider changed. Both come from the window, which may be ahead of
+    /// the last state received.
+    pub(crate) fn set_noise_blanking(&mut self, on: bool, times: f32) -> Option<Command> {
+        let times = times.round().clamp(
+            f32::from(NoiseBlanking::MIN_TIMES),
+            f32::from(NoiseBlanking::MAX_TIMES),
+        ) as u8;
+        let blanking = NoiseBlanking::new(on, times)?;
+        self.for_vfo(|vfo| Command::SetNoiseBlanking { vfo, blanking })
     }
 
     pub(crate) fn noise_reduction_on(&self) -> bool {

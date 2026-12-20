@@ -1010,6 +1010,10 @@ impl Link {
             let link = self.clone();
             move |on, db| link.act(|model| model.set_tone(on, db))
         });
+        window.on_noise_blanking_changed({
+            let link = self.clone();
+            move |on, times| link.act(|model| model.set_noise_blanking(on, times))
+        });
         window.on_noise_reduction_changed({
             let link = self.clone();
             move |on, db| link.act(|model| model.set_noise_reduction(on, db))
@@ -1601,6 +1605,8 @@ impl Link {
             window.set_low_pass_on(model.low_pass_on());
             window.set_tone_on(model.tone_on());
             window.set_tone_db(model.tone_db());
+            window.set_noise_blanking_on(model.noise_blanking_on());
+            window.set_noise_blanking_times(model.noise_blanking_times());
             window.set_noise_reduction_on(model.noise_reduction_on());
             window.set_noise_reduction_db(model.noise_reduction_db());
             window.set_tail_on(model.tail_on());

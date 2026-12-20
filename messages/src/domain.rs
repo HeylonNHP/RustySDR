@@ -283,6 +283,41 @@ impl Default for NoiseReduction {
     }
 }
 
+/// The impulse noise blanker: whether it is in use, and how loud a spike must be, in times the
+/// usual level, to be muted. Off, the samples are left exactly as they are, and the number is
+/// remembered. It works in every mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NoiseBlanking {
+    pub on: bool,
+    times: u8,
+}
+
+impl NoiseBlanking {
+    pub const MIN_TIMES: u8 = 2;
+    pub const MAX_TIMES: u8 = 20;
+    pub const DEFAULT: Self = Self {
+        on: false,
+        times: 5,
+    };
+
+    /// Rejects numbers outside 2 to 20.
+    pub fn new(on: bool, times: u8) -> Option<Self> {
+        (Self::MIN_TIMES..=Self::MAX_TIMES)
+            .contains(&times)
+            .then_some(Self { on, times })
+    }
+
+    pub fn times(self) -> u8 {
+        self.times
+    }
+}
+
+impl Default for NoiseBlanking {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 /// How wide FM's stereo is decoded: not at all, always when there is a pilot, or only as far as
 /// the signal is good enough, like a car radio.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]

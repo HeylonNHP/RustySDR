@@ -12,9 +12,9 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
     DeviceId, DeviceInfo, DeviceSettings, Event, FftSize, FrameRate, Frequency, Gain, Hardware,
-    NoiseReduction, RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot,
-    StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
-    ZeroTail,
+    NoiseBlanking, NoiseReduction, RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch,
+    StateSnapshot, StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState,
+    Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 
@@ -531,12 +531,11 @@ impl<B: Backend> Controller<B> {
             Command::SetTone { vfo, tone } => self.set_tone(vfo, tone),
             Command::SetCut { vfo, cut } => self.set_cut(vfo, cut),
             Command::SetNoiseReduction { vfo, reduction } => self.set_reduction(vfo, reduction),
+            Command::SetNoiseBlanking { vfo, blanking } => self.set_noise_blanking(vfo, blanking),
             Command::SetStereo { vfo, stereo } => {
                 self.if_known(vfo, |this| this.set_stereo(stereo));
             },
-            Command::SetClickSuppressor { vfo, on } => {
-                self.if_known(vfo, |this| this.set_click_suppressor(on));
-            },
+            Command::SetClickSuppressor { vfo, on } => self.set_click_suppressor(vfo, on),
             Command::SetStereoThreshold { vfo, threshold } => {
                 self.if_known(vfo, |this| this.set_stereo_threshold(threshold));
             },
@@ -945,12 +944,24 @@ impl<B: Backend> Controller<B> {
         }
     }
 
-    fn set_click_suppressor(&mut self, on: bool) {
-        self.defaults.listen.click_suppressor = on;
-        if let Some(running) = &mut self.running {
-            running.session.set_click_suppressor(on);
-        }
-        self.send_state();
+    fn set_noise_blanking(&mut self, vfo: VfoId, blanking: NoiseBlanking) {
+        self.if_known(vfo, |this| {
+            this.defaults.listen.noise_blanking = blanking;
+            if let Some(running) = &mut this.running {
+                running.session.set_noise_blanking(blanking);
+            }
+            this.send_state();
+        });
+    }
+
+    fn set_click_suppressor(&mut self, vfo: VfoId, on: bool) {
+        self.if_known(vfo, |this| {
+            this.defaults.listen.click_suppressor = on;
+            if let Some(running) = &mut this.running {
+                running.session.set_click_suppressor(on);
+            }
+            this.send_state();
+        });
     }
 
     fn set_stereo_threshold(&mut self, threshold: StereoThreshold) {
@@ -1351,6 +1362,7 @@ impl<B: Backend> Controller<B> {
                     tone: listen.tone,
                     cut: listen.cut,
                     noise_reduction: listen.noise_reduction,
+                    noise_blanking: listen.noise_blanking,
                     stereo: listen.stereo,
                     stereo_threshold: listen.stereo_threshold,
                     click_suppressor: listen.click_suppressor,

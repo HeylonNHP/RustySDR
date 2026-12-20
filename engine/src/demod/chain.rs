@@ -3,7 +3,8 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
+    NoiseBlanking, NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    ZeroTail,
 };
 use num_complex::Complex32;
 
@@ -14,6 +15,7 @@ use super::reduction::Reduction;
 use super::ssb::{self, SsbDemod};
 use super::stereo::{StereoDecoder, width_fits_stereo};
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
+use crate::dsp::blanker::NoiseBlanker;
 use crate::dsp::decimate::Decimator;
 use crate::dsp::denoiser::Denoiser;
 use crate::dsp::design::{STOPBAND_DB, lowpass};
@@ -79,6 +81,8 @@ pub struct Demodulator {
     intermediate_hz: f64,
     /// How far from the dial frequency the channel's middle is: nothing except in SSB.
     middle_hz: f64,
+    /// Mutes impulse noise in the radio's samples, when it is on.
+    blanker: Option<NoiseBlanker>,
     mixer: Mixer,
     decimator: Option<Decimator>,
     channel: OverlapAdd,
@@ -204,6 +208,7 @@ impl Demodulator {
             mode,
             intermediate_hz,
             middle_hz,
+            blanker: None,
             mixer: Mixer::new(f64::from(rate_hz), offset_hz as f64 + middle_hz),
             decimator,
             channel,
@@ -307,6 +312,20 @@ impl Demodulator {
     /// Set the tone control. It takes effect on the next block, without a click.
     pub fn set_tone(&mut self, tone: Tone) {
         self.each_post(|post| post.set_tone(tone));
+    }
+
+    /// Set the impulse noise blanker. Switching it on allocates a few dozen samples; changing
+    /// how loud a spike must be does not, and has no gap. It works in every mode.
+    pub fn set_noise_blanking(&mut self, blanking: NoiseBlanking) {
+        if !blanking.on {
+            self.blanker = None;
+            return;
+        }
+        let times = f32::from(blanking.times());
+        match &mut self.blanker {
+            Some(blanker) => blanker.set_times(times),
+            None => self.blanker = Some(NoiseBlanker::new(f64::from(self.rate_hz), times)),
+        }
     }
 
     /// Set the noise reduction; it does nothing in wide FM. Switching it on allocates, so do
@@ -416,6 +435,10 @@ impl Demodulator {
     pub fn process(&mut self, input: &[Complex32], audio: &mut Vec<f32>) {
         self.shifted.clear();
         self.shifted.extend_from_slice(input);
+        // Before any filter, which would spread a click; mixing does not change the power.
+        if let Some(blanker) = &mut self.blanker {
+            blanker.process(&mut self.shifted);
+        }
         self.mixer.process(&mut self.shifted);
 
         self.decimated.clear();

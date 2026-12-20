@@ -7,7 +7,8 @@ use engine::demod::{AUDIO_RATE_HZ, chain::Demodulator, peak_deviation_hz};
 use engine::device::{BLOCK_SAMPLES, OpenRadio, synthetic};
 use engine::frontend::FrontEnd;
 use messages::{
-    ChannelWidth, DeEmphasis, DemodMode, Frequency, NoiseReduction, SampleRate, Squelch,
+    ChannelWidth, DeEmphasis, DemodMode, Frequency, NoiseBlanking, NoiseReduction, SampleRate,
+    Squelch,
 };
 use num_complex::Complex32;
 
@@ -770,4 +771,60 @@ fn noise_reduction_quietens_narrow_fm_between_syllables() {
     println!("tone scaled by {kept}, gap down {quieter:.1} dB");
     assert!((0.8..1.2).contains(&kept), "the tone was scaled by {kept}");
     assert!(quieter > 9.0, "the gap went down only {quieter:.1} dB");
+}
+
+/// Narrow FM at 2.048 MS/s with a spike of ignition-like noise every few thousand samples, if
+/// `spikes`, demodulated with the blanker on or off.
+fn narrow_fm_with_spikes(spikes: bool, blank: bool) -> Vec<f32> {
+    let case = Case::narrow(2_048_000, ChannelWidth::NARROW_12_5_KHZ);
+    let mut blocks = read_blocks(&mut open(case, 0), 30);
+    add_noise(&mut blocks, 0.001);
+    if spikes {
+        for (at, sample) in blocks.iter_mut().flatten().enumerate() {
+            // Eight samples, 4 microseconds, at thirty times the carrier, every 2.5 ms.
+            if at % 5_120 < 8 {
+                *sample = Complex32::new(30.0, 20.0);
+            }
+        }
+    }
+    let mut demod = case.demodulator();
+    demod.set_noise_blanking(NoiseBlanking::new(blank, 5).expect("number"));
+    let mut audio = Vec::new();
+    for block in &blocks {
+        demod.process(block, &mut audio);
+    }
+    audio
+}
+
+/// The root mean square of the difference between two runs, after they have settled.
+fn difference(a: &[f32], b: &[f32]) -> f64 {
+    let (a, b) = (settled(a), settled(b));
+    let sum: f64 = a.iter().zip(b).map(|(a, b)| f64::from(a - b).powi(2)).sum();
+    (sum / a.len().min(b.len()) as f64).sqrt()
+}
+
+#[test]
+fn the_noise_blanker_removes_ignition_clicks_from_narrow_fm_audio() {
+    let spoiled = difference(
+        &narrow_fm_with_spikes(true, false),
+        &narrow_fm_with_spikes(false, false),
+    );
+    let cured = difference(
+        &narrow_fm_with_spikes(true, true),
+        &narrow_fm_with_spikes(false, true),
+    );
+    assert!(spoiled > 0.05, "the clicks did little harm: {spoiled}");
+    assert!(
+        cured < spoiled / 4.0,
+        "clicks left {cured} of {spoiled} in the audio"
+    );
+}
+
+#[test]
+fn the_noise_blanker_leaves_a_clean_station_as_it_is() {
+    let off = narrow_fm_with_spikes(false, false);
+    let on = narrow_fm_with_spikes(false, true);
+    // It is a few microseconds late, which moves the tone a little; the tone is the same size.
+    let size = |audio: &[f32]| level(settled(audio), 1_000.0);
+    assert!((size(&on) - size(&off)).abs() < 0.01 * size(&off));
 }

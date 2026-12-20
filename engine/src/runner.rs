@@ -15,8 +15,8 @@ use std::thread::JoinHandle;
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
     DirectSampling, FftSize, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware,
-    NoiseReduction, SampleRate, SpectrumFrame, Squelch, StereoMode, StereoThreshold, Tone,
-    TunerBandwidth, ZeroTail,
+    NoiseBlanking, NoiseReduction, SampleRate, SpectrumFrame, Squelch, StereoMode, StereoThreshold,
+    Tone, TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
@@ -132,6 +132,8 @@ pub struct ListenSettings {
     pub cut: AudioCut,
     /// The noise reduction for the mode in use.
     pub noise_reduction: NoiseReduction,
+    /// Used in every mode.
+    pub noise_blanking: NoiseBlanking,
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
@@ -358,6 +360,7 @@ impl Session {
                 tone: settings.tone,
                 cut: settings.cut,
                 noise_reduction: settings.noise_reduction,
+                noise_blanking: settings.noise_blanking,
                 stereo: settings.stereo,
                 stereo_threshold: settings.stereo_threshold,
                 click_suppressor: settings.click_suppressor,
@@ -580,6 +583,14 @@ impl Session {
         }
         self.settings.noise_reduction = noise_reduction;
         Ok(())
+    }
+
+    /// Change the noise blanker while receiving, without a gap.
+    pub fn set_noise_blanking(&mut self, noise_blanking: NoiseBlanking) {
+        if let Some(worker) = &mut self.worker {
+            worker.set_noise_blanking(noise_blanking);
+        }
+        self.settings.noise_blanking = noise_blanking;
     }
 
     /// Change the tone control while receiving.

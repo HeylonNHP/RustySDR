@@ -48,6 +48,14 @@ everything and had no delay.
 
 ## Runs
 
+### Neural noise reduction, 2026-12-20: reported by the user, not measured
+
+The neural method (DPDFNet) was tried on two machines. The user reported, without numbers: the
+2010 Dell laptop can run it; the Raspberry Pi 4B cannot. Neither run was a `--measure` run, so
+nothing here says how much of a core it uses or how close the Pi came. To make it a record, follow
+"How to record a machine" with Neural on, once with the squelch open and once closed (it rests
+while closed).
+
 ### Development PC, 2026-12-05: check of the measuring, not a support record
 
 10 seconds, muted, window not maximized, so sound was not judged by ear.

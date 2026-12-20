@@ -260,12 +260,18 @@ is cleaned as well). Not measured: the saving on the Pi 4 and the 2010 laptop.
   thread may gain little. A lighter model variant (`baseline`, about a quarter of the cost, D7)
   is the cheaper alternative and is tried first.
 
-### Phase 6 — notices and final docs
+### Phase 6 — notices and final docs. Done.
 
 The Apache-2.0 notice for DPDFNet (`docs/THIRD_PARTY.md` or the README), tooltips on the
 dropdown that say honestly what Neural is and costs, `BUILD.md` (the model's place and URL),
 `CLAUDE.md`'s implementation-state paragraph, `HANDOFF.md`, and `FEATURE_GAPS.md` (the DeepFilterNet
 "Voice" entry). Can be done right after phase 3.
+
+*As built:* `docs/THIRD_PARTY.md` (new; the notice, with the licence text left to be copied from
+Ceva's repository if the file is ever bundled, since nothing here ships it), a longer tooltip on the
+Method dropdown, a "Neural noise reduction" section in `BUILD.md`, `CLAUDE.md` (implementation
+state and the document list), `HANDOFF.md`, `FEATURE_GAPS.md`, and an unmeasured entry in
+`SUPPORT_RECORD.md`. Not changed: the README's licence section, which still reads correctly.
 
 ## 5. Risks
 

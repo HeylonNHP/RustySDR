@@ -748,7 +748,7 @@ export component MainWindow inherits Window {
                                     selected => { root.choose-noise-method(self.current-index); }
                                     changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                                     Tooltip {
-                                        text: @markdown("How noise is reduced. **Spectral** learns the noise in each frequency and turns it down, and is light enough for any computer. **Neural** uses a trained network, which can do better on voices but needs much more processing power and a model file. Each mode keeps its own choice.");
+                                        text: @markdown("How noise is reduced. **Spectral** learns the noise in each frequency and turns it down. It is light enough for any computer. **Neural** uses a trained speech network (DPDFNet). It can do better on voices, but it needs a 9.7 MB model file, which it offers to download, a lot more processing power than Spectral, and it delays the audio by about 60 ms. A Raspberry Pi 4 cannot run it; a 2010 laptop can. It rests while the squelch is closed, so it costs nothing when nothing is heard. Each mode keeps its own choice.");
                                     }
                                 }
                             }

@@ -264,6 +264,37 @@ while setting up a machine.
 
 ---
 
+## Neural noise reduction
+
+The Neural noise-reduction method runs a trained network ([DPDFNet](https://github.com/ceva-ip/DPDFNet),
+Apache-2.0; see [`THIRD_PARTY.md`](THIRD_PARTY.md)). It needs nothing installed, but it is built in
+by two Cargo features, both on by default:
+
+- `neural_nr` builds the part that runs the model (the pure-Rust `tract` library). Without it the
+  Neural choice is refused with a message saying this build was made without it.
+- `model_download` builds the part that offers to fetch the model file (an HTTPS client, with
+  `rustls` and the system's certificate store). Without it nothing is ever fetched, and the model
+  file has to be placed by hand.
+
+Turn them off with `--no-default-features`, adding back what you want (`--features rtlsdr,audio_output`).
+
+**The model file** is `dpdfnet2.onnx`, 9.7 MB, in the `models` folder inside the config directory
+(Linux `~/.config/RustySDR/models/`, Windows `%APPDATA%\RustySDR\models\`, or the folder given
+with `--config-dir`). Choosing Neural without it shows "Download the model?"; nothing is fetched
+without a yes. To place it by hand, download
+<https://huggingface.co/Ceva-IP/DPDFNet/resolve/main/onnx/dpdfnet2.onnx> into that folder; its
+SHA-256 is `4f0ee28935b4a32abecc717d745416976565834d839601acf43031094b4dc94c`.
+
+**Testing it.** The tests that use the real model do nothing unless a folder holding the file is named:
+
+```bash
+RUSTYSDR_TEST_MODELS=/path/to/models cargo test -p engine --release --test neural_model
+```
+
+**Speed.** The model is much heavier than the Spectral method. It has run on a 2010 Core i laptop
+and a modern PC, and does not run on a Raspberry Pi 4 (see [`SUPPORT_RECORD.md`](SUPPORT_RECORD.md)).
+It rests, doing no work, while the squelch is closed.
+
 ## Linux
 
 Build on the machine that will run it. A program built on a newer system may not start on an older

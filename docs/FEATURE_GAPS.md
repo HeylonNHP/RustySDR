@@ -103,7 +103,7 @@ RustySDR's display is good; what it lacks is the *measurement* layer.
 
 | Missing capability | Who has it | Notes |
 |---|---|---|
-| **Noise reduction** (spectral NR, profile-based NR, NN-based NR) | SDR# (IF/AF NR profiles, NINR with voice detection), SDR++ (IF NR with APT/voice/narrowband profiles), SDRangel (VST3/EQ denoiser) ([2], [4], [7]) | RustySDR has spectral noise reduction for NFM, AM and SSB; no profile-based or neural NR; see [`NOISE_REDUCTION_RESEARCH.md`](./NOISE_REDUCTION_RESEARCH.md). |
+| **Noise reduction** (spectral NR, profile-based NR, NN-based NR) | SDR# (IF/AF NR profiles, NINR with voice detection), SDR++ (IF NR with APT/voice/narrowband profiles), SDRangel (VST3/EQ denoiser) ([2], [4], [7]) | RustySDR has spectral noise reduction for NFM, AM and SSB, and an optional neural method (DPDFNet, downloaded on request; too heavy for a Raspberry Pi 4; see [`NEURAL_NR_PLAN.md`](./NEURAL_NR_PLAN.md)). No profile-based NR; see [`NOISE_REDUCTION_RESEARCH.md`](./NOISE_REDUCTION_RESEARCH.md). |
 | **Impulse noise blanker** (IF and AF) | SDR#, SDR++, HDSDR, SDRuno | |
 | **Notch filters** — automatic carrier notch, plus a bank of manual notches | HDSDR (auto + 10 manual), SDR#, SDRuno (4 notches) | The only "notch" here is the fixed 30 Hz DC blocker. |
 | **Level audio AGC with hang/decay/slope, on all modes** | SDR#, SDRuno (fast/med/slow), SDR++ (per-mode attack/decay, carrier AGC) | RustySDR's AGC is SSB-only (`AgcSpeed`); AM/FM/CW have none. |

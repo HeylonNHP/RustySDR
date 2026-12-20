@@ -10,8 +10,8 @@ use std::collections::VecDeque;
 use messages::{AgcSpeed, DemodMode};
 use num_complex::Complex32;
 
+use crate::dsp::denoiser::Denoiser;
 use crate::dsp::mixer::Mixer;
-use crate::dsp::noise_reduction::NoiseReducer;
 
 /// The passband starts this far from the dial frequency, in hertz.
 pub(super) const LOW_EDGE_HZ: f64 = 150.0;
@@ -124,7 +124,7 @@ impl SsbDemod {
         &mut self,
         channel: &[Complex32],
         out: &mut Vec<f32>,
-        reducer: Option<&mut NoiseReducer>,
+        reducer: Option<&mut dyn Denoiser>,
     ) {
         self.levelled.clear();
         // The reducer gives its audio this much later, and each gain waits for its sample.

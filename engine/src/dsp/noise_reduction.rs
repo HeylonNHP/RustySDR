@@ -13,7 +13,7 @@
 //!   from `emnr.c` of WDSP, copyright (C) 2015, 2025 Warren Pratt, NR0V, GNU GPL version 2 or
 //!   later.
 //!
-//! The audio comes out one frame late, about 21 to 43 ms. It is not for music, CW or data: a
+//! It is a [`Denoiser`]. The audio comes out one frame late, about 21 to 43 ms. It is not for music, CW or data: a
 //! steady tone is in time taken to be noise.
 
 use std::f32::consts::{EULER_GAMMA, TAU};
@@ -21,6 +21,8 @@ use std::sync::Arc;
 
 use num_complex::Complex32;
 use rustfft::{Fft, FftPlanner};
+
+use super::denoiser::Denoiser;
 
 /// The shortest frame, in seconds; the next power of two above it is used.
 const FRAME_SECONDS: f64 = 0.02;
@@ -56,7 +58,7 @@ const SMOOTH_HZ: f64 = 230.0;
 /// Reduces the noise in one channel of speech audio.
 ///
 /// It is fed in blocks of any size, in place, and gives back as many samples as it was given,
-/// [`NoiseReducer::latency`] late. It allocates when built and never after.
+/// [`Denoiser::latency`] late. It allocates when built and never after.
 #[derive(Clone)]
 pub struct NoiseReducer {
     forward: Arc<dyn Fft<f32>>,
@@ -119,6 +121,29 @@ fn exponential_integral(x: f32) -> f32 {
     }
 }
 
+impl Denoiser for NoiseReducer {
+    fn process(&mut self, audio: &mut [f32]) {
+        for sample in audio {
+            // One bad sample would otherwise stay in the noise estimate for good.
+            self.incoming[self.filled] = if sample.is_finite() { *sample } else { 0.0 };
+            *sample = self.outgoing[self.filled];
+            self.filled += 1;
+            if self.filled == self.incoming.len() {
+                self.filled = 0;
+                self.turn();
+            }
+        }
+    }
+
+    fn latency(&self) -> usize {
+        self.frame.len()
+    }
+
+    fn set_most_db(&mut self, most_db: f32) {
+        self.floor = 10.0_f32.powf(-most_db.max(0.0) / 20.0);
+    }
+}
+
 impl NoiseReducer {
     /// For audio at `rate_hz`, turning noise down by at most `most_db`.
     pub fn new(rate_hz: f64, most_db: f32) -> Self {
@@ -162,30 +187,6 @@ impl NoiseReducer {
         };
         reducer.set_most_db(most_db);
         reducer
-    }
-
-    /// Change how far noise is turned down, without a gap.
-    pub fn set_most_db(&mut self, most_db: f32) {
-        self.floor = 10.0_f32.powf(-most_db.max(0.0) / 20.0);
-    }
-
-    /// How many samples late the audio comes out.
-    pub fn latency(&self) -> usize {
-        self.frame.len()
-    }
-
-    /// Reduce the noise in `audio`, in place.
-    pub fn process(&mut self, audio: &mut [f32]) {
-        for sample in audio {
-            // One bad sample would otherwise stay in the noise estimate for good.
-            self.incoming[self.filled] = if sample.is_finite() { *sample } else { 0.0 };
-            *sample = self.outgoing[self.filled];
-            self.filled += 1;
-            if self.filled == self.incoming.len() {
-                self.filled = 0;
-                self.turn();
-            }
-        }
     }
 
     /// Take in a hop of new samples and finish a hop of old ones.

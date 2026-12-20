@@ -7,6 +7,7 @@
 pub mod dcblock;
 pub mod decimate;
 pub mod deemphasis;
+pub mod denoiser;
 pub mod design;
 pub mod fir;
 pub mod mixer;

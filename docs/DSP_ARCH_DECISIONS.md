@@ -1519,6 +1519,7 @@ the user: our own spectral reducer (`engine/src/dsp/noise_reduction.rs`), for NF
 | SSB | The reducer runs before the automatic gain, and each sample's gain waits for it | Behind the gain, the noise floor rises and falls and cannot be estimated. The gain is still set from the signal as received. |
 | Squelch | The channel samples the gates judge are delayed to match the audio. The level shown, and the open or closed state the scanner reads, are not | Otherwise the end of every transmission is clipped; and a scanner reads the level 10 ms after moving. |
 | Recordings | Take the audio as heard, noise-reduced | They are taken after the chain. |
+| Interface | The chain holds a `Box<dyn Denoiser>` (`engine/src/dsp/denoiser.rs`), not the spectral reducer; `demod/reduction.rs` is the one place that names a method. `denoiser/tests.rs` has a contract test (length, block-size independence, latency, bad samples) that a new method adds one line to | So another method (a blanker, a neural model) is a new module and one construction site. Choosing a method in the settings, protocol and window is not built: with one method there is nothing to choose. |
 
 Measured with speech from ALSA's speaker-test recordings and added white noise, at 48 kHz, with a
 temporary test that was not kept. Segmental SNR over the speech, before and after:

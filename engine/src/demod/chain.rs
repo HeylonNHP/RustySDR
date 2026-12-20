@@ -15,10 +15,10 @@ use super::ssb::{self, SsbDemod};
 use super::stereo::{StereoDecoder, width_fits_stereo};
 use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
 use crate::dsp::decimate::Decimator;
+use crate::dsp::denoiser::Denoiser;
 use crate::dsp::design::{STOPBAND_DB, lowpass};
 use crate::dsp::fir::OverlapAdd;
 use crate::dsp::mixer::Mixer;
-use crate::dsp::noise_reduction::NoiseReducer;
 use crate::dsp::resample::Resampler;
 
 /// Audio bandwidth of broadcast FM, in hertz.
@@ -51,7 +51,7 @@ impl Detector {
         &mut self,
         channel: &[Complex32],
         out: &mut Vec<f32>,
-        reducer: Option<&mut NoiseReducer>,
+        reducer: Option<&mut dyn Denoiser>,
     ) {
         // SSB reduces the noise itself, ahead of its gain; the others' audio is reduced here.
         let start = out.len();
@@ -318,7 +318,7 @@ impl Demodulator {
         }
         let most_db = f32::from(noise_reduction.db());
         match &mut self.noise {
-            Some(noise) => noise.reducer.set_most_db(most_db),
+            Some(noise) => noise.reducer().set_most_db(most_db),
             None => self.noise = Some(Box::new(Reduction::new(self.intermediate_hz, most_db))),
         }
     }
@@ -433,7 +433,7 @@ impl Demodulator {
         self.detector.process(
             &self.filtered,
             &mut self.baseband,
-            self.noise.as_mut().map(|noise| &mut noise.reducer),
+            self.noise.as_mut().map(|noise| noise.reducer()),
         );
 
         if let Some(clicks) = &mut self.clicks {

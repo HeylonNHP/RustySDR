@@ -6,11 +6,12 @@ use std::collections::VecDeque;
 use num_complex::Complex32;
 
 use super::squelch;
+use crate::dsp::denoiser::Denoiser;
 use crate::dsp::noise_reduction::NoiseReducer;
 
 #[derive(Debug)]
 pub(super) struct Reduction {
-    pub(super) reducer: NoiseReducer,
+    reducer: Box<dyn Denoiser>,
     /// The channel samples still to be judged.
     waiting: VecDeque<Complex32>,
     delayed: Vec<Complex32>,
@@ -20,7 +21,7 @@ pub(super) struct Reduction {
 
 impl Reduction {
     pub(super) fn new(rate_hz: f64, most_db: f32) -> Self {
-        let reducer = NoiseReducer::new(rate_hz, most_db);
+        let reducer: Box<dyn Denoiser> = Box::new(NoiseReducer::new(rate_hz, most_db));
         let mut waiting = VecDeque::new();
         waiting.resize(reducer.latency(), Complex32::default());
         Self {
@@ -29,6 +30,10 @@ impl Reduction {
             delayed: Vec::new(),
             level_db: None,
         }
+    }
+
+    pub(super) fn reducer(&mut self) -> &mut dyn Denoiser {
+        &mut *self.reducer
     }
 
     pub(super) fn level_db(&self) -> Option<f32> {

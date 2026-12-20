@@ -140,3 +140,25 @@ fn a_tone_just_above_the_stop_edge_is_rejected_and_one_in_the_pass_band_is_not()
     );
     assert!(level(8_000.0) < -55.0, "8 kHz: {} dB", level(8_000.0));
 }
+
+#[test]
+fn the_delay_it_reports_is_where_an_impulse_comes_out() {
+    for (rate_in, rate_out) in [(51_200, 16_000), (16_000, 51_200), (32_000, 16_000)] {
+        let mut resampler = Resampler::new(rate_in, rate_out, 6_500.0, 7_600.0).expect("resampler");
+        let mut input = vec![0.0_f32; rate_in as usize / 2];
+        input[1_000] = 1.0;
+        let out = run(&mut resampler, &input);
+        let peak = out
+            .iter()
+            .enumerate()
+            .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+            .map(|(n, _)| n)
+            .expect("output");
+        let at = peak as f64 / f64::from(rate_out);
+        let expected = 1_000.0 / f64::from(rate_in) + resampler.delay_seconds();
+        assert!(
+            (at - expected).abs() < 1.5 / f64::from(rate_out),
+            "{rate_in} to {rate_out}: peak at {at} s, expected {expected} s"
+        );
+    }
+}

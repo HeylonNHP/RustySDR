@@ -24,6 +24,8 @@ pub struct Resampler {
     /// Where the next output sits, counted in `buffer` indices times `up`; its newest input is
     /// `position / up`.
     position: usize,
+    /// How long the filter holds a signal back, in seconds.
+    delay_seconds: f64,
 }
 
 impl Resampler {
@@ -55,6 +57,7 @@ impl Resampler {
             f64::from(rate_in) * up as f64,
             STOPBAND_DB,
         );
+        let delay_seconds = (taps.len() - 1) as f64 / 2.0 / (f64::from(rate_in) * up as f64);
         let span = taps.len().div_ceil(up);
         let mut phases = vec![vec![0.0_f32; span]; up];
         for (n, tap) in taps.iter().enumerate() {
@@ -69,7 +72,13 @@ impl Resampler {
             buffer: vec![0.0; span - 1],
             // The first output looks at the first real input, behind a memory of silence.
             position: (span - 1) * up,
+            delay_seconds,
         })
+    }
+
+    /// How long the filter holds a signal back, in seconds: the middle of its response.
+    pub fn delay_seconds(&self) -> f64 {
+        self.delay_seconds
     }
 
     /// Resample `input` and append the result to `out`.

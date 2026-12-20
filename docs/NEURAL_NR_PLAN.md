@@ -126,7 +126,7 @@ only a new `Denoiser`.
 *Done when:* the dropdown changes the method per mode and survives a restart; choosing Neural
 shows the banner and leaves the old method running; old config files load; the gates pass.
 
-### Phase 2 — the neural reducer's signal path (no model, no new dependency)
+### Phase 2 — the neural reducer's signal path (no model, no new dependency). Done.
 
 Everything around the model, tested without it.
 

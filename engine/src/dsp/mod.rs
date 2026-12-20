@@ -12,6 +12,7 @@ pub mod denoiser;
 pub mod design;
 pub mod fir;
 pub mod mixer;
+pub mod neural;
 pub mod noise_reduction;
 pub mod resample;
 pub mod sideband;

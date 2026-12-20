@@ -60,6 +60,12 @@ pub fn check_noise_method(method: NoiseMethod, models: ModelFolder) -> Result<()
     reduction::check(method, models)
 }
 
+/// Whether `method` needs a model file that is not there, so that it could be fetched.
+#[must_use]
+pub fn model_missing(method: NoiseMethod, models: ModelFolder) -> bool {
+    reduction::missing(method, models)
+}
+
 /// Where the files of the models are kept, if anywhere. It is small and `Copy` so that it can
 /// ride along in the settings; the folder's name lives for the whole run, as the program's
 /// own settings folder does.

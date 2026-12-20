@@ -15,7 +15,7 @@ pub use domain::{
     TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 pub use protocol::{
-    Command, Counts, DeviceInfo, DeviceSettings, Event, RecordingReport, RecordingSetup,
-    SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
+    Command, Counts, DeviceInfo, DeviceSettings, Event, ModelDownload, RecordingReport,
+    RecordingSetup, SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
 };
 pub use scan::{ScanEnd, ScanMode, ScanPhase, ScanReport, ScanSetup, ScanThreshold, ScanTiming};

@@ -139,6 +139,21 @@ pub struct ChannelLists {
     pub delete: Box<dyn Fn(&str) -> Result<(), String>>,
 }
 
+/// Fetching the neural noise-reduction model, which the binary does. Progress comes back as
+/// events.
+pub struct ModelDownloads {
+    /// Begin the download.
+    pub start: Box<dyn Fn()>,
+    /// Stop it.
+    pub cancel: Box<dyn Fn()>,
+}
+
+impl std::fmt::Debug for ModelDownloads {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ModelDownloads").finish_non_exhaustive()
+    }
+}
+
 impl std::fmt::Debug for ChannelLists {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ChannelLists").finish_non_exhaustive()

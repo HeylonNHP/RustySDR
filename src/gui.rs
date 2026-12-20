@@ -678,6 +678,7 @@ pub(crate) fn run(
             ..Hardware::default()
         }
     };
+    let (downloads, model_fetch) = model_downloads(dir, &event_tx);
     let engine = engine::controller::spawn(hardware, defaults, command_rx, event_tx)
         .context("starting the engine")?;
     let shown = ui::run(
@@ -698,9 +699,16 @@ pub(crate) fn run(
             }),
             quit: quit_requested(),
             channel_lists: Some(channel_lists(dir)),
+            models: model_fetch,
         },
     );
     saver.finish();
+    #[cfg(feature = "model_download")]
+    if let Some(downloads) = &downloads {
+        downloads.finish();
+    }
+    #[cfg(not(feature = "model_download"))]
+    let () = downloads;
     // However the window ended, stop the radio and the sound before leaving.
     let _ = commands.send(Command::Quit);
     if engine.join().is_err() {
@@ -716,3 +724,37 @@ pub(crate) fn run(
 
 #[cfg(test)]
 mod tests;
+
+/// The downloader for the neural model, to stop at the end, and what the window asks it with.
+#[cfg(feature = "model_download")]
+fn model_downloads(
+    dir: &Path,
+    events: &flume::Sender<messages::Event>,
+) -> (
+    Option<Arc<crate::models::Downloads>>,
+    Option<ui::ModelDownloads>,
+) {
+    let downloads = Arc::new(crate::models::Downloads::new(
+        dir.join("models"),
+        events.clone(),
+    ));
+    let asked = ui::ModelDownloads {
+        start: Box::new({
+            let downloads = Arc::clone(&downloads);
+            move || downloads.start()
+        }),
+        cancel: Box::new({
+            let downloads = Arc::clone(&downloads);
+            move || downloads.cancel()
+        }),
+    };
+    (Some(downloads), Some(asked))
+}
+
+#[cfg(not(feature = "model_download"))]
+fn model_downloads(
+    _: &Path,
+    _: &flume::Sender<messages::Event>,
+) -> ((), Option<ui::ModelDownloads>) {
+    ((), None)
+}

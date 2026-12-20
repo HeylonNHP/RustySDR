@@ -1,7 +1,7 @@
 // The main window. It only shows what it is given and says what was done; the logic is in
 // view_model.rs.
 import {
-    Button, CheckBox, ComboBox, LineEdit, Palette, ScrollView, Slider,
+    Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator, ScrollView, Slider,
 } from "std-widgets.slint";
 
 // A label on the spectrum's axes, and how far along its axis it goes, from 0 to 1.
@@ -301,6 +301,13 @@ export component MainWindow inherits Window {
     callback noise-blanking-changed(bool, float);
     in-out property <int> noise-method-index;
     callback choose-noise-method(int);
+    // Asking whether to fetch the neural method's model file: 0 not asking, 1 asking, 2 fetching.
+    in-out property <int> model-phase;
+    in-out property <float> model-fraction;
+    in-out property <string> model-text;
+    callback download-model();
+    callback decline-model();
+    callback cancel-download();
     in-out property <bool> noise-reduction-on;
     in-out property <float> noise-reduction-db: 12;
     callback noise-reduction-changed(bool, float);
@@ -742,6 +749,29 @@ export component MainWindow inherits Window {
                                     changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                                     Tooltip {
                                         text: @markdown("How noise is reduced. **Spectral** learns the noise in each frequency and turns it down, and is light enough for any computer. **Neural** uses a trained network, which can do better on voices but needs much more processing power and a model file. Each mode keeps its own choice.");
+                                    }
+                                }
+                            }
+                            if !root.wide-fm && root.model-phase != 0: VerticalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: root.model-text;
+                                    wrap: word-wrap;
+                                }
+                                if root.model-phase == 2: ProgressIndicator {
+                                    progress: root.model-fraction;
+                                    indeterminate: root.model-fraction == 0;
+                                }
+                                Row {
+                                    if root.model-phase == 1: Button {
+                                        text: "Download";
+                                        clicked => { root.download-model(); }
+                                    }
+                                    Button {
+                                        text: root.model-phase == 1 ? "Not now" : "Cancel";
+                                        clicked => {
+                                            if root.model-phase == 1 { root.decline-model(); } else { root.cancel-download(); }
+                                        }
                                     }
                                 }
                             }

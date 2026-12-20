@@ -34,6 +34,20 @@ pub(super) fn check(method: NoiseMethod, models: ModelFolder) -> Result<(), Demo
     }
 }
 
+/// Whether `method` needs a model file that is not in the folder.
+#[cfg(feature = "neural_nr")]
+pub(super) fn missing(method: NoiseMethod, models: ModelFolder) -> bool {
+    method == NoiseMethod::Neural
+        && models
+            .path()
+            .is_some_and(|folder| !folder.join(crate::dsp::neural::MODEL_FILE).is_file())
+}
+
+#[cfg(not(feature = "neural_nr"))]
+pub(super) fn missing(_: NoiseMethod, _: ModelFolder) -> bool {
+    false
+}
+
 /// The neural method for audio at `rate_hz`.
 #[cfg(feature = "neural_nr")]
 fn neural(

@@ -56,6 +56,8 @@ fn listen() -> ListenSettings {
 #[derive(Clone, Default)]
 struct Plan {
     radios: usize,
+    /// Where the neural noise reduction's model would be.
+    models: engine::demod::ModelFolder,
     busy: bool,
     no_sound: bool,
     /// The radio is unplugged shortly after it starts.
@@ -305,6 +307,7 @@ impl Harness {
     fn start_with(plan: Plan, frames: Option<FrameQueue>) -> Self {
         let (commands, command_rx) = flume::unbounded();
         let (event_tx, events) = flume::unbounded();
+        let models = plan.models;
         let thread = spawn(
             move || Fake(plan),
             Defaults {
@@ -314,6 +317,7 @@ impl Harness {
                         window: Window::Hann,
                         frame_rate: FrameRate::new(30).expect("fps"),
                     }),
+                    models,
                     ..listen()
                 },
                 frames,
@@ -1721,5 +1725,39 @@ fn a_noise_method_that_cannot_be_built_is_refused_and_the_old_one_kept() {
         // The old method is still in use, and still shown.
         assert_eq!(state.vfos[0].settings.noise_reduction, reduction);
     }
+    harness.quit();
+}
+
+#[test]
+fn a_model_file_that_is_not_there_is_asked_about_not_reported_as_an_error() {
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("controller_models");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let harness = Harness::start(Plan {
+        radios: 1,
+        models: engine::demod::ModelFolder::new(folder),
+        ..Plan::default()
+    });
+    harness.next_state();
+    let reduction = messages::NoiseReduction::new(true, 12).expect("amount");
+    let neural = reduction.with_method(messages::NoiseMethod::Neural);
+    harness.send(Command::SetNoiseReduction {
+        vfo: VfoId(0),
+        reduction: neural,
+    });
+    let mut asked = false;
+    let state = loop {
+        match harness.next() {
+            Event::ModelNeeded => asked = true,
+            Event::Error(message) => panic!("an error was shown: {message}"),
+            Event::State(state) => break state,
+            _ => {},
+        }
+    };
+    assert!(asked);
+    // The old method is kept, and shown.
+    assert_ne!(
+        state.vfos[0].settings.noise_reduction.method(),
+        messages::NoiseMethod::Neural
+    );
     harness.quit();
 }

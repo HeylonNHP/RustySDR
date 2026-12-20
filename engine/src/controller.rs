@@ -19,8 +19,8 @@ use messages::{
 use ringbuf::HeapCons;
 
 use crate::demod::chain::Demodulator;
-use crate::demod::check_noise_method;
 use crate::demod::worker::audio_ring;
+use crate::demod::{check_noise_method, model_missing};
 use crate::device::{DeviceError, OpenRadio};
 use crate::recorder::Recording;
 use crate::runner::{FrameQueue, ListenSettings, RunnerError, Session};
@@ -922,6 +922,12 @@ impl<B: Backend> Controller<B> {
             None => check_noise_method(noise_reduction.method(), self.defaults.listen.models)
                 .map_err(|error| error.to_string()),
         };
+        if result.is_err() && model_missing(noise_reduction.method(), self.defaults.listen.models) {
+            // Not an error: the user may want it fetched. The receiver goes on as it was.
+            tracing::info!(event = "model_needed", "the neural model file is not there");
+            self.send(Event::ModelNeeded);
+            return false;
+        }
         if let Err(error) = result {
             tracing::warn!(event = "noise_reduction_failed", %error);
             self.report(format!(

@@ -313,8 +313,26 @@ pub enum Event {
     Recording(RecordingReport),
     /// The scanner's phase, sent when it changes.
     Scan(ScanReport),
+    /// A noise-reduction method was asked for whose model file is not on this computer: ask the
+    /// user whether to download it. The receiver went on as it was.
+    ModelNeeded,
+    /// How a download of the model file is going, once the user has agreed to one.
+    ModelDownload(ModelDownload),
     /// A problem to show the user, in plain words.
     Error(String),
+}
+
+/// How the download of the noise-reduction model file is going.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelDownload {
+    /// Bytes received so far, and in all if the server said.
+    Progress { received: u64, total: Option<u64> },
+    /// The file is in place and was checked.
+    Finished,
+    /// It did not work, in plain words. Nothing was kept.
+    Failed(String),
+    /// The user stopped it. Nothing was kept.
+    Cancelled,
 }
 
 #[cfg(test)]

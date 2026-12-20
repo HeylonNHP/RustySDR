@@ -171,7 +171,17 @@ resamplers behind the spectral one's 20 ms; the real-model tests run only when
 *Done when:* picking Neural in the dropdown with the file in place gives audio through the
 real chain; without the file, a clear message; the gates pass with and without the feature.
 
-### Phase 3b — automatic download of the model
+### Phase 3b — automatic download of the model. Done.
+
+As built: the question and progress bar sit inline under the Method list (not a pop-up), a yes
+starts `src/models.rs` on its own thread, and when the file has arrived the choice that asked for
+it is made again. The engine says `Event::ModelNeeded` when the file is simply missing (other
+refusals are still banners); progress comes back as `Event::ModelDownload`. TLS is `rustls` with
+the `ring` provider and the system certificate store (`aws-lc-rs` and `webpki-roots` were refused:
+a C toolchain, and a licence outside `deny.toml`). A saved Neural choice whose file has gone
+still falls back to Spectral quietly at start-up; the offer comes when it is picked again. The
+real download was run once (`cargo test -p RustySDR -- --ignored real_download`) and matched the
+checksum; it is untested on Windows and macOS.
 
 1. **When:** the user picks Neural and `<config dir>/models/dpdfnet2.onnx` is missing, or is
    there but fails its checksum. The refusal from phase 1 becomes a question in the window:

@@ -40,6 +40,7 @@ categories = ["multimedia::audio", "science"]
 
 [dependencies]
 anyhow = "1.0"
+thiserror = "2.0"
 clap = { version = "4.0", features = ["derive"] }
 engine.workspace = true
 messages.workspace = true
@@ -53,6 +54,13 @@ tracing-error = { version = "0.2", default-features = false, features = ["traced
 tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt", "json", "registry", "std"] }
 # No default features: `derive` pulls a second `syn`, and only `Report` is used.
 miette = { version = "7", default-features = false }
+# Fetches the neural noise-reduction model when the user agrees (`docs/NEURAL_NR_PLAN.md`, phase
+# 3b). `ureq` is a small blocking HTTPS client, MIT or Apache-2.0; its TLS is rustls with the
+# system certificate store. `sha2` checks the file (MIT or Apache-2.0).
+ureq = { version = "3.5", default-features = false, features = ["rustls-no-provider", "platform-verifier"], optional = true }
+# The cryptography for it: `ring`, because `aws-lc-rs` needs a C toolchain and more on Windows.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+sha2 = { version = "0.10", optional = true }
 
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.3"
@@ -61,7 +69,7 @@ signal-hook = "0.3"
 serde_json = "1"
 
 [features]
-default = ["rtlsdr", "audio_output", "neural_nr"]
+default = ["rtlsdr", "audio_output", "neural_nr", "model_download"]
 # Real RTL-SDR radios. Build with --no-default-features where `librtlsdr` is not installed.
 rtlsdr = ["engine/rtlsdr"]
 # Play audio. Needs the ALSA development files on Linux. Build with --no-default-features on a
@@ -69,6 +77,8 @@ rtlsdr = ["engine/rtlsdr"]
 audio_output = ["engine/audio_output"]
 # Neural noise reduction (the runtime for its model file). Off for a smaller build.
 neural_nr = ["engine/neural_nr"]
+# Offer to download the neural noise-reduction model. Off for a build that never uses the network.
+model_download = ["dep:ureq", "dep:rustls", "dep:sha2"]
 
 [lints]
 workspace = true

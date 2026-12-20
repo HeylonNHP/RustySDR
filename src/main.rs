@@ -1,6 +1,8 @@
 mod gui;
 mod logging;
 mod measure;
+#[cfg(feature = "model_download")]
+mod models;
 mod names;
 mod options;
 mod probe;

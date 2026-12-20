@@ -145,7 +145,15 @@ Everything around the model, tested without it.
 *Done when:* the contract test passes for the neural wrapper with the identity model at the
 channel rates 32, 51.2 and 64 kHz, and nothing allocates after construction.
 
-### Phase 3 — the real model, in `tract`
+### Phase 3 — the real model, in `tract`. Done.
+
+Built as planned, with these differences: `tract-onnx` 0.23.12 (MSRV 1.91, `cargo deny` passes); the
+models folder reaches the demodulator as a small `Copy` `ModelFolder` in `ListenSettings` and
+`DemodSettings` (the binary leaks the folder name once); the model's own delay is 640 samples
+(40 ms), measured against the Python reference, so the neural path is about 60 ms plus the
+resamplers behind the spectral one's 20 ms; the real-model tests run only when
+`RUSTYSDR_TEST_MODELS` names a folder with `dpdfnet2.onnx` (the reference numbers are in
+`engine/tests/data/dpdfnet2_reference.txt`). The folder is not created yet: phase 3b does that.
 
 1. Add `tract-onnx` as an optional dependency of `engine` behind the feature `neural_nr`
    (default on; passed through from the root `Cargo.toml`); check its `rust-version` against

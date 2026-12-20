@@ -20,8 +20,8 @@ use ringbuf::traits::{Observer as _, Producer as _, Split};
 use ringbuf::{CreateError, HeapCons, HeapProd, HeapRb};
 use thiserror::Error;
 
-use super::DemodError;
 use super::chain::{Demodulator, check_offset};
+use super::{DemodError, ModelFolder};
 use crate::device::BLOCK_SAMPLES;
 use crate::fanout::Consumer;
 use crate::recorder::Tap;
@@ -50,6 +50,8 @@ pub struct DemodSettings {
     pub noise_reduction: NoiseReduction,
     /// Used in every mode.
     pub noise_blanking: NoiseBlanking,
+    /// Where the neural noise reduction's model is kept.
+    pub models: ModelFolder,
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
@@ -80,6 +82,7 @@ impl DemodSettings {
         demod.set_agc_speed(self.agc_speed);
         demod.set_tone(self.tone);
         demod.set_cut(self.cut);
+        demod.set_model_folder(self.models);
         demod.set_noise_reduction(self.noise_reduction)?;
         demod.set_noise_blanking(self.noise_blanking);
         demod.set_stereo(self.stereo, self.stereo_threshold);

@@ -32,6 +32,7 @@ fn settings(output_rate_hz: u32) -> ListenSettings {
         cut: AudioCut::default(),
         noise_reduction: messages::NoiseReduction::default(),
         noise_blanking: messages::NoiseBlanking::default(),
+        models: engine::demod::ModelFolder::none(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
         click_suppressor: true,

@@ -11,6 +11,7 @@ use engine::controller::Sound;
 use engine::controller::{
     AudioSink, Backend, Cuts, Defaults, NoiseReductions, Tones, Widths, ZeroTails,
 };
+use engine::demod::ModelFolder;
 use engine::device::{self, DeviceError, OpenRadio, synthetic};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
@@ -485,6 +486,8 @@ fn defaults(
             cut,
             noise_reduction: NoiseReduction::default(),
             noise_blanking,
+            // Leaked once, here: `defaults` is built once per run.
+            models: ModelFolder::new(dir.join("models")),
             stereo,
             stereo_threshold,
             click_suppressor,

@@ -250,7 +250,10 @@ pub fn spawn<B: Backend>(
     defaults.listen.noise_reduction = defaults.noise_reductions.of(defaults.listen.mode);
     // One left as a method that cannot be built here, such as a model since deleted, would stop
     // every Start: begin with the spectral method instead.
-    if let Err(error) = check_noise_method(defaults.listen.noise_reduction.method()) {
+    if let Err(error) = check_noise_method(
+        defaults.listen.noise_reduction.method(),
+        defaults.listen.models,
+    ) {
         tracing::warn!(event = "noise_method_unavailable", %error, "using the spectral method");
         defaults.listen.noise_reduction = defaults
             .listen
@@ -916,7 +919,8 @@ impl<B: Backend> Controller<B> {
                 .session
                 .set_noise_reduction(noise_reduction)
                 .map_err(|error| error.to_string()),
-            None => check_noise_method(noise_reduction.method()).map_err(|error| error.to_string()),
+            None => check_noise_method(noise_reduction.method(), self.defaults.listen.models)
+                .map_err(|error| error.to_string()),
         };
         if let Err(error) = result {
             tracing::warn!(event = "noise_reduction_failed", %error);

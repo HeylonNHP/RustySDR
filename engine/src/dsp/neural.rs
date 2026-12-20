@@ -9,6 +9,8 @@
 //! [`FrameModel`] too. The output is held to about 6.5 kHz, where the resamplers cut.
 
 mod frames;
+#[cfg(feature = "neural_nr")]
+mod onnx;
 
 use std::collections::VecDeque;
 use std::fmt::Debug;
@@ -17,6 +19,8 @@ use super::DspError;
 use super::denoiser::Denoiser;
 use super::resample::Resampler;
 pub use frames::{BINS, FRAME_LEN, FrameEngine, FrameModel, HOP, MODEL_RATE_HZ, ModelError};
+#[cfg(feature = "neural_nr")]
+pub use onnx::{LoadError, MODEL_FILE, MODEL_URL, OnnxModel};
 
 /// Where the resamplers stop passing, and start rejecting, in hertz: just below the model's
 /// Nyquist frequency.

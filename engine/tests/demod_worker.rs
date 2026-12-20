@@ -42,6 +42,7 @@ fn settings() -> DemodSettings {
         cut: AudioCut::default(),
         noise_reduction: messages::NoiseReduction::default(),
         noise_blanking: messages::NoiseBlanking::default(),
+        models: engine::demod::ModelFolder::none(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
         click_suppressor: true,

@@ -56,8 +56,33 @@ pub enum DemodError {
 /// # Errors
 ///
 /// Returns why the method is not available.
-pub fn check_noise_method(method: NoiseMethod) -> Result<(), DemodError> {
-    reduction::check(method)
+pub fn check_noise_method(method: NoiseMethod, models: ModelFolder) -> Result<(), DemodError> {
+    reduction::check(method, models)
+}
+
+/// Where the files of the models are kept, if anywhere. It is small and `Copy` so that it can
+/// ride along in the settings; the folder's name lives for the whole run, as the program's
+/// own settings folder does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ModelFolder(Option<&'static std::path::Path>);
+
+impl ModelFolder {
+    /// Models are kept in `folder`. Its name is kept for the rest of the run, so call this once.
+    #[must_use]
+    pub fn new(folder: std::path::PathBuf) -> Self {
+        Self(Some(Box::leak(folder.into_boxed_path())))
+    }
+
+    /// No folder: no model can be loaded.
+    #[must_use]
+    pub const fn none() -> Self {
+        Self(None)
+    }
+
+    #[must_use]
+    pub const fn path(self) -> Option<&'static std::path::Path> {
+        self.0
+    }
 }
 
 /// The peak frequency swing a full-scale audio signal makes, in hertz.

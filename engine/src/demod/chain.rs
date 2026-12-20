@@ -14,7 +14,9 @@ use super::post::Post;
 use super::reduction::Reduction;
 use super::ssb::{self, SsbDemod};
 use super::stereo::{StereoDecoder, width_fits_stereo};
-use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
+use super::{
+    AUDIO_RATE_HZ, DemodError, ModelFolder, peak_deviation_hz, plan_rates, usable_width_hz,
+};
 use crate::dsp::blanker::NoiseBlanker;
 use crate::dsp::decimate::Decimator;
 use crate::dsp::denoiser::Denoiser;
@@ -79,6 +81,8 @@ pub struct Demodulator {
     output_rate_hz: u32,
     mode: DemodMode,
     intermediate_hz: f64,
+    /// Where the noise-reduction model is kept.
+    models: ModelFolder,
     /// How far from the dial frequency the channel's middle is: nothing except in SSB.
     middle_hz: f64,
     /// Mutes impulse noise in the radio's samples, when it is on.
@@ -230,6 +234,7 @@ impl Demodulator {
             },
             clicks: (mode == DemodMode::FmWide).then(ClickSuppressor::new),
             noise: None,
+            models: ModelFolder::none(),
             resampler,
             post: Post::new(mode, de_emphasis, output_rate_hz, intermediate_hz),
             right_post: None,
@@ -328,6 +333,11 @@ impl Demodulator {
         }
     }
 
+    /// Say where the noise-reduction model is kept; call before [`Self::set_noise_reduction`].
+    pub fn set_model_folder(&mut self, models: ModelFolder) {
+        self.models = models;
+    }
+
     /// Set the noise reduction; it does nothing in wide FM. Switching it on, or to another
     /// method, allocates, so do that where the demodulator is built; changing the amount does
     /// not, and has no gap.
@@ -351,6 +361,7 @@ impl Demodulator {
                 self.noise = Some(Box::new(Reduction::new(
                     self.intermediate_hz,
                     noise_reduction,
+                    self.models,
                 )?));
             },
         }

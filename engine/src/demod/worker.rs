@@ -80,7 +80,7 @@ impl DemodSettings {
         demod.set_agc_speed(self.agc_speed);
         demod.set_tone(self.tone);
         demod.set_cut(self.cut);
-        demod.set_noise_reduction(self.noise_reduction);
+        demod.set_noise_reduction(self.noise_reduction)?;
         demod.set_noise_blanking(self.noise_blanking);
         demod.set_stereo(self.stereo, self.stereo_threshold);
         demod.set_click_suppressor(self.click_suppressor);
@@ -265,12 +265,14 @@ impl DemodWorker {
         self.send(Control::Cut(cut));
     }
 
-    /// Change the noise reduction: the amount without a gap, on or off with a new chain.
+    /// Change the noise reduction: the amount without a gap, on or off or the method with a
+    /// new chain.
     pub fn set_noise_reduction(
         &mut self,
         noise_reduction: NoiseReduction,
     ) -> Result<(), DemodError> {
-        if noise_reduction.on != self.settings.noise_reduction.on {
+        let before = self.settings.noise_reduction;
+        if noise_reduction.on != before.on || noise_reduction.method() != before.method() {
             return self.reconfigure(DemodSettings {
                 noise_reduction,
                 ..self.settings
@@ -406,7 +408,10 @@ fn run(
                 Control::Tone(tone) => demod.set_tone(tone),
                 Control::Cut(cut) => demod.set_cut(cut),
                 Control::NoiseReduction(noise_reduction) => {
-                    demod.set_noise_reduction(noise_reduction);
+                    // Only the amount changes here, which cannot fail.
+                    if let Err(error) = demod.set_noise_reduction(noise_reduction) {
+                        tracing::warn!(event = "noise_reduction_rejected", %error);
+                    }
                 },
                 Control::NoiseBlanking(noise_blanking) => {
                     demod.set_noise_blanking(noise_blanking);

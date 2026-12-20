@@ -181,6 +181,15 @@ struct Shown {
     awaiting: u32,
 }
 
+/// The noise blanker's and the noise reduction's controls.
+fn show_noise_controls(window: &MainWindow, model: &ViewModel) {
+    window.set_noise_blanking_on(model.noise_blanking_on());
+    window.set_noise_blanking_times(model.noise_blanking_times());
+    window.set_noise_method_index(model.noise_method_index());
+    window.set_noise_reduction_on(model.noise_reduction_on());
+    window.set_noise_reduction_db(model.noise_reduction_db());
+}
+
 impl Shown {
     /// The spectrum's number of bins: the list when it has changed, and the choice unless the
     /// user's own is still to be answered.
@@ -1010,6 +1019,10 @@ impl Link {
             let link = self.clone();
             move |on, db| link.act(|model| model.set_tone(on, db))
         });
+        window.on_choose_noise_method({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_noise_method(index))
+        });
         window.on_noise_blanking_changed({
             let link = self.clone();
             move |on, times| link.act(|model| model.set_noise_blanking(on, times))
@@ -1605,10 +1618,7 @@ impl Link {
             window.set_low_pass_on(model.low_pass_on());
             window.set_tone_on(model.tone_on());
             window.set_tone_db(model.tone_db());
-            window.set_noise_blanking_on(model.noise_blanking_on());
-            window.set_noise_blanking_times(model.noise_blanking_times());
-            window.set_noise_reduction_on(model.noise_reduction_on());
-            window.set_noise_reduction_db(model.noise_reduction_db());
+            show_noise_controls(&window, &model);
             window.set_tail_on(model.tail_on());
             window.set_hold_index(model.hold_index());
             window.set_margin_index(model.margin_index());

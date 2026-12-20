@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
 use crate::{ConfigError, SessionConfig};
-use crate::{SavedCut, SavedNoiseBlanking, SavedNoiseReduction, SavedTail, SavedTone};
+use crate::{
+    SavedCut, SavedNoiseBlanking, SavedNoiseMethod, SavedNoiseReduction, SavedTail, SavedTone,
+};
 
 /// A setting that the program writes back.
 #[derive(Debug, Clone, PartialEq)]
@@ -225,6 +227,11 @@ fn noise_reduction(saved: SavedNoiseReduction) -> Value {
     let mut table = InlineTable::new();
     table.insert("on", saved.on.into());
     table.insert("db", saved.db.into());
+    let method = match saved.method {
+        SavedNoiseMethod::Neural => "neural",
+        SavedNoiseMethod::Spectral | SavedNoiseMethod::Other => "spectral",
+    };
+    table.insert("method", method.into());
     table.into()
 }
 

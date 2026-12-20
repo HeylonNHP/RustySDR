@@ -328,18 +328,33 @@ impl Demodulator {
         }
     }
 
-    /// Set the noise reduction; it does nothing in wide FM. Switching it on allocates, so do
-    /// that where the demodulator is built; changing the amount does not, and has no gap.
-    pub fn set_noise_reduction(&mut self, noise_reduction: NoiseReduction) {
+    /// Set the noise reduction; it does nothing in wide FM. Switching it on, or to another
+    /// method, allocates, so do that where the demodulator is built; changing the amount does
+    /// not, and has no gap.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the method cannot be built, leaving the noise reduction as it was.
+    pub fn set_noise_reduction(
+        &mut self,
+        noise_reduction: NoiseReduction,
+    ) -> Result<(), DemodError> {
         if !noise_reduction.on || self.mode == DemodMode::FmWide {
             self.noise = None;
-            return;
+            return Ok(());
         }
-        let most_db = f32::from(noise_reduction.db());
         match &mut self.noise {
-            Some(noise) => noise.reducer().set_most_db(most_db),
-            None => self.noise = Some(Box::new(Reduction::new(self.intermediate_hz, most_db))),
+            Some(noise) if noise.method() == noise_reduction.method() => {
+                noise.reducer().set_most_db(f32::from(noise_reduction.db()));
+            },
+            _ => {
+                self.noise = Some(Box::new(Reduction::new(
+                    self.intermediate_hz,
+                    noise_reduction,
+                )?));
+            },
         }
+        Ok(())
     }
 
     /// Set the squelch, or `None` for off. It takes effect on the next block, or with the

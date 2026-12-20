@@ -1,6 +1,6 @@
 //! Demodulators: turn the samples around one VFO into audio.
 
-use messages::{ChannelWidth, DemodMode, SampleRate};
+use messages::{ChannelWidth, DemodMode, NoiseMethod, SampleRate};
 use thiserror::Error;
 
 use crate::dsp::DspError;
@@ -41,8 +41,23 @@ pub enum DemodError {
         width_hz: u32,
         rate_hz: u32,
     },
+    #[error("{method} noise reduction is not available: {reason}")]
+    NoiseReduction {
+        method: &'static str,
+        reason: String,
+    },
     #[error(transparent)]
     Dsp(#[from] DspError),
+}
+
+/// Whether `method` of noise reduction can be built here, without building it: the settings use
+/// it to refuse a method while the receiver is stopped, instead of at the next Start.
+///
+/// # Errors
+///
+/// Returns why the method is not available.
+pub fn check_noise_method(method: NoiseMethod) -> Result<(), DemodError> {
+    reduction::check(method)
 }
 
 /// The peak frequency swing a full-scale audio signal makes, in hertz.

@@ -1691,3 +1691,34 @@ fn the_noise_blanker_is_one_setting_for_every_mode() {
         set(true, 4)
     );
 }
+
+#[test]
+fn a_noise_method_that_cannot_be_built_is_refused_and_the_old_one_kept() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let reduction = messages::NoiseReduction::new(true, 12).expect("amount");
+    let neural = reduction.with_method(messages::NoiseMethod::Neural);
+    let choose = |reduction| Command::SetNoiseReduction { vfo, reduction };
+    for running in [false, true] {
+        if running {
+            harness.send(Command::Start);
+            harness.next_state();
+        }
+        harness.send(choose(reduction));
+        assert_eq!(
+            harness.next_state().0.vfos[0].settings.noise_reduction,
+            reduction
+        );
+        harness.send(choose(neural));
+        let (state, error) = harness.next_state();
+        let message = error.expect("the user is told");
+        assert!(message.contains("Neural"), "{message}");
+        // The old method is still in use, and still shown.
+        assert_eq!(state.vfos[0].settings.noise_reduction, reduction);
+    }
+    harness.quit();
+}

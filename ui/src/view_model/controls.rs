@@ -2,8 +2,9 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
-    DirectSampling, FftSize, FrameRate, FrequencyCorrection, NoiseBlanking, NoiseReduction,
-    Squelch, StereoMode, StereoThreshold, Tone, VfoId, VfoSettings, Volume, ZeroTail,
+    DirectSampling, FftSize, FrameRate, FrequencyCorrection, NoiseBlanking, NoiseMethod,
+    NoiseReduction, Squelch, StereoMode, StereoThreshold, Tone, VfoId, VfoSettings, Volume,
+    ZeroTail,
 };
 
 use super::ViewModel;
@@ -536,7 +537,25 @@ impl ViewModel {
             f32::from(NoiseReduction::MIN_DB),
             f32::from(NoiseReduction::MAX_DB),
         ) as u8;
-        let reduction = NoiseReduction::new(on, db)?;
+        let method = self.noise_method();
+        let reduction = NoiseReduction::new(on, db)?.with_method(method);
+        self.for_vfo(|vfo| Command::SetNoiseReduction { vfo, reduction })
+    }
+
+    fn noise_method(&self) -> NoiseMethod {
+        self.vfo()
+            .map_or(NoiseReduction::DEFAULT, |vfo| vfo.noise_reduction)
+            .method()
+    }
+
+    pub(crate) fn noise_method_index(&self) -> i32 {
+        index_of(&NoiseMethod::ALL, Some(self.noise_method()))
+    }
+
+    /// A method was chosen from the list: the box and the amount stay as they are.
+    pub(crate) fn choose_noise_method(&mut self, index: i32) -> Option<Command> {
+        let method = *NoiseMethod::ALL.get(usize::try_from(index).ok()?)?;
+        let reduction = self.vfo()?.noise_reduction.with_method(method);
         self.for_vfo(|vfo| Command::SetNoiseReduction { vfo, reduction })
     }
 

@@ -9,10 +9,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
-use messages::{CaptureDelay, DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
+use messages::{
+    CaptureDelay, DemodMode, DeviceSettings, Event, NoiseMethod, TunerBandwidth, VfoSettings,
+};
 use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
-use settings::{SavedCut, SavedNoiseBlanking, SavedNoiseReduction, SavedTail, SavedTone};
+use settings::{
+    SavedCut, SavedNoiseBlanking, SavedNoiseMethod, SavedNoiseReduction, SavedTail, SavedTone,
+};
 use ui::Saved;
 
 use crate::names::{
@@ -211,6 +215,10 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         (vfo.mode == mode).then(|| SavedNoiseReduction {
             on: vfo.noise_reduction.on,
             db: i64::from(vfo.noise_reduction.db()),
+            method: match vfo.noise_reduction.method() {
+                NoiseMethod::Spectral => SavedNoiseMethod::Spectral,
+                NoiseMethod::Neural => SavedNoiseMethod::Neural,
+            },
         })
     };
     let cut_if = |mode| {

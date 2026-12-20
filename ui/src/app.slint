@@ -299,6 +299,8 @@ export component MainWindow inherits Window {
     in-out property <bool> noise-blanking-on;
     in-out property <float> noise-blanking-times: 5;
     callback noise-blanking-changed(bool, float);
+    in-out property <int> noise-method-index;
+    callback choose-noise-method(int);
     in-out property <bool> noise-reduction-on;
     in-out property <float> noise-reduction-db: 12;
     callback noise-reduction-changed(bool, float);
@@ -728,6 +730,19 @@ export component MainWindow inherits Window {
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                                 Tooltip {
                                     text: @markdown("Turns down hiss and other steady noise behind speech. It can change the voice a little, and it takes steady tones for noise, so leave it off for music, Morse and data. Each mode keeps its own setting.");
+                                }
+                            }
+                            if !root.wide-fm: Row {
+                                RowName { text: "Method"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: ["Spectral", "Neural"];
+                                    current-index <=> root.noise-method-index;
+                                    selected => { root.choose-noise-method(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                    Tooltip {
+                                        text: @markdown("How noise is reduced. **Spectral** learns the noise in each frequency and turns it down, and is light enough for any computer. **Neural** uses a trained network, which can do better on voices but needs much more processing power and a model file. Each mode keeps its own choice.");
+                                    }
                                 }
                             }
                             if !root.wide-fm: Row {

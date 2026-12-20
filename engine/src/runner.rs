@@ -23,9 +23,9 @@ use ringbuf::HeapProd;
 use thiserror::Error;
 
 use crate::delay::{self, Delay, DelayError, DelayInput};
-use crate::demod::DemodError;
 use crate::demod::chain::check_offset;
 use crate::demod::worker::{DemodSettings, DemodWorker, WorkerError, WorkerStats};
+use crate::demod::{DemodError, check_noise_method};
 use crate::device::{BLOCK_SAMPLES, DeviceError, OpenRadio, Radio, StopHandle};
 use crate::fanout::{Fanout, FanoutControl, FanoutError};
 use crate::frontend::{FrontEnd, FrontEndControl};
@@ -578,6 +578,9 @@ impl Session {
         &mut self,
         noise_reduction: NoiseReduction,
     ) -> Result<(), RunnerError> {
+        // Whether or not there is a worker to build it now, so that a method that could not be
+        // built is never kept for the next start.
+        check_noise_method(noise_reduction.method())?;
         if let Some(worker) = &mut self.worker {
             worker.set_noise_reduction(noise_reduction)?;
         }

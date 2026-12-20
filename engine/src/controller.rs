@@ -12,13 +12,14 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
     DeviceId, DeviceInfo, DeviceSettings, Event, FftSize, FrameRate, Frequency, Gain, Hardware,
-    NoiseBlanking, NoiseReduction, RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch,
-    StateSnapshot, StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState,
-    Volume, ZeroTail,
+    NoiseBlanking, NoiseMethod, NoiseReduction, RecordingSettings, RecordingSetup, SampleRate,
+    ScanEnd, Squelch, StateSnapshot, StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId,
+    VfoSettings, VfoState, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 
 use crate::demod::chain::Demodulator;
+use crate::demod::check_noise_method;
 use crate::demod::worker::audio_ring;
 use crate::device::{DeviceError, OpenRadio};
 use crate::recorder::Recording;
@@ -247,6 +248,15 @@ pub fn spawn<B: Backend>(
     defaults.listen.tone = defaults.tones.of(defaults.listen.mode);
     defaults.listen.cut = defaults.cuts.of(defaults.listen.mode);
     defaults.listen.noise_reduction = defaults.noise_reductions.of(defaults.listen.mode);
+    // One left as a method that cannot be built here, such as a model since deleted, would stop
+    // every Start: begin with the spectral method instead.
+    if let Err(error) = check_noise_method(defaults.listen.noise_reduction.method()) {
+        tracing::warn!(event = "noise_method_unavailable", %error, "using the spectral method");
+        defaults.listen.noise_reduction = defaults
+            .listen
+            .noise_reduction
+            .with_method(NoiseMethod::Spectral);
+    }
     defaults.listen.zero_tail = defaults.zero_tails.of(defaults.listen.mode);
     let listen = &mut defaults.listen;
     if listen.center.is_none() {
@@ -900,11 +910,19 @@ impl<B: Backend> Controller<B> {
 
     /// Give the receiver its noise reduction. Returns whether it took it.
     fn apply_noise_reduction(&mut self, noise_reduction: NoiseReduction) -> bool {
-        if let Some(running) = &mut self.running
-            && let Err(error) = running.session.set_noise_reduction(noise_reduction)
-        {
+        // Running, the session builds it; stopped, only ask whether it could be built.
+        let result = match &mut self.running {
+            Some(running) => running
+                .session
+                .set_noise_reduction(noise_reduction)
+                .map_err(|error| error.to_string()),
+            None => check_noise_method(noise_reduction.method()).map_err(|error| error.to_string()),
+        };
+        if let Err(error) = result {
             tracing::warn!(event = "noise_reduction_failed", %error);
-            self.report("The receiver could not change the noise reduction.".to_owned());
+            self.report(format!(
+                "The receiver could not change the noise reduction: {error}."
+            ));
             return false;
         }
         self.defaults.listen.noise_reduction = noise_reduction;

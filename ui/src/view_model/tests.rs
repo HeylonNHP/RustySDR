@@ -378,3 +378,21 @@ fn the_noise_blanker_number_is_held_to_its_range() {
         );
     }
 }
+
+#[test]
+fn choosing_a_noise_method_keeps_the_box_and_the_amount_and_they_keep_the_method() {
+    let mut view = model(1, state(false, Some("a")));
+    // The list is the one the window shows: Spectral, then Neural.
+    let neural = messages::NoiseReduction::new(false, 12)
+        .expect("amount")
+        .with_method(messages::NoiseMethod::Neural);
+    assert_eq!(
+        view.choose_noise_method(1),
+        Some(Command::SetNoiseReduction {
+            vfo: VfoId(0),
+            reduction: neural
+        })
+    );
+    assert_eq!(view.choose_noise_method(2), None);
+    assert_eq!(view.noise_method_index(), 0);
+}

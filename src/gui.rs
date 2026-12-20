@@ -17,10 +17,10 @@ use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
     FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, NoiseBlanking,
-    NoiseReduction, RecordingRate, RecordingSettings, SampleRate, Squelch, StereoThreshold, Tone,
-    TunerBandwidth, Volume, ZeroTail,
+    NoiseMethod, NoiseReduction, RecordingRate, RecordingSettings, SampleRate, Squelch,
+    StereoThreshold, Tone, TunerBandwidth, Volume, ZeroTail,
 };
-use settings::{Config, SessionConfig};
+use settings::{Config, SavedNoiseMethod, SessionConfig};
 
 use crate::logging::Toggle;
 use crate::measure::{Opened, Receiver};
@@ -297,6 +297,23 @@ fn noise_blanking(session: &SessionConfig) -> NoiseBlanking {
     .unwrap_or_default()
 }
 
+/// A noise-reduction method as the config names it; one this version does not know is the
+/// spectral method.
+fn noise_method_from_config(saved: SavedNoiseMethod) -> NoiseMethod {
+    match saved {
+        SavedNoiseMethod::Spectral => NoiseMethod::Spectral,
+        SavedNoiseMethod::Neural => NoiseMethod::Neural,
+        SavedNoiseMethod::Other => {
+            tracing::warn!(
+                event = "saved_value_ignored",
+                name = "nr method",
+                "unknown method"
+            );
+            NoiseMethod::Spectral
+        },
+    }
+}
+
 /// Each mode's noise reduction as it was left.
 fn noise_reductions(session: &SessionConfig) -> NoiseReductions {
     let mut reductions = NoiseReductions::default();
@@ -307,7 +324,8 @@ fn noise_reductions(session: &SessionConfig) -> NoiseReductions {
         (DemodMode::SsbLower, "nr_lsb", session.nr_lsb),
     ] {
         let reduction = restored(key, saved, |saved| {
-            NoiseReduction::new(saved.on, u8::try_from(saved.db).ok()?)
+            let reduction = NoiseReduction::new(saved.on, u8::try_from(saved.db).ok()?)?;
+            Some(reduction.with_method(noise_method_from_config(saved.method)))
         });
         if let Some(reduction) = reduction {
             reductions.set(mode, reduction);

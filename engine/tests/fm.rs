@@ -636,7 +636,9 @@ fn squelched_through_an_over(reduce: bool) -> Vec<f32> {
         0,
     )
     .expect("demodulator");
-    demod.set_noise_reduction(NoiseReduction::new(reduce, 12).expect("amount"));
+    demod
+        .set_noise_reduction(NoiseReduction::new(reduce, 12).expect("amount"))
+        .expect("noise reduction");
     demod.set_squelch(Some(Squelch::from_db(-20.0).expect("squelch")));
     let mut audio = Vec::new();
     for block in &blocks {
@@ -702,7 +704,9 @@ fn noise_reduction_does_not_swallow_quiet_speech_after_a_silence() {
             0,
         )
         .expect("demodulator");
-        demod.set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"));
+        demod
+            .set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"))
+            .expect("noise reduction");
         demod.set_squelch(Some(Squelch::from_db(-20.0).expect("squelch")));
         let mut audio = Vec::new();
         for block in &overs(&parts) {
@@ -750,7 +754,9 @@ fn keyed_narrow_fm(reduce: bool) -> Vec<f32> {
         0,
     )
     .expect("demodulator");
-    demod.set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"));
+    demod
+        .set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"))
+        .expect("noise reduction");
     let mut audio = Vec::new();
     for block in &blocks {
         demod.process(block, &mut audio);

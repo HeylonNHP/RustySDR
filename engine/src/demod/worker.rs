@@ -12,15 +12,16 @@ use std::time::Duration;
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
+    NoiseBlanking, NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::traits::{Observer as _, Producer as _, Split};
 use ringbuf::{CreateError, HeapCons, HeapProd, HeapRb};
 use thiserror::Error;
 
-use super::DemodError;
 use super::chain::{Demodulator, check_offset};
+use super::{DemodError, ModelFolder};
 use crate::device::BLOCK_SAMPLES;
 use crate::fanout::Consumer;
 use crate::recorder::Tap;
@@ -47,6 +48,10 @@ pub struct DemodSettings {
     pub cut: AudioCut,
     /// Used in every mode but wide FM.
     pub noise_reduction: NoiseReduction,
+    /// Used in every mode.
+    pub noise_blanking: NoiseBlanking,
+    /// Where the neural noise reduction's model is kept.
+    pub models: ModelFolder,
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
@@ -77,7 +82,9 @@ impl DemodSettings {
         demod.set_agc_speed(self.agc_speed);
         demod.set_tone(self.tone);
         demod.set_cut(self.cut);
-        demod.set_noise_reduction(self.noise_reduction);
+        demod.set_model_folder(self.models);
+        demod.set_noise_reduction(self.noise_reduction)?;
+        demod.set_noise_blanking(self.noise_blanking);
         demod.set_stereo(self.stereo, self.stereo_threshold);
         demod.set_click_suppressor(self.click_suppressor);
         demod.set_zero_tail(self.zero_tail);
@@ -138,6 +145,7 @@ enum Control {
     Cut(AudioCut),
     /// Only the amount: switching it on or off takes a new chain.
     NoiseReduction(NoiseReduction),
+    NoiseBlanking(NoiseBlanking),
     StereoThreshold(StereoThreshold),
     ClickSuppressor(bool),
     /// Start or stop copying the audio to a recording.
@@ -260,12 +268,14 @@ impl DemodWorker {
         self.send(Control::Cut(cut));
     }
 
-    /// Change the noise reduction: the amount without a gap, on or off with a new chain.
+    /// Change the noise reduction: the amount without a gap, on or off or the method with a
+    /// new chain.
     pub fn set_noise_reduction(
         &mut self,
         noise_reduction: NoiseReduction,
     ) -> Result<(), DemodError> {
-        if noise_reduction.on != self.settings.noise_reduction.on {
+        let before = self.settings.noise_reduction;
+        if noise_reduction.on != before.on || noise_reduction.method() != before.method() {
             return self.reconfigure(DemodSettings {
                 noise_reduction,
                 ..self.settings
@@ -274,6 +284,12 @@ impl DemodWorker {
         self.settings.noise_reduction = noise_reduction;
         self.send(Control::NoiseReduction(noise_reduction));
         Ok(())
+    }
+
+    /// Change the noise blanker, on or off or how loud a spike must be, without a gap.
+    pub fn set_noise_blanking(&mut self, noise_blanking: NoiseBlanking) {
+        self.settings.noise_blanking = noise_blanking;
+        self.send(Control::NoiseBlanking(noise_blanking));
     }
 
     /// Change the tone control, without a gap.
@@ -395,7 +411,13 @@ fn run(
                 Control::Tone(tone) => demod.set_tone(tone),
                 Control::Cut(cut) => demod.set_cut(cut),
                 Control::NoiseReduction(noise_reduction) => {
-                    demod.set_noise_reduction(noise_reduction);
+                    // Only the amount changes here, which cannot fail.
+                    if let Err(error) = demod.set_noise_reduction(noise_reduction) {
+                        tracing::warn!(event = "noise_reduction_rejected", %error);
+                    }
+                },
+                Control::NoiseBlanking(noise_blanking) => {
+                    demod.set_noise_blanking(noise_blanking);
                 },
                 Control::StereoThreshold(threshold) => demod.set_stereo_threshold(threshold),
                 Control::ClickSuppressor(on) => demod.set_click_suppressor(on),

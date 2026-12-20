@@ -25,13 +25,19 @@ hound = "3.5"
 jiff = { version = "1", default-features = false, features = ["std", "tz-system"] }
 # Audio output. Needs the ALSA development files on Linux. Apache-2.0.
 cpal = { version = "0.18.2", optional = true }
+# Runs the neural noise-reduction model (`docs/NEURAL_NR_PLAN.md`). Pure Rust, MIT or Apache-2.0,
+# MSRV 1.91. Default features only: it is the loader for the `.onnx` file and the CPU kernels.
+tract-onnx = { version = "0.23.12", optional = true }
 
 [features]
-default = ["audio_output"]
+default = ["audio_output", "neural_nr"]
 # Play the demodulated audio. Off for builds on machines with no sound libraries.
 audio_output = ["dep:cpal"]
 # Real RTL-SDR radios. Needs `librtlsdr` installed to link.
 rtlsdr = []
+# Neural noise reduction: the runtime that runs the model file. Without it the method list offers
+# only the spectral method.
+neural_nr = ["dep:tract-onnx"]
 
 [lints]
 workspace = true

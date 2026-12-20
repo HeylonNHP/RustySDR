@@ -10,12 +10,12 @@ mod scan;
 pub use domain::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
     DeviceId, DirectSampling, FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain,
-    Hardware, NoiseReduction, RecordingFormat, RecordingPhase, RecordingRate, RecordingSettings,
-    SampleRate, Squelch, StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, Volume,
-    ZeroTail,
+    Hardware, NoiseBlanking, NoiseMethod, NoiseReduction, RecordingFormat, RecordingPhase,
+    RecordingRate, RecordingSettings, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    TunerBandwidth, VfoId, Volume, ZeroTail,
 };
 pub use protocol::{
-    Command, Counts, DeviceInfo, DeviceSettings, Event, RecordingReport, RecordingSetup,
-    SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
+    Command, Counts, DeviceInfo, DeviceSettings, Event, ModelDownload, RecordingReport,
+    RecordingSetup, SpectrumFrame, StateSnapshot, VfoSettings, VfoState,
 };
 pub use scan::{ScanEnd, ScanMode, ScanPhase, ScanReport, ScanSetup, ScanThreshold, ScanTiming};

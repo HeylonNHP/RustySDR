@@ -11,16 +11,17 @@ use engine::controller::Sound;
 use engine::controller::{
     AudioSink, Backend, Cuts, Defaults, NoiseReductions, Tones, Widths, ZeroTails,
 };
+use engine::demod::ModelFolder;
 use engine::device::{self, DeviceError, OpenRadio, synthetic};
 use engine::runner::{FrameQueue, ListenSettings};
 use engine::tuning::{Capture, Tuning, tune_station};
 use messages::{
     AudioCut, CaptureDelay, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceId, DeviceInfo,
-    FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, NoiseReduction,
-    RecordingRate, RecordingSettings, SampleRate, Squelch, StereoThreshold, Tone, TunerBandwidth,
-    Volume, ZeroTail,
+    FftSize, FlacLevel, FrameRate, Frequency, FrequencyCorrection, Gain, NoiseBlanking,
+    NoiseMethod, NoiseReduction, RecordingRate, RecordingSettings, SampleRate, Squelch,
+    StereoThreshold, Tone, TunerBandwidth, Volume, ZeroTail,
 };
-use settings::{Config, SessionConfig};
+use settings::{Config, SavedNoiseMethod, SessionConfig};
 
 use crate::logging::Toggle;
 use crate::measure::{Opened, Receiver};
@@ -289,6 +290,31 @@ fn tones(session: &SessionConfig) -> Tones {
     tones
 }
 
+/// The noise blanker as it was left.
+fn noise_blanking(session: &SessionConfig) -> NoiseBlanking {
+    restored("nb", session.nb, |saved| {
+        NoiseBlanking::new(saved.on, u8::try_from(saved.times).ok()?)
+    })
+    .unwrap_or_default()
+}
+
+/// A noise-reduction method as the config names it; one this version does not know is the
+/// spectral method.
+fn noise_method_from_config(saved: SavedNoiseMethod) -> NoiseMethod {
+    match saved {
+        SavedNoiseMethod::Spectral => NoiseMethod::Spectral,
+        SavedNoiseMethod::Neural => NoiseMethod::Neural,
+        SavedNoiseMethod::Other => {
+            tracing::warn!(
+                event = "saved_value_ignored",
+                name = "nr method",
+                "unknown method"
+            );
+            NoiseMethod::Spectral
+        },
+    }
+}
+
 /// Each mode's noise reduction as it was left.
 fn noise_reductions(session: &SessionConfig) -> NoiseReductions {
     let mut reductions = NoiseReductions::default();
@@ -299,7 +325,8 @@ fn noise_reductions(session: &SessionConfig) -> NoiseReductions {
         (DemodMode::SsbLower, "nr_lsb", session.nr_lsb),
     ] {
         let reduction = restored(key, saved, |saved| {
-            NoiseReduction::new(saved.on, u8::try_from(saved.db).ok()?)
+            let reduction = NoiseReduction::new(saved.on, u8::try_from(saved.db).ok()?)?;
+            Some(reduction.with_method(noise_method_from_config(saved.method)))
         });
         if let Some(reduction) = reduction {
             reductions.set(mode, reduction);
@@ -365,6 +392,7 @@ fn defaults(
     })
     .unwrap_or_default();
     let click_suppressor = session.click_suppressor.unwrap_or(true);
+    let noise_blanking = noise_blanking(session);
     let am_detector = restored(
         "am_detector",
         session.am_detector.as_deref(),
@@ -457,6 +485,9 @@ fn defaults(
             tone: Tone::default(),
             cut,
             noise_reduction: NoiseReduction::default(),
+            noise_blanking,
+            // Leaked once, here: `defaults` is built once per run.
+            models: ModelFolder::new(dir.join("models")),
             stereo,
             stereo_threshold,
             click_suppressor,
@@ -647,6 +678,7 @@ pub(crate) fn run(
             ..Hardware::default()
         }
     };
+    let (downloads, model_fetch) = model_downloads(dir, &event_tx);
     let engine = engine::controller::spawn(hardware, defaults, command_rx, event_tx)
         .context("starting the engine")?;
     let shown = ui::run(
@@ -667,9 +699,16 @@ pub(crate) fn run(
             }),
             quit: quit_requested(),
             channel_lists: Some(channel_lists(dir)),
+            models: model_fetch,
         },
     );
     saver.finish();
+    #[cfg(feature = "model_download")]
+    if let Some(downloads) = &downloads {
+        downloads.finish();
+    }
+    #[cfg(not(feature = "model_download"))]
+    let () = downloads;
     // However the window ended, stop the radio and the sound before leaving.
     let _ = commands.send(Command::Quit);
     if engine.join().is_err() {
@@ -685,3 +724,37 @@ pub(crate) fn run(
 
 #[cfg(test)]
 mod tests;
+
+/// The downloader for the neural model, to stop at the end, and what the window asks it with.
+#[cfg(feature = "model_download")]
+fn model_downloads(
+    dir: &Path,
+    events: &flume::Sender<messages::Event>,
+) -> (
+    Option<Arc<crate::models::Downloads>>,
+    Option<ui::ModelDownloads>,
+) {
+    let downloads = Arc::new(crate::models::Downloads::new(
+        dir.join("models"),
+        events.clone(),
+    ));
+    let asked = ui::ModelDownloads {
+        start: Box::new({
+            let downloads = Arc::clone(&downloads);
+            move || downloads.start()
+        }),
+        cancel: Box::new({
+            let downloads = Arc::clone(&downloads);
+            move || downloads.cancel()
+        }),
+    };
+    (Some(downloads), Some(asked))
+}
+
+#[cfg(not(feature = "model_download"))]
+fn model_downloads(
+    _: &Path,
+    _: &flume::Sender<messages::Event>,
+) -> ((), Option<ui::ModelDownloads>) {
+    ((), None)
+}

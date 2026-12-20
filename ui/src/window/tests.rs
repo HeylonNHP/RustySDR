@@ -633,6 +633,8 @@ const EVERY_CONTROL: &[&str] = &[
     "mode",
     "muted",
     "new rows only",
+    "noise blanker amount",
+    "noise blanker on",
     "panel",
     "radio",
     "range",
@@ -763,6 +765,31 @@ fn watch_zero_tail(window: &MainWindow, used: &Rc<Used>) {
     window.on_submit_margin(move |_| note());
 }
 
+/// The noise blanker's and the noise reduction's controls.
+fn watch_noise_controls(window: &MainWindow, used: &Rc<Used>) {
+    watch_noise_blanking(window, used);
+    watch_noise_reduction(window, used);
+}
+
+/// As for the tone control: one callback for the box and the slider.
+fn watch_noise_blanking(window: &MainWindow, used: &Rc<Used>) {
+    window.set_noise_blanking_on(true);
+    let toggled = used.note("noise blanker on");
+    let moved = used.note("noise blanker amount");
+    let weak = window.as_weak();
+    window.on_noise_blanking_changed(move |on, _| {
+        if on {
+            moved();
+        } else {
+            toggled();
+            // Unticking it would take the slider out of reach.
+            if let Some(window) = weak.upgrade() {
+                window.set_noise_blanking_on(true);
+            }
+        }
+    });
+}
+
 /// As for the tone control: one callback for the box and the slider.
 fn watch_noise_reduction(window: &MainWindow, used: &Rc<Used>) {
     window.set_noise_reduction_on(true);
@@ -819,7 +846,7 @@ fn watch_controls(window: &MainWindow, used: &Rc<Used>) {
             }
         }
     });
-    watch_noise_reduction(window, used);
+    watch_noise_controls(window, used);
     window.set_squelch_on(true);
     watch_zero_tail(window, used);
     watch_cuts(window, used);

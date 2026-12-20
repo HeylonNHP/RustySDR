@@ -251,25 +251,65 @@ impl Tone {
     }
 }
 
-/// Noise reduction for speech: how far noise may be turned down, and whether it is in use.
-/// Off, the audio is left exactly as it is, and the amount is remembered. It does nothing in
+/// How noise is reduced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+pub enum NoiseMethod {
+    /// Spectral: it learns the noise in each frequency and turns it down. Light on the processor.
+    #[default]
+    Spectral,
+    /// A neural network trained to pick speech out of noise. Heavier, and it needs a model file.
+    Neural,
+}
+
+impl NoiseMethod {
+    /// Every method, in the order the window lists them.
+    pub const ALL: [Self; 2] = [Self::Spectral, Self::Neural];
+
+    /// What the window and the messages call it.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Spectral => "Spectral",
+            Self::Neural => "Neural",
+        }
+    }
+}
+
+/// Noise reduction for speech: how, how far noise may be turned down, and whether it is in use.
+/// Off, the audio is left exactly as it is, and the rest is remembered. It does nothing in
 /// wide FM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct NoiseReduction {
     pub on: bool,
+    method: NoiseMethod,
     db: u8,
 }
 
 impl NoiseReduction {
     pub const MIN_DB: u8 = 6;
     pub const MAX_DB: u8 = 24;
-    pub const DEFAULT: Self = Self { on: false, db: 12 };
+    pub const DEFAULT: Self = Self {
+        on: false,
+        method: NoiseMethod::Spectral,
+        db: 12,
+    };
 
-    /// Rejects amounts outside 6 to 24 dB.
+    /// With the spectral method. Rejects amounts outside 6 to 24 dB.
     pub fn new(on: bool, db: u8) -> Option<Self> {
-        (Self::MIN_DB..=Self::MAX_DB)
-            .contains(&db)
-            .then_some(Self { on, db })
+        (Self::MIN_DB..=Self::MAX_DB).contains(&db).then_some(Self {
+            on,
+            method: NoiseMethod::Spectral,
+            db,
+        })
+    }
+
+    /// The same, by another method.
+    #[must_use]
+    pub fn with_method(self, method: NoiseMethod) -> Self {
+        Self { method, ..self }
+    }
+
+    pub fn method(self) -> NoiseMethod {
+        self.method
     }
 
     pub fn db(self) -> u8 {
@@ -278,6 +318,41 @@ impl NoiseReduction {
 }
 
 impl Default for NoiseReduction {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
+/// The impulse noise blanker: whether it is in use, and how loud a spike must be, in times the
+/// usual level, to be muted. Off, the samples are left exactly as they are, and the number is
+/// remembered. It works in every mode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct NoiseBlanking {
+    pub on: bool,
+    times: u8,
+}
+
+impl NoiseBlanking {
+    pub const MIN_TIMES: u8 = 2;
+    pub const MAX_TIMES: u8 = 20;
+    pub const DEFAULT: Self = Self {
+        on: false,
+        times: 5,
+    };
+
+    /// Rejects numbers outside 2 to 20.
+    pub fn new(on: bool, times: u8) -> Option<Self> {
+        (Self::MIN_TIMES..=Self::MAX_TIMES)
+            .contains(&times)
+            .then_some(Self { on, times })
+    }
+
+    pub fn times(self) -> u8 {
+        self.times
+    }
+}
+
+impl Default for NoiseBlanking {
     fn default() -> Self {
         Self::DEFAULT
     }

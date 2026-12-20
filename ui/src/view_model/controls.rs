@@ -2,8 +2,9 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, ChannelWidth, Command, DeEmphasis, DemodMode, DeviceSettings,
-    DirectSampling, FftSize, FrameRate, FrequencyCorrection, NoiseReduction, Squelch, StereoMode,
-    StereoThreshold, Tone, VfoId, VfoSettings, Volume, ZeroTail,
+    DirectSampling, FftSize, FrameRate, FrequencyCorrection, NoiseBlanking, NoiseMethod,
+    NoiseReduction, Squelch, StereoMode, StereoThreshold, Tone, VfoId, VfoSettings, Volume,
+    ZeroTail,
 };
 
 use super::ViewModel;
@@ -494,6 +495,29 @@ impl ViewModel {
         self.for_vfo(|vfo| Command::SetTone { vfo, tone })
     }
 
+    pub(crate) fn noise_blanking_on(&self) -> bool {
+        self.vfo().is_some_and(|vfo| vfo.noise_blanking.on)
+    }
+
+    pub(crate) fn noise_blanking_times(&self) -> f32 {
+        f32::from(
+            self.vfo()
+                .map_or(NoiseBlanking::DEFAULT, |vfo| vfo.noise_blanking)
+                .times(),
+        )
+    }
+
+    /// The blanker's box or slider changed. Both come from the window, which may be ahead of
+    /// the last state received.
+    pub(crate) fn set_noise_blanking(&mut self, on: bool, times: f32) -> Option<Command> {
+        let times = times.round().clamp(
+            f32::from(NoiseBlanking::MIN_TIMES),
+            f32::from(NoiseBlanking::MAX_TIMES),
+        ) as u8;
+        let blanking = NoiseBlanking::new(on, times)?;
+        self.for_vfo(|vfo| Command::SetNoiseBlanking { vfo, blanking })
+    }
+
     pub(crate) fn noise_reduction_on(&self) -> bool {
         self.vfo().is_some_and(|vfo| vfo.noise_reduction.on)
     }
@@ -513,7 +537,25 @@ impl ViewModel {
             f32::from(NoiseReduction::MIN_DB),
             f32::from(NoiseReduction::MAX_DB),
         ) as u8;
-        let reduction = NoiseReduction::new(on, db)?;
+        let method = self.noise_method();
+        let reduction = NoiseReduction::new(on, db)?.with_method(method);
+        self.for_vfo(|vfo| Command::SetNoiseReduction { vfo, reduction })
+    }
+
+    fn noise_method(&self) -> NoiseMethod {
+        self.vfo()
+            .map_or(NoiseReduction::DEFAULT, |vfo| vfo.noise_reduction)
+            .method()
+    }
+
+    pub(crate) fn noise_method_index(&self) -> i32 {
+        index_of(&NoiseMethod::ALL, Some(self.noise_method()))
+    }
+
+    /// A method was chosen from the list: the box and the amount stay as they are.
+    pub(crate) fn choose_noise_method(&mut self, index: i32) -> Option<Command> {
+        let method = *NoiseMethod::ALL.get(usize::try_from(index).ok()?)?;
+        let reduction = self.vfo()?.noise_reduction.with_method(method);
         self.for_vfo(|vfo| Command::SetNoiseReduction { vfo, reduction })
     }
 

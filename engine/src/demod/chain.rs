@@ -3,7 +3,8 @@
 
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
-    NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone, ZeroTail,
+    NoiseBlanking, NoiseReduction, SampleRate, Squelch, StereoMode, StereoThreshold, Tone,
+    ZeroTail,
 };
 use num_complex::Complex32;
 
@@ -13,12 +14,15 @@ use super::post::Post;
 use super::reduction::Reduction;
 use super::ssb::{self, SsbDemod};
 use super::stereo::{StereoDecoder, width_fits_stereo};
-use super::{AUDIO_RATE_HZ, DemodError, peak_deviation_hz, plan_rates, usable_width_hz};
+use super::{
+    AUDIO_RATE_HZ, DemodError, ModelFolder, peak_deviation_hz, plan_rates, usable_width_hz,
+};
+use crate::dsp::blanker::NoiseBlanker;
 use crate::dsp::decimate::Decimator;
+use crate::dsp::denoiser::Denoiser;
 use crate::dsp::design::{STOPBAND_DB, lowpass};
 use crate::dsp::fir::OverlapAdd;
 use crate::dsp::mixer::Mixer;
-use crate::dsp::noise_reduction::NoiseReducer;
 use crate::dsp::resample::Resampler;
 
 /// Audio bandwidth of broadcast FM, in hertz.
@@ -51,7 +55,7 @@ impl Detector {
         &mut self,
         channel: &[Complex32],
         out: &mut Vec<f32>,
-        reducer: Option<&mut NoiseReducer>,
+        reducer: Option<&mut dyn Denoiser>,
     ) {
         // SSB reduces the noise itself, ahead of its gain; the others' audio is reduced here.
         let start = out.len();
@@ -77,8 +81,12 @@ pub struct Demodulator {
     output_rate_hz: u32,
     mode: DemodMode,
     intermediate_hz: f64,
+    /// Where the noise-reduction model is kept.
+    models: ModelFolder,
     /// How far from the dial frequency the channel's middle is: nothing except in SSB.
     middle_hz: f64,
+    /// Mutes impulse noise in the radio's samples, when it is on.
+    blanker: Option<NoiseBlanker>,
     mixer: Mixer,
     decimator: Option<Decimator>,
     channel: OverlapAdd,
@@ -204,6 +212,7 @@ impl Demodulator {
             mode,
             intermediate_hz,
             middle_hz,
+            blanker: None,
             mixer: Mixer::new(f64::from(rate_hz), offset_hz as f64 + middle_hz),
             decimator,
             channel,
@@ -225,6 +234,7 @@ impl Demodulator {
             },
             clicks: (mode == DemodMode::FmWide).then(ClickSuppressor::new),
             noise: None,
+            models: ModelFolder::none(),
             resampler,
             post: Post::new(mode, de_emphasis, output_rate_hz, intermediate_hz),
             right_post: None,
@@ -309,18 +319,53 @@ impl Demodulator {
         self.each_post(|post| post.set_tone(tone));
     }
 
-    /// Set the noise reduction; it does nothing in wide FM. Switching it on allocates, so do
-    /// that where the demodulator is built; changing the amount does not, and has no gap.
-    pub fn set_noise_reduction(&mut self, noise_reduction: NoiseReduction) {
-        if !noise_reduction.on || self.mode == DemodMode::FmWide {
-            self.noise = None;
+    /// Set the impulse noise blanker. Switching it on allocates a few dozen samples; changing
+    /// how loud a spike must be does not, and has no gap. It works in every mode.
+    pub fn set_noise_blanking(&mut self, blanking: NoiseBlanking) {
+        if !blanking.on {
+            self.blanker = None;
             return;
         }
-        let most_db = f32::from(noise_reduction.db());
-        match &mut self.noise {
-            Some(noise) => noise.reducer.set_most_db(most_db),
-            None => self.noise = Some(Box::new(Reduction::new(self.intermediate_hz, most_db))),
+        let times = f32::from(blanking.times());
+        match &mut self.blanker {
+            Some(blanker) => blanker.set_times(times),
+            None => self.blanker = Some(NoiseBlanker::new(f64::from(self.rate_hz), times)),
         }
+    }
+
+    /// Say where the noise-reduction model is kept; call before [`Self::set_noise_reduction`].
+    pub fn set_model_folder(&mut self, models: ModelFolder) {
+        self.models = models;
+    }
+
+    /// Set the noise reduction; it does nothing in wide FM. Switching it on, or to another
+    /// method, allocates, so do that where the demodulator is built; changing the amount does
+    /// not, and has no gap.
+    ///
+    /// # Errors
+    ///
+    /// Returns why the method cannot be built, leaving the noise reduction as it was.
+    pub fn set_noise_reduction(
+        &mut self,
+        noise_reduction: NoiseReduction,
+    ) -> Result<(), DemodError> {
+        if !noise_reduction.on || self.mode == DemodMode::FmWide {
+            self.noise = None;
+            return Ok(());
+        }
+        match &mut self.noise {
+            Some(noise) if noise.method() == noise_reduction.method() => {
+                noise.reducer().set_most_db(f32::from(noise_reduction.db()));
+            },
+            _ => {
+                self.noise = Some(Box::new(Reduction::new(
+                    self.intermediate_hz,
+                    noise_reduction,
+                    self.models,
+                )?));
+            },
+        }
+        Ok(())
     }
 
     /// Set the squelch, or `None` for off. It takes effect on the next block, or with the
@@ -416,6 +461,10 @@ impl Demodulator {
     pub fn process(&mut self, input: &[Complex32], audio: &mut Vec<f32>) {
         self.shifted.clear();
         self.shifted.extend_from_slice(input);
+        // Before any filter, which would spread a click; mixing does not change the power.
+        if let Some(blanker) = &mut self.blanker {
+            blanker.process(&mut self.shifted);
+        }
         self.mixer.process(&mut self.shifted);
 
         self.decimated.clear();
@@ -429,11 +478,18 @@ impl Demodulator {
         self.filtered.clear();
         self.channel.process(channel_input, &mut self.filtered);
 
+        if let Some(noise) = &mut self.noise {
+            noise.observe(
+                &self.filtered,
+                self.post.squelch_threshold_db(),
+                self.post.squelch_open(),
+            );
+        }
         self.baseband.clear();
         self.detector.process(
             &self.filtered,
             &mut self.baseband,
-            self.noise.as_mut().map(|noise| &mut noise.reducer),
+            self.noise.as_mut().map(|noise| noise.reducer()),
         );
 
         if let Some(clicks) = &mut self.clicks {

@@ -9,10 +9,14 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use flume::{Receiver, RecvTimeoutError, Sender};
-use messages::{CaptureDelay, DemodMode, DeviceSettings, Event, TunerBandwidth, VfoSettings};
+use messages::{
+    CaptureDelay, DemodMode, DeviceSettings, Event, NoiseMethod, TunerBandwidth, VfoSettings,
+};
 use settings::SessionConfig;
 use settings::store::{Setting, save_settings};
-use settings::{SavedCut, SavedNoiseReduction, SavedTail, SavedTone};
+use settings::{
+    SavedCut, SavedNoiseBlanking, SavedNoiseMethod, SavedNoiseReduction, SavedTail, SavedTone,
+};
 use ui::Saved;
 
 use crate::names::{
@@ -138,6 +142,7 @@ fn keep(waiting: &mut Vec<Setting>, mut new: Setting) {
                 new.ssb_agc = new.ssb_agc.take().or_else(|| old.ssb_agc.clone());
                 new.am_detector = new.am_detector.take().or_else(|| old.am_detector.clone());
                 new.click_suppressor = new.click_suppressor.or(old.click_suppressor);
+                new.nb = new.nb.or(old.nb);
                 new.stereo = new.stereo.take().or_else(|| old.stereo.clone());
                 new.stereo_threshold_db = new.stereo_threshold_db.or(old.stereo_threshold_db);
                 new.gain_db = new.gain_db.or(old.gain_db);
@@ -210,6 +215,10 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         (vfo.mode == mode).then(|| SavedNoiseReduction {
             on: vfo.noise_reduction.on,
             db: i64::from(vfo.noise_reduction.db()),
+            method: match vfo.noise_reduction.method() {
+                NoiseMethod::Spectral => SavedNoiseMethod::Spectral,
+                NoiseMethod::Neural => SavedNoiseMethod::Neural,
+            },
         })
     };
     let cut_if = |mode| {
@@ -238,6 +247,10 @@ fn session(device: DeviceSettings, vfo: VfoSettings) -> SessionConfig {
         stereo: Some(stereo_name(vfo.stereo).to_owned()),
         stereo_threshold_db: Some(i64::from(vfo.stereo_threshold.db())),
         click_suppressor: Some(vfo.click_suppressor),
+        nb: Some(SavedNoiseBlanking {
+            on: vfo.noise_blanking.on,
+            times: i64::from(vfo.noise_blanking.times()),
+        }),
         tone_fm_w: tone_if(DemodMode::FmWide),
         tone_fm_n: tone_if(DemodMode::FmNarrow),
         tone_am: tone_if(DemodMode::Am),

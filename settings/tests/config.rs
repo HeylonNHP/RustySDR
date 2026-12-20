@@ -233,14 +233,23 @@ fn full_session() -> config::SessionConfig {
         stereo: Some("stereo".into()),
         stereo_threshold_db: Some(25),
         click_suppressor: Some(false),
+        nb: Some(config::SavedNoiseBlanking { on: true, times: 7 }),
         tone_fm_w: Some(config::SavedTone { on: false, db: 0 }),
         tone_fm_n: None,
         tone_am: Some(config::SavedTone { on: true, db: 7 }),
         tone_usb: None,
         tone_lsb: Some(config::SavedTone { on: true, db: -4 }),
-        nr_fm_n: Some(config::SavedNoiseReduction { on: true, db: 18 }),
+        nr_fm_n: Some(config::SavedNoiseReduction {
+            on: true,
+            db: 18,
+            method: config::SavedNoiseMethod::Neural,
+        }),
         nr_am: None,
-        nr_usb: Some(config::SavedNoiseReduction { on: false, db: 9 }),
+        nr_usb: Some(config::SavedNoiseReduction {
+            on: false,
+            db: 9,
+            method: config::SavedNoiseMethod::Spectral,
+        }),
         nr_lsb: None,
         ssb_width_hz: Some(2_400),
         cut_fm_w: None,
@@ -408,6 +417,34 @@ fn a_saved_value_of_the_wrong_type_costs_only_itself() {
     assert_eq!(
         (session.frequency_hz, session.center_hz, session.muted),
         (None, None, None)
+    );
+}
+
+#[test]
+fn a_noise_reduction_saved_before_the_method_existed_is_spectral() {
+    let dir = scratch_dir("nr_without_method");
+    std::fs::create_dir_all(&dir).expect("dir");
+    let mut full = std::fs::read_to_string(examples().join("config.toml")).expect("example");
+    full.push_str(
+        "[session]\nnr_am = { on = true, db = 15 }\n\
+         nr_usb = { on = true, db = 9, method = \"neural\" }\n\
+         nr_lsb = { on = true, db = 9, method = \"from the future\" }\n",
+    );
+    std::fs::write(dir.join("config.toml"), full).expect("write");
+    let session = config::load_config(&dir).expect("load").config.session;
+    let am = session.nr_am.expect("an old entry keeps its other values");
+    assert_eq!(
+        (am.on, am.db, am.method),
+        (true, 15, config::SavedNoiseMethod::Spectral)
+    );
+    assert_eq!(
+        session.nr_usb.map(|saved| saved.method),
+        Some(config::SavedNoiseMethod::Neural)
+    );
+    // A name this version does not know is not allowed to cost the amount.
+    assert_eq!(
+        session.nr_lsb.map(|saved| (saved.db, saved.method)),
+        Some((9, config::SavedNoiseMethod::Other))
     );
 }
 

@@ -96,3 +96,23 @@ fn every_size_offered_is_valid_and_ascending() {
     assert!(offered.iter().all(|bins| FftSize::new(*bins).is_some()));
     assert!(offered.contains(&FftSize::DEFAULT.bins()));
 }
+
+#[test]
+fn noise_reduction_starts_with_the_spectral_method_and_keeps_what_it_is_given() {
+    let reduction = NoiseReduction::new(true, 18).expect("amount");
+    assert_eq!(reduction.method(), NoiseMethod::Spectral);
+    assert_eq!(NoiseReduction::default().method(), NoiseMethod::Spectral);
+    let neural = reduction.with_method(NoiseMethod::Neural);
+    assert_eq!(
+        (neural.on, neural.method(), neural.db()),
+        (true, NoiseMethod::Neural, 18)
+    );
+    // Every method has a place in the list the window shows, and a name.
+    assert!(NoiseMethod::ALL.contains(&NoiseMethod::Spectral));
+    assert!(NoiseMethod::ALL.contains(&NoiseMethod::Neural));
+    assert!(
+        NoiseMethod::ALL
+            .iter()
+            .all(|method| !method.name().is_empty())
+    );
+}

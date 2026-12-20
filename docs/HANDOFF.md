@@ -31,6 +31,15 @@ How to add a control to the window is in [CLAUDE.md](../CLAUDE.md) §6.6.
 | root (`src/logging.rs`) | The NDJSON file, quiet terminal and the verbosity toggle; see [LOGGING_PLAN.md](LOGGING_PLAN.md) "As built" |
 | root (`src/`) | `main.rs`; `gui.rs` (opens the window); `options.rs` (the command line's window options); `names.rs` (the config's names for settings); `probe.rs` for `--probe-radio` |
 
+**Neural noise reduction (branch `neural-noise-reduction`, built and tried).** A second method
+beside Spectral, chosen by the Method dropdown under Noise reduction: DPDFNet, run with `tract`,
+its 9.7 MB model downloaded on request. Phases 1 to 3b and 4b are done; it sounds good on real
+stations and does not run on a Raspberry Pi 4 but does on the 2010 laptop. It rests while the squelch
+is closed. Plan, decisions and what is left: [NEURAL_NR_PLAN.md](NEURAL_NR_PLAN.md) (left: the
+measured Neural-against-Spectral comparison, and a guard that puts a too-slow computer back on
+Spectral). Notice: [THIRD_PARTY.md](THIRD_PARTY.md). Not tried: the download prompt in the real
+window, and the download on Windows and macOS.
+
 ## Setting up the other PC
 
 1. Install `rustup`. The compiler version comes from `rust-toolchain.toml` on first build.

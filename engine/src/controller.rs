@@ -12,14 +12,15 @@ use flume::{Receiver, RecvTimeoutError, Sender};
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, ChannelWidth, Command, Counts, DemodMode,
     DeviceId, DeviceInfo, DeviceSettings, Event, FftSize, FrameRate, Frequency, Gain, Hardware,
-    NoiseReduction, RecordingSettings, RecordingSetup, SampleRate, ScanEnd, Squelch, StateSnapshot,
-    StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId, VfoSettings, VfoState, Volume,
-    ZeroTail,
+    NoiseBlanking, NoiseMethod, NoiseReduction, RecordingSettings, RecordingSetup, SampleRate,
+    ScanEnd, Squelch, StateSnapshot, StereoMode, StereoThreshold, Tone, TunerBandwidth, VfoId,
+    VfoSettings, VfoState, Volume, ZeroTail,
 };
 use ringbuf::HeapCons;
 
 use crate::demod::chain::Demodulator;
 use crate::demod::worker::audio_ring;
+use crate::demod::{check_noise_method, model_missing};
 use crate::device::{DeviceError, OpenRadio};
 use crate::recorder::Recording;
 use crate::runner::{FrameQueue, ListenSettings, RunnerError, Session};
@@ -247,6 +248,18 @@ pub fn spawn<B: Backend>(
     defaults.listen.tone = defaults.tones.of(defaults.listen.mode);
     defaults.listen.cut = defaults.cuts.of(defaults.listen.mode);
     defaults.listen.noise_reduction = defaults.noise_reductions.of(defaults.listen.mode);
+    // One left as a method that cannot be built here, such as a model since deleted, would stop
+    // every Start: begin with the spectral method instead.
+    if let Err(error) = check_noise_method(
+        defaults.listen.noise_reduction.method(),
+        defaults.listen.models,
+    ) {
+        tracing::warn!(event = "noise_method_unavailable", %error, "using the spectral method");
+        defaults.listen.noise_reduction = defaults
+            .listen
+            .noise_reduction
+            .with_method(NoiseMethod::Spectral);
+    }
     defaults.listen.zero_tail = defaults.zero_tails.of(defaults.listen.mode);
     let listen = &mut defaults.listen;
     if listen.center.is_none() {
@@ -531,12 +544,11 @@ impl<B: Backend> Controller<B> {
             Command::SetTone { vfo, tone } => self.set_tone(vfo, tone),
             Command::SetCut { vfo, cut } => self.set_cut(vfo, cut),
             Command::SetNoiseReduction { vfo, reduction } => self.set_reduction(vfo, reduction),
+            Command::SetNoiseBlanking { vfo, blanking } => self.set_noise_blanking(vfo, blanking),
             Command::SetStereo { vfo, stereo } => {
                 self.if_known(vfo, |this| this.set_stereo(stereo));
             },
-            Command::SetClickSuppressor { vfo, on } => {
-                self.if_known(vfo, |this| this.set_click_suppressor(on));
-            },
+            Command::SetClickSuppressor { vfo, on } => self.set_click_suppressor(vfo, on),
             Command::SetStereoThreshold { vfo, threshold } => {
                 self.if_known(vfo, |this| this.set_stereo_threshold(threshold));
             },
@@ -901,11 +913,26 @@ impl<B: Backend> Controller<B> {
 
     /// Give the receiver its noise reduction. Returns whether it took it.
     fn apply_noise_reduction(&mut self, noise_reduction: NoiseReduction) -> bool {
-        if let Some(running) = &mut self.running
-            && let Err(error) = running.session.set_noise_reduction(noise_reduction)
-        {
+        // Running, the session builds it; stopped, only ask whether it could be built.
+        let result = match &mut self.running {
+            Some(running) => running
+                .session
+                .set_noise_reduction(noise_reduction)
+                .map_err(|error| error.to_string()),
+            None => check_noise_method(noise_reduction.method(), self.defaults.listen.models)
+                .map_err(|error| error.to_string()),
+        };
+        if result.is_err() && model_missing(noise_reduction.method(), self.defaults.listen.models) {
+            // Not an error: the user may want it fetched. The receiver goes on as it was.
+            tracing::info!(event = "model_needed", "the neural model file is not there");
+            self.send(Event::ModelNeeded);
+            return false;
+        }
+        if let Err(error) = result {
             tracing::warn!(event = "noise_reduction_failed", %error);
-            self.report("The receiver could not change the noise reduction.".to_owned());
+            self.report(format!(
+                "The receiver could not change the noise reduction: {error}."
+            ));
             return false;
         }
         self.defaults.listen.noise_reduction = noise_reduction;
@@ -945,12 +972,24 @@ impl<B: Backend> Controller<B> {
         }
     }
 
-    fn set_click_suppressor(&mut self, on: bool) {
-        self.defaults.listen.click_suppressor = on;
-        if let Some(running) = &mut self.running {
-            running.session.set_click_suppressor(on);
-        }
-        self.send_state();
+    fn set_noise_blanking(&mut self, vfo: VfoId, blanking: NoiseBlanking) {
+        self.if_known(vfo, |this| {
+            this.defaults.listen.noise_blanking = blanking;
+            if let Some(running) = &mut this.running {
+                running.session.set_noise_blanking(blanking);
+            }
+            this.send_state();
+        });
+    }
+
+    fn set_click_suppressor(&mut self, vfo: VfoId, on: bool) {
+        self.if_known(vfo, |this| {
+            this.defaults.listen.click_suppressor = on;
+            if let Some(running) = &mut this.running {
+                running.session.set_click_suppressor(on);
+            }
+            this.send_state();
+        });
     }
 
     fn set_stereo_threshold(&mut self, threshold: StereoThreshold) {
@@ -1351,6 +1390,7 @@ impl<B: Backend> Controller<B> {
                     tone: listen.tone,
                     cut: listen.cut,
                     noise_reduction: listen.noise_reduction,
+                    noise_blanking: listen.noise_blanking,
                     stereo: listen.stereo,
                     stereo_threshold: listen.stereo_threshold,
                     click_suppressor: listen.click_suppressor,

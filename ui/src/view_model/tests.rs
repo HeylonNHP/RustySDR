@@ -42,6 +42,7 @@ pub(crate) fn state(running: bool, selected: Option<&str>) -> StateSnapshot {
                 tone: messages::Tone::default(),
                 cut: messages::AudioCut::default(),
                 noise_reduction: messages::NoiseReduction::default(),
+                noise_blanking: messages::NoiseBlanking::default(),
                 stereo: messages::StereoMode::default(),
                 stereo_threshold: messages::StereoThreshold::default(),
                 click_suppressor: true,
@@ -360,4 +361,38 @@ fn the_noise_reduction_amount_is_held_to_its_range() {
             })
         );
     }
+}
+
+#[test]
+fn the_noise_blanker_number_is_held_to_its_range() {
+    let mut view = model(1, state(false, Some("a")));
+    for (asked, sent) in [(5.4, 5), (0.0, 2), (99.0, 20)] {
+        let command = view.set_noise_blanking(true, asked);
+        let blanking = messages::NoiseBlanking::new(true, sent).expect("number");
+        assert_eq!(
+            command,
+            Some(Command::SetNoiseBlanking {
+                vfo: VfoId(0),
+                blanking
+            })
+        );
+    }
+}
+
+#[test]
+fn choosing_a_noise_method_keeps_the_box_and_the_amount_and_they_keep_the_method() {
+    let mut view = model(1, state(false, Some("a")));
+    // The list is the one the window shows: Spectral, then Neural.
+    let neural = messages::NoiseReduction::new(false, 12)
+        .expect("amount")
+        .with_method(messages::NoiseMethod::Neural);
+    assert_eq!(
+        view.choose_noise_method(1),
+        Some(Command::SetNoiseReduction {
+            vfo: VfoId(0),
+            reduction: neural
+        })
+    );
+    assert_eq!(view.choose_noise_method(2), None);
+    assert_eq!(view.noise_method_index(), 0);
 }

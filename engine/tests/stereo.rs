@@ -252,7 +252,7 @@ fn a_channel_too_narrow_for_the_difference_signal_is_mono() {
     demod.set_stereo(StereoMode::Auto, StereoThreshold::default());
     let mut audio = Vec::new();
     demod.process(&vec![Complex32::new(1.0, 0.0); 65_536], &mut audio);
-    assert_eq!(demod.right(), []);
+    assert_eq!(demod.right(), [0.0_f32; 0]);
     assert!(demod.stereo_blend().is_some_and(|blend| blend.abs() <= 0.0));
 }
 

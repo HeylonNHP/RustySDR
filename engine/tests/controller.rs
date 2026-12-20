@@ -35,6 +35,8 @@ fn listen() -> ListenSettings {
         tone: Tone::default(),
         cut: AudioCut::default(),
         noise_reduction: messages::NoiseReduction::default(),
+        noise_blanking: messages::NoiseBlanking::default(),
+        models: engine::demod::ModelFolder::none(),
         stereo: StereoMode::default(),
         stereo_threshold: StereoThreshold::default(),
         click_suppressor: true,
@@ -54,6 +56,8 @@ fn listen() -> ListenSettings {
 #[derive(Clone, Default)]
 struct Plan {
     radios: usize,
+    /// Where the neural noise reduction's model would be.
+    models: engine::demod::ModelFolder,
     busy: bool,
     no_sound: bool,
     /// The radio is unplugged shortly after it starts.
@@ -303,6 +307,7 @@ impl Harness {
     fn start_with(plan: Plan, frames: Option<FrameQueue>) -> Self {
         let (commands, command_rx) = flume::unbounded();
         let (event_tx, events) = flume::unbounded();
+        let models = plan.models;
         let thread = spawn(
             move || Fake(plan),
             Defaults {
@@ -312,6 +317,7 @@ impl Harness {
                         window: Window::Hann,
                         frame_rate: FrameRate::new(30).expect("fps"),
                     }),
+                    models,
                     ..listen()
                 },
                 frames,
@@ -1644,4 +1650,114 @@ fn each_mode_keeps_its_own_noise_reduction() {
     assert_eq!(after(choose(set(true, 9))), set(true, 9));
     assert_eq!(after(mode(DemodMode::Am)), off);
     assert_eq!(after(mode(DemodMode::FmNarrow)), set(true, 9));
+}
+
+#[test]
+fn the_noise_blanker_is_one_setting_for_every_mode() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let after = |command| {
+        harness.send(command);
+        let (state, error) = harness.next_state();
+        assert_eq!(error, None);
+        state.vfos[0].settings.noise_blanking
+    };
+    let off = messages::NoiseBlanking::default();
+    let set = |on, times| messages::NoiseBlanking::new(on, times).expect("number");
+    let choose = |blanking| Command::SetNoiseBlanking { vfo, blanking };
+    assert_eq!(
+        after(Command::SetMode {
+            vfo,
+            mode: DemodMode::FmNarrow
+        }),
+        off
+    );
+    // On while stopped, then another number while running.
+    assert_eq!(after(choose(set(true, 8))), set(true, 8));
+    assert_eq!(after(Command::Start), set(true, 8));
+    assert_eq!(after(choose(set(true, 4))), set(true, 4));
+    // Unlike noise reduction, a change of mode leaves it as it is.
+    assert_eq!(
+        after(Command::SetMode {
+            vfo,
+            mode: DemodMode::Am
+        }),
+        set(true, 4)
+    );
+    assert_eq!(
+        after(Command::SetMode {
+            vfo,
+            mode: DemodMode::FmWide
+        }),
+        set(true, 4)
+    );
+}
+
+#[test]
+fn a_noise_method_that_cannot_be_built_is_refused_and_the_old_one_kept() {
+    let harness = Harness::start(Plan {
+        radios: 1,
+        ..Plan::default()
+    });
+    harness.next_state();
+    let vfo = VfoId(0);
+    let reduction = messages::NoiseReduction::new(true, 12).expect("amount");
+    let neural = reduction.with_method(messages::NoiseMethod::Neural);
+    let choose = |reduction| Command::SetNoiseReduction { vfo, reduction };
+    for running in [false, true] {
+        if running {
+            harness.send(Command::Start);
+            harness.next_state();
+        }
+        harness.send(choose(reduction));
+        assert_eq!(
+            harness.next_state().0.vfos[0].settings.noise_reduction,
+            reduction
+        );
+        harness.send(choose(neural));
+        let (state, error) = harness.next_state();
+        let message = error.expect("the user is told");
+        assert!(message.contains("Neural"), "{message}");
+        // The old method is still in use, and still shown.
+        assert_eq!(state.vfos[0].settings.noise_reduction, reduction);
+    }
+    harness.quit();
+}
+
+#[test]
+fn a_model_file_that_is_not_there_is_asked_about_not_reported_as_an_error() {
+    let folder = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("controller_models");
+    std::fs::create_dir_all(&folder).expect("folder");
+    let harness = Harness::start(Plan {
+        radios: 1,
+        models: engine::demod::ModelFolder::new(folder),
+        ..Plan::default()
+    });
+    harness.next_state();
+    let reduction = messages::NoiseReduction::new(true, 12).expect("amount");
+    let neural = reduction.with_method(messages::NoiseMethod::Neural);
+    harness.send(Command::SetNoiseReduction {
+        vfo: VfoId(0),
+        reduction: neural,
+    });
+    let mut asked = false;
+    let state = loop {
+        match harness.next() {
+            Event::ModelNeeded => asked = true,
+            Event::Error(message) => panic!("an error was shown: {message}"),
+            Event::State(state) => break state,
+            _ => {},
+        }
+    };
+    assert!(asked);
+    // The old method is kept, and shown.
+    assert_ne!(
+        state.vfos[0].settings.noise_reduction.method(),
+        messages::NoiseMethod::Neural
+    );
+    harness.quit();
 }

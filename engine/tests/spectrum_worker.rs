@@ -158,6 +158,8 @@ fn a_slow_spectrum_loses_only_its_own_samples_and_the_audio_loses_nothing() {
             tone: Tone::default(),
             cut: AudioCut::default(),
             noise_reduction: messages::NoiseReduction::default(),
+            noise_blanking: messages::NoiseBlanking::default(),
+            models: engine::demod::ModelFolder::none(),
             stereo: StereoMode::default(),
             stereo_threshold: StereoThreshold::default(),
             click_suppressor: true,

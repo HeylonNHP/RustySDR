@@ -1503,6 +1503,26 @@ sections that mention them describe the program as it was.
 | Ctrl-C and `SIGTERM` (Unix) | Close the window as by hand; a second Ctrl-C ends the program at once. | `--listen` stopped cleanly, and a recording must be finished. |
 | `--probe-radio`, `--measure` | Kept. | Radio setup and step 8 use them. |
 
+## Noise blanker (2026-12-20)
+
+An impulse blanker for ignition, power-line and switching-supply clicks, which the spectral
+reducer cannot catch. Code in `engine/src/dsp/blanker.rs`. The shape follows WDSP's `nob.c` and
+CuteSDR's `CNoiseProc`, which were read through summaries only and written afresh, not copied.
+
+| Choice | Value | Why |
+|---|---|---|
+| Place in the chain | On the radio's samples at the capture rate, first in `Demodulator::process`, before the mixer and every filter | A filter spreads a click into a thud; at the 48 kHz channel rate one sample is 21 µs, as long as a whole click. Mixing leaves power alone, so it need not come first. |
+| Not a `Denoiser` | A separate block on complex samples | `Denoiser` works in place on demodulated audio. |
+| Detection | A sample whose power is over a set multiple of a 5 ms running average, the average fed no more than that multiple, and nothing judged for the first 5 ms | A spike hardly moves the average, a station keying up lifts it within about a millisecond (tested), and start-up does not blank everything. Bad samples are zeroed first. |
+| Action | The gain falls in a straight line over 10 µs, is nothing from 5 µs before the spike to 20 µs after the last one, and rises again; the samples are held back by the 15 µs that takes | Zero gain with no ramp is a click of its own, and in FM a gap of nothing makes the discriminator click. Where nothing triggers the output is the input, exactly, 15 µs late; no squelch delay is needed. |
+| Control | A tick box and a slider, "Over N × usual" in amplitude, 2 to 20, 5 to begin with; off to begin with; one setting for every mode, wide FM included (`[session] nb`) | Ignition does not depend on the mode, and wide FM's own click suppressor works on its audio. Switching it on allocates a few dozen samples between blocks; the number changes with no gap. |
+| Cost | 10 s of 2.048 MS/s took 147 ms in a release build on the i9-14900HX (about 1.5% of one core), measured with a temporary test that was not kept. Pi 4 and the 2010 Core i: not measured | |
+| Test | Narrow FM with 4 µs spikes every 2.5 ms at 30 times the carrier: the audio's error against the clean run fell from 0.204 to 0.0015 | |
+| Not shown | The waterfall and spectrum do not show the blanking: the spectrum worker has its own ring | |
+
+Not built: an audio-stage blanker, linear-prediction fill, a threshold that follows the noise.
+The default of 5 is from CuteSDR's 4 and has not been tuned on real ignition noise.
+
 ## Noise reduction (2026-12-13)
 
 The "Standard" level of [NOISE_REDUCTION_RESEARCH.md](NOISE_REDUCTION_RESEARCH.md), asked for by
@@ -1519,6 +1539,8 @@ the user: our own spectral reducer (`engine/src/dsp/noise_reduction.rs`), for NF
 | SSB | The reducer runs before the automatic gain, and each sample's gain waits for it | Behind the gain, the noise floor rises and falls and cannot be estimated. The gain is still set from the signal as received. |
 | Squelch | The channel samples the gates judge are delayed to match the audio. The level shown, and the open or closed state the scanner reads, are not | Otherwise the end of every transmission is clipped; and a scanner reads the level 10 ms after moving. |
 | Recordings | Take the audio as heard, noise-reduced | They are taken after the chain. |
+| Method | A "Method" list under the tick box, per mode like the rest (`[session] nr_*` gain `method`, "spectral" or "neural"; a file without it is spectral). Changing it builds a new chain, as switching on does. A method that cannot be built is refused, with the reason in the banner, and the old one stays, whether the receiver is running or not; a saved one that cannot be built at start-up falls back to spectral. The neural method (DPDFNet through `tract`, `docs/NEURAL_NR_PLAN.md`) needs `<config dir>/models/dpdfnet2.onnx`, runs at 16 kHz behind the channel's audio and adds about 60 ms | The dropdown and its error path were built first, so that a new method is only a new `Denoiser`. |
+| Interface | The chain holds a `Box<dyn Denoiser>` (`engine/src/dsp/denoiser.rs`), not the spectral reducer; `demod/reduction.rs` is the one place that names a method. `denoiser/tests.rs` has a contract test (length, block-size independence, latency, bad samples) that a new method adds one line to | So another method (a blanker, a neural model) is a new module and one construction site. Choosing a method in the settings, protocol and window is not built: with one method there is nothing to choose. |
 
 Measured with speech from ALSA's speaker-test recordings and added white noise, at 48 kHz, with a
 temporary test that was not kept. Segmental SNR over the speech, before and after:

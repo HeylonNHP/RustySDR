@@ -7,6 +7,7 @@ use messages::{
 };
 
 mod controls;
+mod model;
 mod radio;
 mod recording;
 mod scanner;
@@ -67,6 +68,8 @@ pub(crate) struct ViewModel {
     scrolled: Option<(Target, f32)>,
     /// What to start once the receiver is first running.
     after_start: AfterStart,
+    /// What the window asks about the noise-reduction model file.
+    model: model::ModelPrompt,
 }
 
 /// What was asked for on the command line and needs a running receiver.
@@ -133,6 +136,12 @@ impl ViewModel {
             Event::Losing(losing) => self.losing = losing,
             // For the meter, which takes them first.
             Event::Counts(_) => {},
+            Event::ModelNeeded => self.model.needed(),
+            Event::ModelDownload(download) => {
+                if let Some(message) = self.model.download(download) {
+                    self.error = Some(message);
+                }
+            },
         }
         true
     }

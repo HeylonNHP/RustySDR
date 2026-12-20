@@ -15,7 +15,9 @@ use thiserror::Error;
 
 use crate::generated::{MainWindow, ScannerWindow, Tick};
 use crate::measure::{Meter, Report};
-use crate::saved::{ChannelListInfo, ChannelLists, Layout, SECTIONS, Saved, Verbose, WindowWatch};
+use crate::saved::{
+    ChannelListInfo, ChannelLists, Layout, ModelDownloads, SECTIONS, Saved, Verbose, WindowWatch,
+};
 use crate::spectrum::{DisplayOptions, Grid, Line, MAX_PIXELS, Spectrum};
 use crate::startup::Startup;
 use crate::view_model::{Target, ViewModel};
@@ -50,6 +52,7 @@ pub fn run(
     let link = Link::connect(&window, commands, &display);
     link.restore(&window, layout, save);
     link.saved_lists.borrow_mut().source = startup.channel_lists.take().map(Rc::new);
+    *link.models.borrow_mut() = startup.models.take().map(Rc::new);
     let verbose = Rc::new(verbose);
     link.connect_verbose(&window, &verbose);
     // The scanner's window is shown on its own; left open it would keep the program running
@@ -181,6 +184,18 @@ struct Shown {
     awaiting: u32,
 }
 
+/// The noise blanker's and the noise reduction's controls.
+fn show_noise_controls(window: &MainWindow, model: &ViewModel) {
+    window.set_noise_blanking_on(model.noise_blanking_on());
+    window.set_noise_blanking_times(model.noise_blanking_times());
+    window.set_noise_method_index(model.noise_method_index());
+    window.set_model_phase(model.model_phase());
+    window.set_model_fraction(model.model_fraction());
+    window.set_model_text(model.model_text().into());
+    window.set_noise_reduction_on(model.noise_reduction_on());
+    window.set_noise_reduction_db(model.noise_reduction_db());
+}
+
 impl Shown {
     /// The spectrum's number of bins: the list when it has changed, and the choice unless the
     /// user's own is still to be answered.
@@ -297,6 +312,8 @@ struct Link {
     scanner_excluded: Rc<RefCell<Vec<String>>>,
     /// The saved channel lists, where there are any, and what the window's dropdown holds.
     saved_lists: Rc<RefCell<SavedLists>>,
+    /// Fetching the neural model, where the program can.
+    models: Rc<RefCell<Option<Rc<ModelDownloads>>>>,
 }
 
 /// Where the saved channel lists are kept, and the ones the dropdown shows.
@@ -357,6 +374,7 @@ impl Link {
             scanner_channels: Rc::default(),
             scanner_excluded: Rc::default(),
             saved_lists: Rc::default(),
+            models: Rc::default(),
         };
         let maps: Vec<SharedString> = Spectrum::color_map_names().map(Into::into).collect();
         window.set_color_maps(ModelRc::new(VecModel::from(maps)));
@@ -400,6 +418,7 @@ impl Link {
             let link = link.clone();
             move || link.act(|model| Some(model.rescan()))
         });
+        link.connect_model_download(window);
         window.on_dismiss_error({
             let link = link.clone();
             move || {
@@ -1010,6 +1029,14 @@ impl Link {
             let link = self.clone();
             move |on, db| link.act(|model| model.set_tone(on, db))
         });
+        window.on_choose_noise_method({
+            let link = self.clone();
+            move |index| link.act(|model| model.choose_noise_method(index))
+        });
+        window.on_noise_blanking_changed({
+            let link = self.clone();
+            move |on, times| link.act(|model| model.set_noise_blanking(on, times))
+        });
         window.on_noise_reduction_changed({
             let link = self.clone();
             move |on, db| link.act(|model| model.set_noise_reduction(on, db))
@@ -1041,6 +1068,40 @@ impl Link {
         window.on_squelch_moved({
             let link = self.clone();
             move |db| link.act(|model| model.move_squelch(db))
+        });
+    }
+
+    /// The question about fetching the neural model, and its progress.
+    fn connect_model_download(&self, window: &MainWindow) {
+        let link = self;
+        window.on_download_model({
+            let link = link.clone();
+            move || {
+                if let Some(models) = link.models.borrow().as_ref() {
+                    (models.start)();
+                }
+                link.act(|model| {
+                    model.model_download_asked();
+                    None
+                });
+            }
+        });
+        window.on_decline_model({
+            let link = link.clone();
+            move || {
+                link.act(|model| {
+                    model.model_declined();
+                    None
+                });
+            }
+        });
+        window.on_cancel_download({
+            let link = link.clone();
+            move || {
+                if let Some(models) = link.models.borrow().as_ref() {
+                    (models.cancel)();
+                }
+            }
         });
     }
 
@@ -1099,6 +1160,11 @@ impl Link {
         if !was_running && self.model.borrow().running() {
             self.spectrum.borrow_mut().clear();
             self.draw();
+        }
+        // A model that has just arrived: make the choice again that asked for it.
+        let retry = self.model.borrow_mut().take_model_retry();
+        if let Some(command) = retry {
+            self.send(command);
         }
         let asked_at_start = self.model.borrow_mut().take_after_start();
         for command in asked_at_start {
@@ -1601,8 +1667,7 @@ impl Link {
             window.set_low_pass_on(model.low_pass_on());
             window.set_tone_on(model.tone_on());
             window.set_tone_db(model.tone_db());
-            window.set_noise_reduction_on(model.noise_reduction_on());
-            window.set_noise_reduction_db(model.noise_reduction_db());
+            show_noise_controls(&window, &model);
             window.set_tail_on(model.tail_on());
             window.set_hold_index(model.hold_index());
             window.set_margin_index(model.margin_index());

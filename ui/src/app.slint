@@ -1,7 +1,7 @@
 // The main window. It only shows what it is given and says what was done; the logic is in
 // view_model.rs.
 import {
-    Button, CheckBox, ComboBox, LineEdit, Palette, ScrollView, Slider,
+    Button, CheckBox, ComboBox, LineEdit, Palette, ProgressIndicator, ScrollView, Slider,
 } from "std-widgets.slint";
 
 // A label on the spectrum's axes, and how far along its axis it goes, from 0 to 1.
@@ -296,6 +296,18 @@ export component MainWindow inherits Window {
     in-out property <bool> tone-on;
     in-out property <float> tone-db;
     callback tone-changed(bool, float);
+    in-out property <bool> noise-blanking-on;
+    in-out property <float> noise-blanking-times: 5;
+    callback noise-blanking-changed(bool, float);
+    in-out property <int> noise-method-index;
+    callback choose-noise-method(int);
+    // Asking whether to fetch the neural method's model file: 0 not asking, 1 asking, 2 fetching.
+    in-out property <int> model-phase;
+    in-out property <float> model-fraction;
+    in-out property <string> model-text;
+    callback download-model();
+    callback decline-model();
+    callback cancel-download();
     in-out property <bool> noise-reduction-on;
     in-out property <float> noise-reduction-db: 12;
     callback noise-reduction-changed(bool, float);
@@ -693,6 +705,31 @@ export component MainWindow inherits Window {
                                     changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                                 }
                             }
+                            CheckBox {
+                                text: "Noise blanker";
+                                checked <=> root.noise-blanking-on;
+                                toggled => { root.noise-blanking-changed(self.checked, root.noise-blanking-times); }
+                                changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                Tooltip {
+                                    text: @markdown("Mutes the sharp clicks and pops of car ignition, power lines and cheap chargers for an instant, before they are smeared into a thud. It does nothing for steady hiss, which is noise reduction's work. Too low a number mutes the signal you want. It works in every mode.");
+                                }
+                            }
+                            Row {
+                                Slider {
+                                    enabled: root.noise-blanking-on;
+                                    minimum: 2;
+                                    maximum: 20;
+                                    step: 1;
+                                    value <=> root.noise-blanking-times;
+                                    changed(value) => { root.noise-blanking-changed(root.noise-blanking-on, value); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                }
+                                Text {
+                                    text: "Over " + round(root.noise-blanking-times) + " × usual";
+                                    min-width: 90px;
+                                    vertical-alignment: center;
+                                }
+                            }
                             if !root.wide-fm: CheckBox {
                                 text: "Noise reduction";
                                 checked <=> root.noise-reduction-on;
@@ -700,6 +737,42 @@ export component MainWindow inherits Window {
                                 changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
                                 Tooltip {
                                     text: @markdown("Turns down hiss and other steady noise behind speech. It can change the voice a little, and it takes steady tones for noise, so leave it off for music, Morse and data. Each mode keeps its own setting.");
+                                }
+                            }
+                            if !root.wide-fm: Row {
+                                RowName { text: "Method"; }
+                                ComboBox {
+                                    horizontal-stretch: 1;
+                                    model: ["Spectral", "Neural"];
+                                    current-index <=> root.noise-method-index;
+                                    selected => { root.choose-noise-method(self.current-index); }
+                                    changed has-focus => { if self.has-focus { panel.reveal(self.absolute-position.y, self.height); } }
+                                    Tooltip {
+                                        text: @markdown("How noise is reduced. **Spectral** learns the noise in each frequency and turns it down. It is light enough for any computer. **Neural** uses a trained speech network (DPDFNet). It can do better on voices, but it needs a 9.7 MB model file, which it offers to download, a lot more processing power than Spectral, and it delays the audio by about 60 ms. A Raspberry Pi 4 cannot run it; a 2010 laptop can. It rests while the squelch is closed, so it costs nothing when nothing is heard. Each mode keeps its own choice.");
+                                    }
+                                }
+                            }
+                            if !root.wide-fm && root.model-phase != 0: VerticalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: root.model-text;
+                                    wrap: word-wrap;
+                                }
+                                if root.model-phase == 2: ProgressIndicator {
+                                    progress: root.model-fraction;
+                                    indeterminate: root.model-fraction == 0;
+                                }
+                                Row {
+                                    if root.model-phase == 1: Button {
+                                        text: "Download";
+                                        clicked => { root.download-model(); }
+                                    }
+                                    Button {
+                                        text: root.model-phase == 1 ? "Not now" : "Cancel";
+                                        clicked => {
+                                            if root.model-phase == 1 { root.decline-model(); } else { root.cancel-download(); }
+                                        }
+                                    }
                                 }
                             }
                             if !root.wide-fm: Row {

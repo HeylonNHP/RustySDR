@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use toml_edit::{Array, DocumentMut, InlineTable, Item, Table, Value};
 
 use crate::{ConfigError, SessionConfig};
-use crate::{SavedCut, SavedNoiseReduction, SavedTail, SavedTone};
+use crate::{
+    SavedCut, SavedNoiseBlanking, SavedNoiseMethod, SavedNoiseReduction, SavedTail, SavedTone,
+};
 
 /// A setting that the program writes back.
 #[derive(Debug, Clone, PartialEq)]
@@ -225,6 +227,18 @@ fn noise_reduction(saved: SavedNoiseReduction) -> Value {
     let mut table = InlineTable::new();
     table.insert("on", saved.on.into());
     table.insert("db", saved.db.into());
+    let method = match saved.method {
+        SavedNoiseMethod::Neural => "neural",
+        SavedNoiseMethod::Spectral | SavedNoiseMethod::Other => "spectral",
+    };
+    table.insert("method", method.into());
+    table.into()
+}
+
+fn noise_blanking(saved: SavedNoiseBlanking) -> Value {
+    let mut table = InlineTable::new();
+    table.insert("on", saved.on.into());
+    table.insert("times", saved.times.into());
     table.into()
 }
 
@@ -247,7 +261,7 @@ fn tail(tail: SavedTail) -> Value {
 
 fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(), ConfigError> {
     let hz = |hz: u64| Value::from(i64::try_from(hz).unwrap_or(i64::MAX));
-    let values: [(&str, Option<Value>); 44] = [
+    let values: [(&str, Option<Value>); 45] = [
         ("frequency_hz", session.frequency_hz.map(hz)),
         ("center_hz", session.center_hz.map(hz)),
         ("mode", session.mode.as_deref().map(Value::from)),
@@ -270,6 +284,7 @@ fn save_session(document: &mut DocumentMut, session: &SessionConfig) -> Result<(
             "click_suppressor",
             session.click_suppressor.map(Value::from),
         ),
+        ("nb", session.nb.map(noise_blanking)),
         ("tone_fm_w", session.tone_fm_w.map(tone)),
         ("tone_fm_n", session.tone_fm_n.map(tone)),
         ("tone_am", session.tone_am.map(tone)),

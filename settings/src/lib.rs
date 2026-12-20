@@ -161,6 +161,9 @@ pub struct SessionConfig {
     /// Wide FM's click suppressor.
     #[serde(deserialize_with = "lenient")]
     pub click_suppressor: Option<bool>,
+    /// The impulse noise blanker, which works in every mode.
+    #[serde(deserialize_with = "lenient")]
+    pub nb: Option<SavedNoiseBlanking>,
     #[serde(deserialize_with = "lenient")]
     pub ssb_width_hz: Option<u32>,
     #[serde(deserialize_with = "lenient")]
@@ -244,11 +247,32 @@ pub struct SavedTone {
     pub db: i64,
 }
 
+/// How noise reduction was left. A name this version does not know reads as `Other`, and a key
+/// that is missing, as the spectral method that files from before the choice always meant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SavedNoiseMethod {
+    #[default]
+    Spectral,
+    Neural,
+    #[serde(other)]
+    Other,
+}
+
 /// A noise reduction as it was left.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SavedNoiseReduction {
     pub on: bool,
     pub db: i64,
+    #[serde(default)]
+    pub method: SavedNoiseMethod,
+}
+
+/// The impulse noise blanker as it was left.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SavedNoiseBlanking {
+    pub on: bool,
+    pub times: i64,
 }
 
 /// The audio cuts as they were left.

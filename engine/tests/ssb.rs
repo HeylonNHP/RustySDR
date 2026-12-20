@@ -169,7 +169,9 @@ fn noise_reduction_quietens_the_gaps_and_keeps_the_tone_with_the_gain_in_step() 
     add_noise(&mut signal, 0.05);
     let heard = |reduce| {
         let mut demod = demodulator(DemodMode::SsbUpper, AgcSpeed::Fast);
-        demod.set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"));
+        demod
+            .set_noise_reduction(NoiseReduction::new(reduce, 18).expect("amount"))
+            .expect("noise reduction");
         run(&mut demod, &signal)
     };
     let (plain, reduced) = (heard(false), heard(true));

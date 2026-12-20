@@ -15,17 +15,17 @@ use std::thread::JoinHandle;
 use messages::{
     AgcSpeed, AmDetector, AudioCut, CaptureDelay, CarrierLock, ChannelWidth, DeEmphasis, DemodMode,
     DirectSampling, FftSize, FrameRate, Frequency, FrequencyCorrection, Gain, Hardware,
-    NoiseReduction, SampleRate, SpectrumFrame, Squelch, StereoMode, StereoThreshold, Tone,
-    TunerBandwidth, ZeroTail,
+    NoiseBlanking, NoiseReduction, SampleRate, SpectrumFrame, Squelch, StereoMode, StereoThreshold,
+    Tone, TunerBandwidth, ZeroTail,
 };
 use num_complex::Complex32;
 use ringbuf::HeapProd;
 use thiserror::Error;
 
 use crate::delay::{self, Delay, DelayError, DelayInput};
-use crate::demod::DemodError;
 use crate::demod::chain::check_offset;
 use crate::demod::worker::{DemodSettings, DemodWorker, WorkerError, WorkerStats};
+use crate::demod::{DemodError, ModelFolder, check_noise_method};
 use crate::device::{BLOCK_SAMPLES, DeviceError, OpenRadio, Radio, StopHandle};
 use crate::fanout::{Fanout, FanoutControl, FanoutError};
 use crate::frontend::{FrontEnd, FrontEndControl};
@@ -132,6 +132,10 @@ pub struct ListenSettings {
     pub cut: AudioCut,
     /// The noise reduction for the mode in use.
     pub noise_reduction: NoiseReduction,
+    /// Used in every mode.
+    pub noise_blanking: NoiseBlanking,
+    /// Where the neural noise reduction's model is kept.
+    pub models: ModelFolder,
     /// Used while the mode is wide FM.
     pub stereo: StereoMode,
     pub stereo_threshold: StereoThreshold,
@@ -358,6 +362,8 @@ impl Session {
                 tone: settings.tone,
                 cut: settings.cut,
                 noise_reduction: settings.noise_reduction,
+                noise_blanking: settings.noise_blanking,
+                models: settings.models,
                 stereo: settings.stereo,
                 stereo_threshold: settings.stereo_threshold,
                 click_suppressor: settings.click_suppressor,
@@ -575,11 +581,31 @@ impl Session {
         &mut self,
         noise_reduction: NoiseReduction,
     ) -> Result<(), RunnerError> {
-        if let Some(worker) = &mut self.worker {
-            worker.set_noise_reduction(noise_reduction)?;
+        // Receiving, the worker builds it; if not, only ask whether it could be built, so that a
+        // method that could not be is never kept for the next start.
+        // Wide FM has no noise reduction to build, but a method that could not be built there
+        // would fail the switch to another mode later, so it is asked about all the same.
+        match &mut self.worker {
+            Some(worker) if self.settings.mode != DemodMode::FmWide => {
+                worker.set_noise_reduction(noise_reduction)?;
+            },
+            _ => {
+                check_noise_method(noise_reduction.method(), self.settings.models)?;
+                if let Some(worker) = &mut self.worker {
+                    worker.set_noise_reduction(noise_reduction)?;
+                }
+            },
         }
         self.settings.noise_reduction = noise_reduction;
         Ok(())
+    }
+
+    /// Change the noise blanker while receiving, without a gap.
+    pub fn set_noise_blanking(&mut self, noise_blanking: NoiseBlanking) {
+        if let Some(worker) = &mut self.worker {
+            worker.set_noise_blanking(noise_blanking);
+        }
+        self.settings.noise_blanking = noise_blanking;
     }
 
     /// Change the tone control while receiving.

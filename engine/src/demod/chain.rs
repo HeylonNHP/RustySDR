@@ -478,6 +478,13 @@ impl Demodulator {
         self.filtered.clear();
         self.channel.process(channel_input, &mut self.filtered);
 
+        if let Some(noise) = &mut self.noise {
+            noise.observe(
+                &self.filtered,
+                self.post.squelch_threshold_db(),
+                self.post.squelch_open(),
+            );
+        }
         self.baseband.clear();
         self.detector.process(
             &self.filtered,

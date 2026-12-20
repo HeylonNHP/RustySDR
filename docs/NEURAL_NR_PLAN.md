@@ -223,6 +223,27 @@ without `model_download`.
 *Done when:* the decisions doc says, with numbers, where Neural helps and where it does not, and
 which machines can run it. If it cannot run on any target machine, stop and say so before 5.
 
+### Phase 4b — rest while nobody is listening. Done (asked by the user, 2026-12-20).
+
+After testing on the Pi 4 (cannot run it) and the 2010 laptop (can), the user saw the model use
+the CPU with the squelch closed. The reducer ran ahead of the squelch and the squelch only muted
+its output.
+
+*As built:* `Denoiser::set_resting(bool)` (default: nothing). `Reduction::observe`, called by
+`Demodulator::process` before the detector, takes the level of the newest channel samples and
+counts samples quiet: below the squelch threshold with the squelch closed. After 0.5 s
+(`REST_AFTER_S`) it tells the reducer to rest; a loud block, an open squelch or the squelch being
+off wakes it at once. The level is of the newest samples, not the held-back ones the squelch
+judges, so the model is awake a whole reducer delay (about 60 ms) before a signal's audio reaches
+the squelch. While resting, `FrameEngine` passes each frame through without running the model, so
+every queue and delay keeps its timing and the audio is exactly what an identity model gives; on
+waking, `FrameModel::reset` puts the ONNX state back to the file's start-of-stream state (what
+phase 3 validated), not the state of a signal long gone. The spectral reducer does not rest: it
+costs little, and resetting it would make it learn the start of a transmission as noise. Tests:
+`engine/src/demod/reduction/tests.rs`, two in `neural/tests.rs` (fake models), and a real-model
+one in `engine/tests/neural_model.rs` (resting is over four times cheaper; speech after waking
+is cleaned as well). Not measured: the saving on the Pi 4 and the 2010 laptop.
+
 ### Phase 5 — the safety net (only what phase 4's numbers justify)
 
 - **5a, the guard.** If the model cannot keep up (rolling real-time factor over about 0.9 for a

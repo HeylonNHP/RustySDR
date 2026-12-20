@@ -14,6 +14,10 @@ use crate::dsp::denoiser::Denoiser;
 use crate::dsp::neural::{NeuralDenoiser, OnnxModel};
 use crate::dsp::noise_reduction::NoiseReducer;
 
+/// How long the channel must stay below the squelch, with the squelch closed, before the reducer
+/// rests, in seconds. It covers the gaps in speech and fades, so that it does not flicker.
+const REST_AFTER_S: f64 = 0.5;
+
 #[derive(Debug)]
 pub(super) struct Reduction {
     method: NoiseMethod,
@@ -23,6 +27,11 @@ pub(super) struct Reduction {
     delayed: Vec<Complex32>,
     /// The channel's level as it is now, not held back: a scanner reads it just after moving.
     level_db: Option<f32>,
+    /// Channel samples since the channel was last loud enough for the squelch, or it was open.
+    quiet: usize,
+    /// How many of those make the reducer rest.
+    rest_after: usize,
+    resting: bool,
 }
 
 /// Whether `method` can be built.
@@ -97,6 +106,9 @@ impl Reduction {
             waiting,
             delayed: Vec::new(),
             level_db: None,
+            quiet: 0,
+            rest_after: (rate_hz * REST_AFTER_S).round() as usize,
+            resting: false,
         })
     }
 
@@ -112,12 +124,45 @@ impl Reduction {
         self.level_db
     }
 
+    /// Take the level of the newest `channel` samples and let the reducer rest, or not, before it
+    /// is given the audio they make.
+    ///
+    /// Nobody hears the audio while the squelch is closed, so a costly reducer is left alone once
+    /// the channel has been below `threshold_db` for a while. The level is of the newest samples,
+    /// not the held-back ones the squelch judges, so the reducer is awake a whole delay before
+    /// the audio of a signal reaches the squelch. With the squelch off there is no threshold, and
+    /// the reducer never rests.
+    pub(super) fn observe(
+        &mut self,
+        channel: &[Complex32],
+        threshold_db: Option<f32>,
+        squelch_open: bool,
+    ) {
+        let Some(level) = squelch::power_db(channel) else {
+            return;
+        };
+        self.level_db = Some(level);
+        let loud = threshold_db.is_none_or(|threshold| level >= threshold);
+        if loud || squelch_open {
+            self.quiet = 0;
+        } else {
+            self.quiet = self.quiet.saturating_add(channel.len());
+        }
+        let resting = self.quiet >= self.rest_after;
+        if resting != self.resting {
+            self.resting = resting;
+            self.reducer.set_resting(resting);
+        }
+    }
+
     /// As many of the channel's samples as were given, one reducer's delay late.
     pub(super) fn delayed(&mut self, channel: &[Complex32]) -> &[Complex32] {
-        self.level_db = squelch::power_db(channel).or(self.level_db);
         self.waiting.extend(channel);
         self.delayed.clear();
         self.delayed.extend(self.waiting.drain(..channel.len()));
         &self.delayed
     }
 }
+
+#[cfg(test)]
+mod tests;

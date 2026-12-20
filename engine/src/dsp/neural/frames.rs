@@ -44,6 +44,10 @@ pub trait FrameModel: Debug + Send {
     /// How many samples at [`MODEL_RATE_HZ`] later than the frame loop's own delay the model's
     /// output lines up with its input. Zero for a model that answers about the frame it is given.
     fn delay(&self) -> usize;
+
+    /// Forget the signal heard so far and start again, as at the start of a stream. The default
+    /// is for a model with nothing to forget.
+    fn reset(&mut self) {}
 }
 
 /// The Vorbis window: `sin(π/2 · sin²(π (n + ½) / N))`. Not periodic, not a square root: the
@@ -77,6 +81,10 @@ pub struct FrameEngine<M> {
     enhanced: Vec<Complex32>,
     /// Frames the model could not do.
     failures: u64,
+    /// Whether the model is being left alone: frames go through as they came.
+    resting: bool,
+    /// Frames the model was spared while resting.
+    spared: u64,
 }
 
 impl<M: FrameModel> FrameEngine<M> {
@@ -102,6 +110,8 @@ impl<M: FrameModel> FrameEngine<M> {
             spectrum: vec![Complex32::default(); BINS],
             enhanced: vec![Complex32::default(); BINS],
             failures: 0,
+            resting: false,
+            spared: 0,
         }
     }
 
@@ -113,6 +123,24 @@ impl<M: FrameModel> FrameEngine<M> {
     /// Frames the model failed on, which were passed through as they came.
     pub fn failures(&self) -> u64 {
         self.failures
+    }
+
+    /// Frames the model was spared while resting.
+    pub fn spared(&self) -> u64 {
+        self.spared
+    }
+
+    /// Leave the model alone, or take it up again.
+    ///
+    /// While resting, frames go through as they came and the model is not run, so the signal
+    /// path keeps its timing and nothing is heard to jump. Coming back, the model starts again
+    /// as at the start of a stream, which is what it is made for, not from the state of a signal
+    /// that has gone.
+    pub fn set_resting(&mut self, resting: bool) {
+        if self.resting && !resting {
+            self.model.reset();
+        }
+        self.resting = resting;
     }
 
     /// Take in one sample and give out the one [`FrameEngine::latency`] samples older.
@@ -137,7 +165,10 @@ impl<M: FrameModel> FrameEngine<M> {
         self.forward
             .process_with_scratch(&mut self.work, &mut self.scratch);
         self.spectrum.copy_from_slice(&self.work[..BINS]);
-        if let Err(error) = self.model.run(&self.spectrum, &mut self.enhanced) {
+        if self.resting {
+            self.spared += 1;
+            self.enhanced.copy_from_slice(&self.spectrum);
+        } else if let Err(error) = self.model.run(&self.spectrum, &mut self.enhanced) {
             if self.failures == 0 {
                 tracing::warn!(event = "neural_frame_failed", %error, "passing the audio through");
             }

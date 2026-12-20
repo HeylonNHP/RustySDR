@@ -91,6 +91,11 @@ impl<M: FrameModel> NeuralDenoiser<M> {
         self.underruns
     }
 
+    /// Frames the model was spared while resting.
+    pub fn spared(&self) -> u64 {
+        self.engine.spared()
+    }
+
     /// Frames the model failed on, which went through as they came.
     pub fn failures(&self) -> u64 {
         self.engine.failures()
@@ -134,6 +139,10 @@ impl<M: FrameModel> Denoiser for NeuralDenoiser<M> {
 
     fn set_most_db(&mut self, most_db: f32) {
         self.floor = 10.0_f32.powf(-most_db.max(0.0) / 20.0);
+    }
+
+    fn set_resting(&mut self, resting: bool) {
+        self.engine.set_resting(resting);
     }
 }
 

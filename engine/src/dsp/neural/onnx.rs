@@ -43,6 +43,8 @@ pub struct OnnxModel {
     model: Arc<Runnable>,
     /// The state the next frame starts from.
     state: Vec<f32>,
+    /// The state a stream starts from, from the file's metadata.
+    start: Vec<f32>,
     /// The spectrum as the model takes it: real and imaginary parts alternating.
     input: Vec<f32>,
 }
@@ -122,18 +124,18 @@ impl OnnxModel {
             .map_err(unreadable)?;
         let mut loaded = Self {
             model,
+            start: state.clone(),
             state,
             input: vec![0.0; BINS * 2],
         };
         // One frame of silence, to find a model that loads but does not run, or whose answer
         // is the wrong shape, here and not in the middle of a stream; then start again.
-        let start = loaded.state.clone();
         let silence = vec![Complex32::default(); BINS];
         let mut answer = vec![Complex32::default(); BINS];
         loaded
             .run(&silence, &mut answer)
             .map_err(|error| unexpected(error.to_string()))?;
-        loaded.state = start;
+        loaded.reset();
         Ok(loaded)
     }
 }
@@ -187,6 +189,10 @@ impl FrameModel for OnnxModel {
 
     fn delay(&self) -> usize {
         DELAY
+    }
+
+    fn reset(&mut self) {
+        self.state.clone_from(&self.start);
     }
 }
 

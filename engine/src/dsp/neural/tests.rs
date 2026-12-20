@@ -36,6 +36,33 @@ impl FrameModel for Identity {
     }
 }
 
+/// A model that answers with what it was given, and counts the times it was reset.
+#[derive(Debug)]
+struct Counting {
+    frames: Arc<AtomicUsize>,
+    resets: Arc<AtomicUsize>,
+}
+
+impl FrameModel for Counting {
+    fn run(
+        &mut self,
+        spectrum: &[Complex32],
+        enhanced: &mut [Complex32],
+    ) -> Result<(), ModelError> {
+        self.frames.fetch_add(1, Ordering::Relaxed);
+        enhanced.copy_from_slice(spectrum);
+        Ok(())
+    }
+
+    fn delay(&self) -> usize {
+        0
+    }
+
+    fn reset(&mut self) {
+        self.resets.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 /// A model that removes everything.
 #[derive(Debug)]
 struct Mute;
@@ -199,4 +226,55 @@ fn a_model_that_fails_lets_the_audio_through_and_says_so() {
 #[test]
 fn a_rate_that_cannot_be_converted_is_refused() {
     assert!(NeuralDenoiser::new(8_000, 12.0, Identity::new()).is_err());
+}
+
+fn counting(rate: u32) -> (NeuralDenoiser<Counting>, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+    let frames = Arc::new(AtomicUsize::new(0));
+    let resets = Arc::new(AtomicUsize::new(0));
+    let model = Counting {
+        frames: Arc::clone(&frames),
+        resets: Arc::clone(&resets),
+    };
+    let denoiser = NeuralDenoiser::new(rate, 24.0, model).expect("denoiser");
+    (denoiser, frames, resets)
+}
+
+#[test]
+fn a_resting_denoiser_spares_the_model_and_keeps_its_timing() {
+    let rate = 48_000;
+    let input = noise(rate as usize, 3);
+    let (mut denoiser, frames, _) = counting(rate);
+    denoiser.set_resting(true);
+    let out = run(&mut denoiser, &input, 997);
+    assert_eq!(frames.load(Ordering::Relaxed), 0);
+    assert!(denoiser.spared() > 90);
+    assert_eq!(denoiser.underruns(), 0);
+    // With a model that answers with what it was given, resting must sound the same.
+    let mut awake = identity(rate);
+    assert_eq!(out, run(&mut awake, &input, 997));
+}
+
+#[test]
+fn waking_starts_the_model_again_once_and_the_audio_has_no_jump() {
+    let rate = 48_000;
+    let input = noise(rate as usize, 5);
+    let (mut denoiser, frames, resets) = counting(rate);
+    let mut out = input.clone();
+    let (first, rest) = out.split_at_mut(12_000);
+    let (middle, last) = rest.split_at_mut(12_000);
+    denoiser.process(first);
+    denoiser.set_resting(true);
+    denoiser.process(middle);
+    let ran = frames.load(Ordering::Relaxed);
+    denoiser.set_resting(true);
+    assert_eq!(resets.load(Ordering::Relaxed), 0);
+    denoiser.set_resting(false);
+    assert_eq!(resets.load(Ordering::Relaxed), 1);
+    denoiser.set_resting(false);
+    assert_eq!(resets.load(Ordering::Relaxed), 1);
+    denoiser.process(last);
+    assert!(frames.load(Ordering::Relaxed) > ran);
+    assert_eq!(denoiser.underruns(), 0);
+    let mut awake = identity(rate);
+    assert_eq!(out, run(&mut awake, &input, 12_000));
 }

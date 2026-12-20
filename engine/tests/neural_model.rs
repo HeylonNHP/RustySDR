@@ -188,3 +188,91 @@ fn the_receive_chain_runs_with_the_neural_method() {
     }
     assert!(!audio.is_empty() && audio.iter().all(|sample| sample.is_finite()));
 }
+
+#[test]
+fn a_resting_model_costs_little_and_cleans_speech_as_well_when_it_wakes() {
+    let Some(folder) = folder() else { return };
+    let wav = "/usr/share/sounds/alsa/Front_Center.wav";
+    let Ok(mut reader) = hound::WavReader::open(wav) else {
+        return;
+    };
+    let spec = reader.spec();
+    let rate = spec.sample_rate;
+    let speech: Vec<f32> = reader
+        .samples::<i16>()
+        .step_by(usize::from(spec.channels))
+        .map(|sample| f32::from(sample.expect("sample")) / 32_768.0)
+        .collect();
+    let loud: Vec<f32> = speech.iter().copied().filter(|s| s.abs() > 0.01).collect();
+    let level = (loud.iter().map(|s| s * s).sum::<f32>() / loud.len() as f32).sqrt();
+    let mut seed = 7_u32;
+    let mut hiss = |len: usize| -> Vec<f32> {
+        (0..len)
+            .map(|_| {
+                let mut total = 0.0;
+                for _ in 0..12 {
+                    seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                    total += (seed >> 8) as f32 / 8_388_608.0 - 1.0;
+                }
+                total * 0.5 * level * 0.3162
+            })
+            .collect()
+    };
+    let gap = hiss(rate as usize * 2);
+    let noise_with_speech: Vec<f32> = speech
+        .iter()
+        .zip(hiss(speech.len()))
+        .map(|(s, n)| s + n)
+        .collect();
+    let new = || {
+        NeuralDenoiser::new(rate, 24.0, OnnxModel::load(&folder).expect("model")).expect("denoiser")
+    };
+    let feed = |denoiser: &mut NeuralDenoiser<OnnxModel>, input: &[f32]| -> Vec<f32> {
+        let mut out = input.to_vec();
+        for block in out.chunks_mut(1_000) {
+            denoiser.process(block);
+        }
+        out
+    };
+
+    let mut awake = new();
+    let started = std::time::Instant::now();
+    feed(&mut awake, &gap);
+    let awake_time = started.elapsed();
+
+    let mut resting = new();
+    resting.set_resting(true);
+    let started = std::time::Instant::now();
+    feed(&mut resting, &gap);
+    let rest_time = started.elapsed();
+    assert!(
+        rest_time * 4 < awake_time,
+        "resting took {rest_time:?}, awake {awake_time:?}"
+    );
+    assert!(resting.spared() > 150);
+
+    // Waking just before the speech: the result is nearly as clean as a model that never rested.
+    resting.set_resting(false);
+    let after_rest = feed(&mut resting, &noise_with_speech);
+    let latency = resting.latency();
+    let error = |signal: &[f32]| -> f64 {
+        let n = speech.len() - latency;
+        signal[latency..latency + n]
+            .iter()
+            .zip(&speech[..n])
+            .map(|(a, b)| f64::from(a - b).powi(2))
+            .sum()
+    };
+    let before = error(&{
+        let mut shifted = vec![0.0; latency];
+        shifted.extend(&noise_with_speech);
+        shifted
+    });
+    assert!(
+        error(&after_rest) < before * 0.5,
+        "the error went from {before} to {}",
+        error(&after_rest)
+    );
+    assert_eq!(resting.underruns(), 0);
+    assert_eq!(resting.failures(), 0);
+}

@@ -26,6 +26,12 @@ pub trait Denoiser: Debug + Send {
     /// Change how far noise is turned down, to at most `most_db` decibels, without a gap or an
     /// allocation.
     fn set_most_db(&mut self, most_db: f32);
+
+    /// Whether nobody is listening: the audio is going to be thrown away. A reducer that is
+    /// costly may do as little as it can, but must go on taking in and giving out samples, so
+    /// that its latency holds, and must be right again when told to stop resting. The default is
+    /// to carry on as usual.
+    fn set_resting(&mut self, _resting: bool) {}
 }
 
 #[cfg(test)]

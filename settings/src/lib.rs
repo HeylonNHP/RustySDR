@@ -422,7 +422,7 @@ fn spectrum_waterfall_history_default() -> u32 {
     200
 }
 fn spectrum_color_map_default() -> String {
-    "default".into()
+    "Turbo".into()
 }
 fn spectrum_auto_range_default() -> bool {
     true
@@ -434,7 +434,7 @@ fn spectrum_range_db_default() -> f64 {
     60.0
 }
 fn spectrum_auto_range_db_default() -> f64 {
-    60.0
+    30.0
 }
 fn spectrum_zoom_model_default() -> String {
     "dynamic_fft".into()
